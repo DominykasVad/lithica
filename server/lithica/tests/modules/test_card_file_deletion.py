@@ -1,0 +1,323 @@
+"""Preview and deletion logic for a card's original file."""
+
+import base64
+from collections.abc import Callable
+from unittest.mock import patch
+
+import pytest
+
+from lithica import config, db, errors, model
+from lithica.func import documents, files, posts, util, visibility
+from lithica.modules.cards import assets, file_deletion, replacement
+from lithica.modules.cards import jobs as card_jobs
+from lithica.modules.cards.model import Card, CardImage
+from lithica.tests.api.http import ok
+from lithica.tests.modules import cards
+
+Site = Callable[[list[str]], object]
+
+
+def _run_image_job(post: model.Post) -> None:
+    job = (
+        db.session.query(model.Job)
+        .filter_by(type="cards-images", status="queued")
+        .order_by(model.Job.id.desc())
+        .first()
+    )
+    assert job is not None and job.payload["postId"] == post.post_id
+    card_jobs.run_images(job.payload)
+    job.status = "done"
+    db.session.commit()
+
+
+def _upload_file(client, user: model.User, content: bytes, **extra) -> model.Post:
+    body = {"safety": "safe", **extra}
+    created = ok(
+        client.post("/posts", user=user, body=body, files={"content": content})
+    )
+    return posts.get_post_by_id(created["id"])
+
+
+def test_png_preview_extra_card_chunks_and_assets(site, user: model.User) -> None:
+    client = site(["cards"])
+    v3 = cards.v3_card(
+        name="Seraphina",
+        assets=[
+            {"type": "icon", "uri": "ccdefault:", "name": "main", "ext": "png"},
+            {"type": "emotion", "uri": "__asset:0", "name": "happy", "ext": "png"},
+            {"type": "other", "uri": "__asset:1", "name": "font", "ext": "woff2"},
+        ],
+    )
+    v2 = cards.v2_card(name="Seraphina")
+    content = cards.png_with(
+        cards.text_chunk(b"ccv3", cards.encoded(v3)),
+        cards.text_chunk(b"chara", cards.encoded(v2)),
+        cards.text_chunk(b"chara-ext-asset_:0", base64.b64encode(cards.picture(20))),
+        cards.text_chunk(b"chara-ext-asset_:1", base64.b64encode(b"not-an-image")),
+        cards.text_chunk(b"chara-ext-asset_:2", base64.b64encode(cards.picture(30))),
+    )
+    post = _upload_file(client, user, content)
+
+    # Before the cards-images job runs, images_read is false.
+    before = file_deletion.preview(post)
+    assert before == {
+        "format": "png",
+        "fileSize": len(content),
+        "version": post.version,
+        "confirmName": "Seraphina",
+        "blockers": ["images-not-read"],
+        "lost": {"cardData": 1, "files": 3},
+    }
+
+    # Run the image job: asset 0 is ingested, asset 1 (non-image) and asset 2
+    # (unlisted in assets) are not.
+    _run_image_job(post)
+    db.session.refresh(post)
+    after = file_deletion.preview(post)
+    assert after == {
+        "format": "png",
+        "fileSize": len(content),
+        "version": post.version,
+        "confirmName": "Seraphina",
+        "blockers": [],
+        "lost": {"cardData": 1, "files": 2},
+    }
+
+
+def test_charx_preview_non_image_and_over_limit_image(
+    site, user: model.User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = site(["cards"])
+    monkeypatch.setattr(assets, "MAX_IMAGES", 2)
+    icon_bytes = cards.picture(10)
+    kept_img = cards.picture(20)
+    over_limit_img = cards.picture(30)
+    card = cards.charx_card(
+        name="ArchiveHero",
+        assets=[
+            {
+                "type": "icon",
+                "uri": "embeded://" + cards.ICON_PATH,
+                "name": "main",
+                "ext": "png",
+            },
+            {
+                "type": "emotion",
+                "uri": "embedded://assets/kept.png",
+                "name": "kept",
+                "ext": "png",
+            },
+            {
+                "type": "emotion",
+                "uri": "embeded://assets/over_limit.png",
+                "name": "over",
+                "ext": "png",
+            },
+            {
+                "type": "x-font",
+                "uri": "embeded://assets/font.woff2",
+                "name": "font",
+                "ext": "woff2",
+            },
+        ],
+    )
+    content = cards.archive(
+        {
+            "card.json": cards.json.dumps(card).encode("utf-8"),
+            "assets/": b"",
+            cards.ICON_PATH: icon_bytes,
+            "assets/kept.png": kept_img,
+            "assets/over_limit.png": over_limit_img,
+            "assets/font.woff2": b"wOF2-font-bytes",
+            "scripts/helper.js": b"console.log(1);",
+        }
+    )
+    post = _upload_file(client, user, content)
+
+    before = file_deletion.preview(post)
+    assert before["format"] == "charx"
+    assert before["blockers"] == ["images-not-read"]
+    assert before["lost"]["cardData"] == 0
+    # Only the main icon was read on upload; 4 other file entries are not yet kept.
+    assert before["lost"]["files"] == 4
+
+    _run_image_job(post)
+    after = file_deletion.preview(post)
+    assert after == {
+        "format": "charx",
+        "fileSize": len(content),
+        "version": post.version,
+        "confirmName": "ArchiveHero",
+        "blockers": [],
+        # over_limit.png, font.woff2, helper.js have no CardImage row;
+        # card.json and directory entry assets/ are not counted.
+        "lost": {"cardData": 0, "files": 3},
+    }
+
+
+def test_preview_empty_name_uses_post_id(site, user: model.User) -> None:
+    client = site(["cards"])
+    post_empty = _upload_file(client, user, cards.png_card(cards.v2_card(name="")))
+    assert file_deletion.preview(post_empty)["confirmName"] == str(post_empty.post_id)
+
+    post_spaces = _upload_file(
+        client, user, cards.png_card(cards.v2_card(name="   \t "), shade=15)
+    )
+    assert file_deletion.preview(post_spaces)["confirmName"] == str(post_spaces.post_id)
+
+
+def test_preview_counts_hidden_card_image_as_kept(site, user: model.User) -> None:
+    client = site(["cards"])
+    card = cards.charx_card(
+        name="SafeCard",
+        assets=[
+            {
+                "type": "icon",
+                "uri": "embeded://" + cards.ICON_PATH,
+                "name": "main",
+                "ext": "png",
+            },
+            {
+                "type": "emotion",
+                "uri": "embeded://assets/secret.png",
+                "name": "secret",
+                "ext": "png",
+            },
+        ],
+    )
+    content = cards.charx(
+        card, icon=cards.picture(10), **{"assets/secret.png": cards.picture(25)}
+    )
+    post = _upload_file(client, user, content)
+    _run_image_job(post)
+    # Tag the extracted media post as nsfw so anonymous viewers cannot see it.
+    row = db.session.get(CardImage, (post.post_id, "embeded://assets/secret.png"))
+    assert row is not None
+    hidden_media = posts.get_post_by_id(row.post_id)
+    posts.update_post_tags(hidden_media, ["nsfw"])
+    db.session.commit()
+
+    config.config["visibility"] = "nsfw-login"
+    with visibility.as_viewer(None):
+        info = file_deletion.preview(post)
+    assert info["lost"] == {"cardData": 0, "files": 0}
+
+
+def test_delete_check_order_and_nothing_written_on_refusal(
+    site, user: model.User
+) -> None:
+    client = site(["cards"])
+
+    # 1a. Not a card
+    media = _upload_file(client, user, cards.picture(1))
+    with pytest.raises(replacement.CardNotFoundError, match="has no character card"):
+        file_deletion.delete(media, lambda: 999, lambda: "wrong", user)
+
+    # 1b. Unconverted card (post.kind == "card" without a document)
+    unconverted = _upload_file(client, user, cards.png_card(cards.v2_card(), shade=2))
+    db.session.delete(documents.get(unconverted))
+    db.session.commit()
+    with pytest.raises(replacement.CardNotFoundError, match="hasn't been converted"):
+        file_deletion.delete(unconverted, lambda: 999, lambda: "wrong", user)
+
+    # 2. File-less card
+    fileless = posts.create_fileless_post("card", user)
+    db.session.flush()
+    ghost_card = cards.v3_card(name="Ghost")
+    ghost_card["data"].pop("character_book", None)
+    documents.create(
+        fileless,
+        "card",
+        {"spec": "card_v3", "card": ghost_card, "lorebooks": []},
+        user,
+    )
+    db.session.commit()
+    with pytest.raises(errors.ValidationError, match="This card has no file."):
+        file_deletion.delete(fileless, lambda: 999, lambda: "wrong", user)
+
+    # Card with pending images (images_read == False) to verify order 3 -> 4 -> 5.
+    content = cards.charx(
+        cards.charx_card(
+            name="OrderCheck",
+            assets=[
+                {
+                    "type": "icon",
+                    "uri": "embeded://" + cards.ICON_PATH,
+                    "name": "main",
+                    "ext": "png",
+                },
+                {
+                    "type": "emotion",
+                    "uri": "embeded://assets/extra.png",
+                    "name": "extra",
+                    "ext": "png",
+                },
+            ],
+        ),
+        icon=cards.picture(10),
+        **{"assets/extra.png": cards.picture(40)},
+    )
+    post = _upload_file(client, user, content)
+    path = posts.get_post_content_path(post)
+    checksum = util.get_sha1(content)
+    assert not db.session.get(Card, post.post_id).images_read
+
+    # 3. Stale version wins over images_read=False and bad confirmName
+    with pytest.raises(errors.IntegrityError):
+        file_deletion.delete(post, post.version + 5, "wrong", user)
+
+    # 4. images_read=False wins over bad confirmName
+    with pytest.raises(
+        errors.ValidationError,
+        match="The card's images are still being read from its file. Try again later.",
+    ):
+        file_deletion.delete(post, post.version, "wrong", user)
+
+    # Finish reading images
+    _run_image_job(post)
+
+    # 5. Wrong confirmName (case folding and trimming must NOT match)
+    for bad in ("ordercheck", " OrderCheck", "OrderCheck ", "", "other"):
+        with pytest.raises(errors.ValidationError, match="The name doesn't match."):
+            file_deletion.delete(post, post.version, bad, user)
+
+    # Nothing was written by any refusal.
+    db.session.refresh(post)
+    assert files.has(path)
+    assert posts.has_file(post)
+    assert post.version == 1
+    assert db.session.get(model.PostRetiredChecksum, checksum) is None
+    assert documents.get(post).version == 0
+
+
+def test_delete_unicode_nfc_and_keeps_document_untouched(
+    site, user: model.User
+) -> None:
+    client = site(["cards"])
+    # Composed name stored in document; decomposed name sent to confirm.
+    composed = "Caf\u00e9"
+    decomposed = "Cafe\u0301"
+    content = cards.png_card(cards.v2_card(name=composed), shade=50)
+    post = _upload_file(client, user, content)
+    path = posts.get_post_content_path(post)
+    checksum = post.checksum
+    assert checksum is not None
+
+    with patch("lithica.func.snapshots._post_to_webhooks"):
+        file_deletion.delete(post, post.version, decomposed, user)
+    db.session.commit()
+
+    assert not files.has(path)
+    assert not posts.has_file(post)
+    assert post.version == 2
+    assert documents.get(post).version == 0
+    retired = db.session.get(model.PostRetiredChecksum, checksum)
+    assert retired is not None and retired.reason == "deleted"
+
+    # Reverse direction: decomposed stored in document; composed sent to confirm.
+    content2 = cards.png_card(cards.v2_card(name=decomposed), shade=60)
+    post2 = _upload_file(client, user, content2)
+    with patch("lithica.func.snapshots._post_to_webhooks"):
+        file_deletion.delete(post2, post2.version, composed, user)
+    db.session.commit()
+    assert not posts.has_file(post2)

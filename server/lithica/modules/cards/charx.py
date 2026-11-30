@@ -73,7 +73,7 @@ _STRONGLY_ENCRYPTED = 0x40
 
 # the URI forms that point into the archive; the specification spells the
 # first one this way, and programs that spell it right are read as well
-_EMBEDDED_PREFIXES = ("embeded://", "embedded://", "__asset:")
+EMBEDDED_PREFIXES = ("embeded://", "embedded://", "__asset:")
 
 
 class Rejected(Exception):
@@ -285,7 +285,7 @@ def main_icon(charx: Charx) -> bytes | None:
         return None
     if uri.startswith("data:"):
         return data_uri_bytes(uri, MAX_ICON_SIZE)
-    for prefix in _EMBEDDED_PREFIXES:
+    for prefix in EMBEDDED_PREFIXES:
         if uri.startswith(prefix):
             entry = charx.find(uri[len(prefix) :])
             if entry is None:
@@ -299,7 +299,7 @@ def main_icon(charx: Charx) -> bytes | None:
 
 def asset_bytes(charx: Charx, uri: str, limit: int) -> bytes | None:
     """Read only an explicitly named entry through the archive's safe reader."""
-    for prefix in _EMBEDDED_PREFIXES:
+    for prefix in EMBEDDED_PREFIXES:
         if uri.startswith(prefix):
             entry = charx.find(uri[len(prefix) :])
             if entry is not None:
