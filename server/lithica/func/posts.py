@@ -26,10 +26,12 @@ from lithica.func import (
     scores,
     serialization,
     site_settings,
+    snapshots,
     tag_categories,
     tags,
     users,
     util,
+    versions,
     visibility,
 )
 from lithica.func import content as content_module
@@ -1645,6 +1647,49 @@ def delete(post: model.Post, *, defer_files: bool = False) -> None:
     if defer_files:
         setattr(post, "__delete_files_after_commit", True)
     db.session.delete(post)
+
+
+def remove_file(post: model.Post, user: model.User | None = None) -> None:
+    """Remove a document-backed post's file while keeping its post and data."""
+    assert post
+    from lithica.func import documents
+
+    has_doc = documents.have_documents([post], lock=True)
+    db.session.refresh(post)
+    require_file(post)
+    if not has_doc:
+        raise errors.ValidationError("Only posts with a document can lose their file.")
+    paths = (
+        get_post_content_path(post),
+        get_post_thumbnail_path(post),
+        get_post_thumbnail_backup_path(post),
+    )
+    assert post.checksum is not None
+    checksum = post.checksum
+    purge_post_signature(post)
+    db.session.expire(post, ["signature"])
+    retire_checksum(post, checksum, "deleted")
+    post.type = None
+    post.mime_type = None
+    post.checksum = None
+    post.checksum_md5 = None
+    post.file_size = None
+    post.canvas_width = None
+    post.canvas_height = None
+    post.flags = []
+    post.notes = []
+    db.session.execute(
+        sa.delete(model.ShareLink).where(model.ShareLink.post_id == post.post_id)
+    )
+    versions.bump_version(post)
+    post.last_edit_time = util.utcnow()
+    db.session.flush()
+    snapshots.modify(post, user)
+    db.session.flush()
+    if config.config["delete_source_files"]:
+        session = sa_orm.object_session(post)
+        assert session is not None
+        _file_changes(session)[1].update(paths)
 
 
 def merge_posts(
