@@ -112,6 +112,7 @@ def test_document_describes_the_whole_api(document):
         "/modules/cards/post/{post_id}/export",
         "/modules/cards/post/{post_id}/file",
         "/modules/cards/post/{post_id}/file/compare",
+        "/modules/cards/post/{post_id}/file/deletion",
     ]
     for path, method, operation_id in (
         ("/modules/cards/post/{post_id}/archive", "post", "archive_card_images"),
@@ -122,7 +123,13 @@ def test_document_describes_the_whole_api(document):
             "replace_archived_links",
         ),
         ("/modules/cards/post/{post_id}/file", "put", "replace_card_file"),
+        ("/modules/cards/post/{post_id}/file", "delete", "delete_card_file"),
         ("/modules/cards/post/{post_id}/file/compare", "post", "compare_card_file"),
+        (
+            "/modules/cards/post/{post_id}/file/deletion",
+            "get",
+            "get_card_file_deletion",
+        ),
         ("/modules/cards/file-picture", "post", "get_card_file_picture"),
         ("/modules/cards/cards", "post", "create_card_from_data"),
         ("/modules/cards/lorebooks", "post", "create_lorebook_from_data"),
@@ -229,6 +236,10 @@ def test_request_bodies_list_their_required_fields(document):
         "version"
     }
     assert required("/modules/cards/post/{post_id}/file", "put") == {"version"}
+    assert required("/modules/cards/post/{post_id}/file", "delete") == {
+        "version",
+        "confirmName",
+    }
     assert required("/modules/cards/post/{post_id}/file/compare", "post") == set()
     assert required("/modules/cards/file-picture", "post") == {"contentToken"}
     assert required("/user-token/{user_name}", "post") == set()

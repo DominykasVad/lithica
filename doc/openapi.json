@@ -8409,6 +8409,171 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Delete a character card's original file",
+        "description": "Delete a converted card's original file while keeping its card data.\n\nRequires the post's current `version` (stale gives 409) and `confirmName`\nmatching the deletion preview after Unicode NFC normalisation. Refused\nwhile the card's images have not yet been read from its file. Retires the\nfile's checksum for duplicate detection and leaves the document untouched.",
+        "operationId": "delete_card_file",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated names of the fields to return. All fields are returned when it is absent.",
+              "title": "Fields"
+            },
+            "description": "Comma-separated names of the fields to return. All fields are returned when it is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "confirmName": {
+                    "type": "string"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "version",
+                  "confirmName"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/modules/cards/post/{post_id}/file/deletion": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Preview deleting a character card's original file",
+        "description": "Inspect a card's original file and describe what deleting it would lose.\n\nReturns the file format (`png` or `charx`), `fileSize`, current post\n`version`, `confirmName` (the current card name, or the post ID when blank\nafter trimming), any `blockers` (`images-not-read` while file images are\nstill pending), and `lost` counts for extra PNG card chunks (`cardData`)\nand unkept embedded files (`files`).",
+        "operationId": "get_card_file_deletion",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardFileDeletionPreview"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/modules/cards/post/{post_id}/file/compare": {
@@ -9521,6 +9686,59 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CardFileComparison"
+      },
+      "CardFileDeletionLost": {
+        "properties": {
+          "cardData": {
+            "type": "integer",
+            "title": "Carddata"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CardFileDeletionLost"
+      },
+      "CardFileDeletionPreview": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "png",
+              "charx"
+            ],
+            "title": "Format"
+          },
+          "fileSize": {
+            "type": "integer",
+            "title": "Filesize"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "confirmName": {
+            "type": "string",
+            "title": "Confirmname"
+          },
+          "blockers": {
+            "items": {
+              "type": "string",
+              "const": "images-not-read"
+            },
+            "type": "array",
+            "title": "Blockers"
+          },
+          "lost": {
+            "$ref": "#/components/schemas/CardFileDeletionLost"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CardFileDeletionPreview"
       },
       "CardFileImage": {
         "properties": {

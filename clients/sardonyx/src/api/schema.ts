@@ -1933,6 +1933,41 @@ export interface paths {
          */
         put: operations["replace_card_file"];
         post?: never;
+        /**
+         * Delete a character card's original file
+         * @description Delete a converted card's original file while keeping its card data.
+         *
+         *     Requires the post's current `version` (stale gives 409) and `confirmName`
+         *     matching the deletion preview after Unicode NFC normalisation. Refused
+         *     while the card's images have not yet been read from its file. Retires the
+         *     file's checksum for duplicate detection and leaves the document untouched.
+         */
+        delete: operations["delete_card_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/modules/cards/post/{post_id}/file/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview deleting a character card's original file
+         * @description Inspect a card's original file and describe what deleting it would lose.
+         *
+         *     Returns the file format (`png` or `charx`), `fileSize`, current post
+         *     `version`, `confirmName` (the current card name, or the post ID when blank
+         *     after trimming), any `blockers` (`images-not-read` while file images are
+         *     still pending), and `lost` counts for extra PNG card chunks (`cardData`)
+         *     and unkept embedded files (`files`).
+         */
+        get: operations["get_card_file_deletion"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2257,6 +2292,30 @@ export interface components {
             oldPicture?: boolean;
             /** Newpicture */
             newPicture?: boolean;
+        };
+        /** CardFileDeletionLost */
+        CardFileDeletionLost: {
+            /** Carddata */
+            cardData?: number;
+            /** Files */
+            files?: number;
+        };
+        /** CardFileDeletionPreview */
+        CardFileDeletionPreview: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format?: "png" | "charx";
+            /** Filesize */
+            fileSize?: number;
+            /** Version */
+            version?: number;
+            /** Confirmname */
+            confirmName?: string;
+            /** Blockers */
+            blockers?: "images-not-read"[];
+            lost?: components["schemas"]["CardFileDeletionLost"];
         };
         /** CardFileImage */
         CardFileImage: {
@@ -7115,6 +7174,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardFileReplaced"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_card_file: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+                /** @description Comma-separated names of the fields to return. All fields are returned when it is absent. */
+                fields?: string | null;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    version: number;
+                    confirmName: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_card_file_deletion: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardFileDeletionPreview"];
                 };
             };
             /** @description The request was refused. */

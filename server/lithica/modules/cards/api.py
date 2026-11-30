@@ -46,6 +46,7 @@ from lithica.modules.cards import (
     archiving,
     data_creation,
     export,
+    file_deletion,
     file_images,
     filename,
     media,
@@ -527,6 +528,79 @@ class CardFileComparison(resources.Resource):
     similarity: float | None
     old_picture: bool
     new_picture: bool
+
+
+class CardFileDeletionLost(resources.Resource):
+    card_data: int
+    files: int
+
+
+class CardFileDeletionPreview(resources.Resource):
+    format: Literal["png", "charx"]
+    file_size: int
+    version: int
+    confirm_name: str
+    blockers: list[Literal["images-not-read"]]
+    lost: CardFileDeletionLost
+
+
+class CardFileDelete(RequestModel):
+    version: Int = required()
+    confirm_name: str = required()
+
+
+@cards.get(
+    "/post/{post_id}/file/deletion",
+    operation_id="get_card_file_deletion",
+    response_model=CardFileDeletionPreview,
+    summary="Preview deleting a character card's original file",
+)
+def get_card_file_deletion(
+    post_id: str,
+    _auth_user: Annotated[model.User, Depends(require("posts:delete:file"))],
+) -> file_deletion.Preview:
+    """Inspect a card's original file and describe what deleting it would lose.
+
+    Returns the file format (`png` or `charx`), `fileSize`, current post
+    `version`, `confirmName` (the current card name, or the post ID when blank
+    after trimming), any `blockers` (`images-not-read` while file images are
+    still pending), and `lost` counts for extra PNG card chunks (`cardData`)
+    and unkept embedded files (`files`).
+    """
+    return file_deletion.preview(_post(post_id))
+
+
+@cards.delete(
+    "/post/{post_id}/file",
+    operation_id="delete_card_file",
+    response_model=resources.Post,
+    openapi_extra=request_body(CardFileDelete),
+    summary="Delete a character card's original file",
+)
+def delete_card_file(
+    post_id: str,
+    auth_user: Annotated[model.User, Depends(require("posts:delete:file"))],
+    fields: Annotated[list[str], Depends(fields_of(posts.PostSerializer))],
+    body: Annotated[CardFileDelete, Depends(read_body(CardFileDelete))],
+) -> dict[str, Any]:
+    """Delete a converted card's original file while keeping its card data.
+
+    Requires the post's current `version` (stale gives 409) and `confirmName`
+    matching the deletion preview after Unicode NFC normalisation. Refused
+    while the card's images have not yet been read from its file. Retires the
+    file's checksum for duplicate detection and leaves the document untouched.
+    """
+    post = _post(post_id)
+    file_deletion.delete(
+        post,
+        lambda: body.require("version"),
+        lambda: body.require("confirm_name"),
+        auth_user,
+    )
+    db.session.commit()
+    serialized = posts.serialize_post(post, auth_user, fields)
+    assert serialized is not None
+    return serialized
 
 
 @cards.post(
