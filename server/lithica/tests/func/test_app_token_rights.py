@@ -35,6 +35,26 @@ def test_no_right_lists_what_moderators_do():
             assert ranks.index(rank) < ranks.index("moderator"), privilege
 
 
+def test_delete_file_privilege_default_and_excluded_from_app_tokens(
+    dist_config, user_factory
+):
+    privileges = _dist_privileges()
+    assert privileges["posts:delete:file"] == "moderator"
+    for listed in app_token_rights.RIGHTS.values():
+        assert "posts:delete:file" not in listed
+    regular = _user(user_factory, model.User.RANK_REGULAR)
+    moderator = _user(user_factory, model.User.RANK_MODERATOR)
+    admin = _user(user_factory, model.User.RANK_ADMINISTRATOR)
+    with db.session_scope():
+        assert not auth.has_privilege(regular, "posts:delete:file")
+        assert auth.has_privilege(moderator, "posts:delete:file")
+        assert auth.has_privilege(admin, "posts:delete:file")
+    with db.session_scope():
+        app_token_rights.begin_app_token_request(sorted(app_token_rights.RIGHTS))
+        assert not auth.has_privilege(moderator, "posts:delete:file")
+        assert not auth.has_privilege(admin, "posts:delete:file")
+
+
 def test_unknown_rights_list_nothing():
     assert app_token_rights.privileges_of(["nope"]) == frozenset()
     assert app_token_rights.privileges_of(["read", "nope"]) == frozenset(

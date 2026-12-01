@@ -377,6 +377,10 @@ def _gets(site: Site) -> dict[str, Sequence[tuple[str, Mapping[str, Any], bool |
             ("/modules/cards/post/%d/download" % post_id, {}, True)
             for post_id in HIDDEN
         ],
+        "GET /modules/cards/post/{post_id}/file/deletion": [
+            ("/modules/cards/post/%d/file/deletion" % post_id, {}, True)
+            for post_id in HIDDEN
+        ],
     }
 
 
@@ -443,6 +447,15 @@ def _writes(site: Site, read_asset: Any) -> dict[str, list[dict[str, Any]]]:
                 "path": "/modules/cards/post/%d/file" % post_id,
                 "body": {"version": 1},
                 "files": {"content": cards.png_card(cards.v2_card(name="Replacement"))},
+                "hidden": True,
+                "status": 404,
+            }
+            for post_id in HIDDEN
+        ],
+        "DELETE /modules/cards/post/{post_id}/file": [
+            {
+                "path": "/modules/cards/post/%d/file" % post_id,
+                "body": {"version": 1, "confirmName": "Ada"},
                 "hidden": True,
                 "status": 404,
             }

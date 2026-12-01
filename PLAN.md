@@ -285,6 +285,8 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-11-27 — 7.5a — PNG export picture is the card's visible avatar; export is refused without one.
 - 2026-11-27 — 7.5a — Export with links is refused when the card or any linked image is NSFW while share_links_nsfw is off.
 - 2026-11-27 — 7.5a — Export reuses the exporting user's non-expiring share link noted "Card export" per post.
+- 2026-11-30 — 7.5b — Removing a post's file keeps extracted content and drops its notes, signature and share links.
+- 2026-11-30 — 7.5b — Deleting a card's original file is refused until its images are read from the file.
 
 ---
 
@@ -508,7 +510,7 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 - [x] Download built from the current version as PNG, CHARX or JSON in a chosen spec, with the linked lorebooks embedded (merged in order when several, said so in the export) and the card's images as share links (6.5) or embedded (CHARX assets, PNG asset chunks, data URIs in JSON and in text). Archived URLs and `lithica:` references in the text are resolved the same way.
 
 ### 7.5b Deleting the original
-- [ ] Deleting the original: a privilege, a warning listing what is lost, confirmation by typing the card's name; the file's checksum is kept for duplicate detection.
+- [x] Deleting the original: a privilege, a warning listing what is lost, confirmation by typing the card's name; the file's checksum is kept for duplicate detection.
 
 ### 7.6 Sardonyx
 - [ ] Card page: versions (view, compare, restore), the source note, the card's related images by role, its linked lorebooks, the archiving state of each image link and the "Archive images" action, the download choices, deleting the original.

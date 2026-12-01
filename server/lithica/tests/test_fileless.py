@@ -111,6 +111,12 @@ def test_file_updates(
         operation(post, b"file")
 
 
+def test_remove_file_refuses_fileless(site: tuple[ApiClient, model.User]) -> None:
+    post = make(site[1])
+    with pytest.raises(errors.ValidationError, match="This post has no file"):
+        posts.remove_file(post)
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("replace", [False, True])
 def test_merge(
@@ -170,6 +176,7 @@ def test_walk(
         "/modules/cards/post/{post_id}/export",
         "/modules/cards/post/{post_id}/file",
         "/modules/cards/post/{post_id}/file/compare",
+        "/modules/cards/post/{post_id}/file/deletion",
         "/posts",
         "/featured-post",
         "/posts/reverse-search",
