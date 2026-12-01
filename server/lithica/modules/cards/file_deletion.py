@@ -60,8 +60,8 @@ def _card_document(post: model.Post, *, lock: bool = False) -> model.PostDocumen
 
 def confirm_name(post_id: int, document: model.PostDocument) -> str:
     fields = card_format.fields_of(document.data["spec"], document.data["card"])
-    name = card_format.as_text(fields.get("name"))
-    return name if name.strip() else str(post_id)
+    name = card_format.as_text(fields.get("name")).strip()
+    return name or str(post_id)
 
 
 def _file_format(post: model.Post) -> Literal["png", "charx"]:
@@ -155,9 +155,8 @@ def delete(
             "The card's images are still being read from its file. Try again later."
         )
     expected = unicodedata.normalize("NFC", confirm_name(post.post_id, document))
-    given = unicodedata.normalize(
-        "NFC", given_name() if callable(given_name) else given_name
-    )
+    raw_given = given_name() if callable(given_name) else given_name
+    given = unicodedata.normalize("NFC", raw_given.strip())
     if given != expected:
         raise errors.ValidationError("The name doesn't match.")
     posts.remove_file(post, user)

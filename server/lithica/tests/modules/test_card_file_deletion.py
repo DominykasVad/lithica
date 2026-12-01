@@ -286,8 +286,8 @@ def test_delete_check_order_and_nothing_written_on_refusal(
     # Finish reading images
     _run_image_job(post)
 
-    # 5. Wrong confirmName (case folding and trimming must NOT match)
-    for bad in ("ordercheck", " OrderCheck", "OrderCheck ", "", "other"):
+    # 5. Wrong confirmName (case folding and inner whitespace must NOT match)
+    for bad in ("ordercheck", "Order Check", "", "   ", "other"):
         with pytest.raises(errors.ValidationError, match="The name doesn't match."):
             file_deletion.delete(post, post.version, bad, user)
 
@@ -331,6 +331,42 @@ def test_delete_unicode_nfc_and_keeps_document_untouched(
         file_deletion.delete(post2, post2.version, composed, user)
     db.session.commit()
     assert not posts.has_file(post2)
+
+
+def test_confirm_name_trims_surrounding_whitespace_only(site, user: model.User) -> None:
+    client = site(["cards"])
+    first = _upload_file(
+        client,
+        user,
+        cards.png_card(cards.v2_card(name="Dina & Simla "), shade=70),
+    )
+    assert file_deletion.preview(first)["confirmName"] == "Dina & Simla"
+
+    # Case changes and doubled inner whitespace are refused.
+    for bad in ("dina & simla", "Dina  & Simla"):
+        with pytest.raises(errors.ValidationError, match="The name doesn't match."):
+            file_deletion.delete(first, first.version, bad, user)
+    assert posts.has_file(first)
+
+    # Exact trimmed name confirms it.
+    with patch("lithica.func.snapshots._post_to_webhooks"):
+        file_deletion.delete(first, first.version, "Dina & Simla", user)
+    db.session.commit()
+    assert not posts.has_file(first)
+
+    # Surrounding whitespace in the given value also confirms it.
+    second = _upload_file(
+        client,
+        user,
+        cards.png_card(
+            cards.v2_card(name="Dina & Simla ", description="second copy"), shade=75
+        ),
+    )
+    assert file_deletion.preview(second)["confirmName"] == "Dina & Simla"
+    with patch("lithica.func.snapshots._post_to_webhooks"):
+        file_deletion.delete(second, second.version, " Dina & Simla ", user)
+    db.session.commit()
+    assert not posts.has_file(second)
 
 
 def _auth_header(name: str, token: str) -> dict[str, str]:

@@ -8415,7 +8415,7 @@
           "cards"
         ],
         "summary": "Delete a character card's original file",
-        "description": "Delete a converted card's original file while keeping its card data.\n\nRequires the post's current `version` (stale gives 409) and `confirmName`\nmatching the deletion preview after Unicode NFC normalisation. Refused\nwhile the card's images have not yet been read from its file. Retires the\nfile's checksum for duplicate detection and leaves the document untouched.",
+        "description": "Delete a converted card's original file while keeping its card data.\n\nRequires the post's current `version` (stale gives 409) and `confirmName`\nmatching the deletion preview after stripping surrounding whitespace and\nUnicode NFC normalisation (case and inner whitespace stay exact). Refused\nwhile the card's images have not yet been read from its file. Retires the\nfile's checksum for duplicate detection and leaves the document untouched.",
         "operationId": "delete_card_file",
         "security": [
           {
@@ -8518,7 +8518,7 @@
           "cards"
         ],
         "summary": "Preview deleting a character card's original file",
-        "description": "Inspect a card's original file and describe what deleting it would lose.\n\nReturns the file format (`png` or `charx`), `fileSize`, current post\n`version`, `confirmName` (the current card name, or the post ID when blank\nafter trimming), any `blockers` (`images-not-read` while file images are\nstill pending), and `lost` counts for extra PNG card chunks (`cardData`)\nand unkept embedded files (`files`).",
+        "description": "Inspect a card's original file and describe what deleting it would lose.\n\nReturns the file format (`png` or `charx`), `fileSize`, current post\n`version`, `confirmName` (the current card name with surrounding whitespace\nremoved, or the post ID when blank), any `blockers` (`images-not-read`\nwhile file images are still pending), and `lost` counts for extra PNG card\nchunks (`cardData`) and unkept embedded files (`files`).",
         "operationId": "get_card_file_deletion",
         "security": [
           {

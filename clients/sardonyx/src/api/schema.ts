@@ -1938,7 +1938,8 @@ export interface paths {
          * @description Delete a converted card's original file while keeping its card data.
          *
          *     Requires the post's current `version` (stale gives 409) and `confirmName`
-         *     matching the deletion preview after Unicode NFC normalisation. Refused
+         *     matching the deletion preview after stripping surrounding whitespace and
+         *     Unicode NFC normalisation (case and inner whitespace stay exact). Refused
          *     while the card's images have not yet been read from its file. Retires the
          *     file's checksum for duplicate detection and leaves the document untouched.
          */
@@ -1960,10 +1961,10 @@ export interface paths {
          * @description Inspect a card's original file and describe what deleting it would lose.
          *
          *     Returns the file format (`png` or `charx`), `fileSize`, current post
-         *     `version`, `confirmName` (the current card name, or the post ID when blank
-         *     after trimming), any `blockers` (`images-not-read` while file images are
-         *     still pending), and `lost` counts for extra PNG card chunks (`cardData`)
-         *     and unkept embedded files (`files`).
+         *     `version`, `confirmName` (the current card name with surrounding whitespace
+         *     removed, or the post ID when blank), any `blockers` (`images-not-read`
+         *     while file images are still pending), and `lost` counts for extra PNG card
+         *     chunks (`cardData`) and unkept embedded files (`files`).
          */
         get: operations["get_card_file_deletion"];
         put?: never;

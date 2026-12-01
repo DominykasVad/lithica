@@ -697,21 +697,22 @@ favourites and scores. Both routes require the `posts:delete:file` privilege
 - **`GET modules/cards/post/<post_id>/file/deletion`**
   (`get_card_file_deletion`): inspects the stored file through the module's
   readers and returns `{format, fileSize, version, confirmName, blockers,
-  lost: {cardData, files}}`. `confirmName` is the current document's card name,
-  or the post ID as text when blank after trimming. `blockers` contains
-  `"images-not-read"` while the card's images have not yet been read from its
-  file, and is empty when deletion is allowed. `lost.cardData` counts extra PNG
-  card chunks other than the one Lithica read (`0` for CHARX). `lost.files`
-  counts PNG asset chunks and CHARX entries other than `card.json` that have no
-  `cards_card_image` row (for example non-image files or images skipped over
-  limits); rows pointing at posts hidden from the viewer still count as kept
-  and no post IDs are returned.
+  lost: {cardData, files}}`. `confirmName` is the current document's card name
+  with surrounding whitespace removed, or the post ID as text when blank.
+  `blockers` contains `"images-not-read"` while the card's images have not yet
+  been read from its file, and is empty when deletion is allowed.
+  `lost.cardData` counts extra PNG card chunks other than the one Lithica read
+  (`0` for CHARX). `lost.files` counts PNG asset chunks and CHARX entries other
+  than `card.json` that have no `cards_card_image` row (for example non-image
+  files or images skipped over limits); rows pointing at posts hidden from the
+  viewer still count as kept and no post IDs are returned.
 - **`DELETE modules/cards/post/<post_id>/file`** (`delete_card_file`): deletes
   the original file and returns the updated post resource (`fields=` supported).
   Body `{version, confirmName}`: requires the post's current `version` (stale
   gives 409), all file images read, and `confirmName` matching the preview
-  exactly after Unicode NFC normalisation on both sides (no trimming or case
-  folding). The post's file fields become null, `flags`, notes, signature and
+  after ignoring surrounding whitespace and applying Unicode NFC normalisation
+  on both sides (inner whitespace, case and everything else stay exact). The
+  post's file fields become null, `flags`, notes, signature and
   share links are dropped, the file's SHA-1 is retired with reason `deleted`
   for duplicate detection, the post's version and edit time are updated with a
   post snapshot, and the stored files leave disk after commit (following
