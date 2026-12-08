@@ -166,6 +166,7 @@ export function lorebookSite({
   post = {},
   info = {},
   modules = ["cards"],
+  routes = {},
 }: {
   lorebook?: unknown;
   cardIds?: number[];
@@ -173,6 +174,7 @@ export function lorebookSite({
   post?: Record<string, unknown>;
   info?: Record<string, unknown>;
   modules?: string[];
+  routes?: Record<string, unknown>;
 } = {}) {
   const book = lorebook as { name?: string; entries?: unknown[] };
   const name = book.name ?? "The Gullrock Ledger";
@@ -194,6 +196,7 @@ export function lorebookSite({
       },
     }),
     "GET /post/12/around": { body: { prev: null, next: null } },
+    "GET /tag-categories": { body: CATEGORIES },
     "GET /modules/cards/lorebook/12": {
       body: {
         id: 12,
@@ -220,5 +223,6 @@ export function lorebookSite({
         },
       };
     },
+    ...routes,
   } as never);
 }

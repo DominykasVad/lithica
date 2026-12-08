@@ -666,7 +666,20 @@ export function PostPage() {
       <Breadcrumb title={title} id={id} from={from} />
       {isLorebook ? (
         <CardsOnly>
-          <LorebookParts key={id} post={data} search={search} from={from} />
+          <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+            <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+              <PostActions
+                post={data}
+                name={namesHidden ? null : data.lorebook?.name || null}
+                postFields={fields}
+                from={from}
+              />
+              <PostDetails post={data} hideCreators={namesHidden} />
+            </aside>
+            <div className="min-w-0 flex-1">
+              <LorebookParts key={id} post={data} search={search} from={from} />
+            </div>
+          </div>
         </CardsOnly>
       ) : hasCard ? (
         <CardsOnly>

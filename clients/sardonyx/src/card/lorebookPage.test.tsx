@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { renderApp } from "@/test-utils";
+import { POST } from "@/post/fixtures";
+import { INFO, renderApp, type Sent } from "@/test-utils";
 import { CARD, lorebookSite } from "./fixtures";
 
 // jsdom lays nothing out: an entry is as high as a browser draws a closed
@@ -261,5 +262,91 @@ describe("the lorebook page", () => {
     lorebookSite({ lorebook: bigBook(5), cardIds: [], cards: [] });
     renderApp("/posts/12");
     expect(await screen.findByText("Not linked to any card.")).toBeInTheDocument();
+  });
+
+  it("shows post actions, facts, and tags, and refreshes after editing tags", async () => {
+    sessionStorage.setItem(
+      "sardonyx.session",
+      JSON.stringify({ user: "ada", token: "f5a2c0de-0000-4000-8000-000000000001" }),
+    );
+    const state = {
+      post: {
+        ...POST,
+        id: 12,
+        version: 3,
+        kind: "lorebook",
+        type: null,
+        mimeType: null,
+        fileSize: null,
+        canvasWidth: null,
+        canvasHeight: null,
+        contentUrl: null,
+        thumbnailUrl: null,
+        card: null,
+        lorebook: { name: "The Gullrock Ledger", entryCount: 5 },
+      } as Record<string, unknown>,
+    };
+    lorebookSite({
+      lorebook: bigBook(5),
+      cardIds: [],
+      cards: [],
+      info: {
+        config: {
+          ...INFO.config,
+          privileges: {
+            "posts:edit:tags": "regular",
+            "posts:edit:safety": "power",
+            "posts:edit:listed": "regular",
+            "posts:delete": "moderator",
+          },
+        },
+      },
+      routes: {
+        "GET /user/ada": { body: { name: "ada", rank: "moderator" } },
+        "GET /post/12": () => ({ body: state.post }),
+        "PUT /post/12": (sent: Sent) => {
+          const body = sent.body as { tags?: string[]; version: number };
+          state.post = {
+            ...state.post,
+            version: body.version + 1,
+            ...(body.tags
+              ? {
+                  tags: body.tags.map((name) => ({
+                    names: [name],
+                    category: "default",
+                    usages: 1,
+                  })),
+                }
+              : {}),
+          };
+          return { body: state.post };
+        },
+      },
+    });
+    renderApp("/posts/12");
+    const user = userEvent.setup();
+    const aside = (await screen.findByRole("complementary")) as HTMLElement;
+    expect(within(aside).getByRole("button", { name: /^Edit / })).toBeInTheDocument();
+    expect(
+      within(aside).getByRole("button", { name: "Delete post" }),
+    ).toBeInTheDocument();
+    expect(
+      within(aside).getByText("Safety", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("sketchy");
+    expect(
+      await within(aside).findByRole("link", { name: /^coastal/ }),
+    ).toBeInTheDocument();
+    // no download or share links on a lorebook page
+    expect(within(aside).queryByRole("button", { name: /Download/ })).toBeNull();
+    expect(within(aside).queryByRole("region", { name: /Share links/ })).toBeNull();
+
+    // edit tags and verify the page refreshes with the new tag
+    await user.click(within(aside).getByRole("button", { name: /^Edit / }));
+    const tagsField = within(aside).getByRole("textbox", { name: /^Tags/ });
+    await user.type(tagsField, " worldbook");
+    await user.click(within(aside).getByRole("button", { name: "Save" }));
+    expect(
+      await within(aside).findByRole("link", { name: /^worldbook/ }),
+    ).toBeInTheDocument();
   });
 });

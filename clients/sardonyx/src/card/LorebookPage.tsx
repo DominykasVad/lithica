@@ -319,7 +319,7 @@ export function LorebookParts({
   const scrollMargin = virtualizer.options.scrollMargin;
 
   return (
-    <div className="mx-auto flex max-w-[1100px] flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-semibold font-serif text-4xl leading-tight">
