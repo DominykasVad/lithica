@@ -75,6 +75,7 @@ export function cardSite({
   modules = ["cards"],
   post = {},
   info = {},
+  relations = [],
 }: {
   card?: unknown;
   summary?: unknown;
@@ -83,6 +84,8 @@ export function cardSite({
   post?: Record<string, unknown>;
   /** more of GET /info, or other values */
   info?: Record<string, unknown>;
+  /** incoming typed relations for post 5 */
+  relations?: unknown[];
 } = {}) {
   return fakeSite({
     "GET /info": { body: { ...INFO, modules, ...info } },
@@ -94,6 +97,7 @@ export function cardSite({
       },
     }),
     "GET /post/5/around": { body: { prev: null, next: null } },
+    "GET /post/5/typed-relations": { body: { results: relations } },
     "GET /tag-categories": { body: CATEGORIES },
     "GET /modules/cards/post/5": { body: card },
     "GET /modules/cards/lorebook/12": {

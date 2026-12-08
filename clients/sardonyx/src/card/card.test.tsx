@@ -327,4 +327,101 @@ describe("the card viewer", () => {
       /\/data\/posts\/5_abc\.png$/,
     );
   });
+
+  it("shows related images grouped by role, with expression labels, unknown types last, and NSFW blur", async () => {
+    const rel = (
+      id: number,
+      postId: number,
+      type: string,
+      opts: { label?: string | null; nsfw?: boolean } = {},
+    ) => ({
+      id,
+      type,
+      label: opts.label ?? null,
+      direction: "in",
+      post: {
+        id: postId,
+        kind: "media",
+        type: "image",
+        mimeType: "image/png",
+        safety: opts.nsfw ? "unsafe" : "safe",
+        nsfw: opts.nsfw ?? false,
+        contentUrl: `data/posts/${postId}.png`,
+        thumbnailUrl: `data/generated-thumbnails/${postId}.jpg`,
+      },
+    });
+    cardSite({
+      card: {
+        ...CARD,
+        avatar: {
+          id: 201,
+          contentUrl: "data/posts/201.png",
+          thumbnailUrl: "data/generated-thumbnails/201.jpg",
+          mimeType: "image/png",
+        },
+      },
+      relations: [
+        rel(1, 206, "custom-role"),
+        rel(2, 205, "archived-from", { nsfw: true }),
+        rel(3, 204, "embedded-in"),
+        rel(4, 203, "expression-of", { label: "happy" }),
+        rel(5, 202, "gallery-of"),
+        // post 202 is in both gallery-of and avatar-of (alternate)
+        rel(6, 202, "avatar-of"),
+        rel(7, 201, "avatar-of"),
+      ],
+    });
+    renderApp("/posts/5?q=sea");
+    const user = userEvent.setup();
+    // 6 distinct posts across 7 relations
+    const imagesTab = await screen.findByRole("tab", { name: "Images (6)" });
+    expect(tabs()).toEqual([
+      "Overview",
+      "Greetings (3)",
+      "Examples",
+      "Creator notes",
+      "Lorebook (25)",
+      "Images (6)",
+    ]);
+    await user.click(imagesTab);
+    const panel = screen.getByRole("tabpanel");
+    const headings = within(panel)
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual([
+      "Avatar",
+      "Alternate avatars",
+      "Gallery",
+      "Expressions",
+      "Embedded in the file",
+      "Archived from the text",
+      "custom-role",
+    ]);
+
+    const expressions = within(panel).getByRole("region", { name: "Expressions" });
+    expect(within(expressions).getByText("happy")).toBeInTheDocument();
+    const exprLink = within(expressions).getByRole("link", { name: "happy" });
+    expect(exprLink).toHaveAttribute("href", "/posts/203?q=sea");
+    expect(exprLink.querySelector("img")).toHaveAttribute("loading", "lazy");
+
+    // Post 202 appears in both Alternate avatars and Gallery
+    const alts = within(panel).getByRole("region", { name: "Alternate avatars" });
+    expect(within(alts).getByRole("link", { name: "Post 202" })).toHaveAttribute(
+      "href",
+      "/posts/202?q=sea",
+    );
+    const gallery = within(panel).getByRole("region", { name: "Gallery" });
+    expect(within(gallery).getByRole("link", { name: "Post 202" })).toHaveAttribute(
+      "href",
+      "/posts/202?q=sea",
+    );
+
+    // NSFW image in Archived from the text is blurred until revealed
+    const archived = within(panel).getByRole("region", {
+      name: "Archived from the text",
+    });
+    expect(archived.querySelector("img")).toHaveClass("blur-2xl");
+    await user.click(within(archived).getByRole("button", { name: "Show this post" }));
+    expect(archived.querySelector("img")).not.toHaveClass("blur-2xl");
+  });
 });

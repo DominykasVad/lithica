@@ -7,6 +7,7 @@ export type Post = components["schemas"]["Post"];
 export type Card = components["schemas"]["Card"];
 export type LorebookAnswer = components["schemas"]["LorebookAnswer"];
 export type LorebookEntry = components["schemas"]["LorebookEntry"];
+export type TypedRelation = components["schemas"]["TypedRelation"];
 
 /** What the post page shows of a post: its card/lorebook summary only where there are cards. */
 export function postFields(hasCards: boolean): string {
@@ -93,6 +94,21 @@ export function lorebookQuery(id: number) {
       unwrap(
         api.GET("/modules/cards/lorebook/{post_id}", {
           params: { path: { post_id: String(id) } },
+          signal,
+        }),
+      ),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Incoming typed relations of a post (a card's related images). */
+export function typedRelationsQuery(id: number) {
+  return queryOptions({
+    queryKey: ["post", id, "typed-relations", "in"],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/post/{post_id}/typed-relations", {
+          params: { path: { post_id: id }, query: { direction: "in" } },
           signal,
         }),
       ),

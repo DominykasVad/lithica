@@ -1,10 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { LibrarySearch } from "@/library/search";
-import type { Card } from "@/post/queries";
+import { type Card, typedRelationsQuery } from "@/post/queries";
 import {
   CardText,
   examples,
@@ -14,6 +15,7 @@ import {
 } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
+import { CardImagesTab, groupImages } from "./CardImagesTab";
 import { EntryRow } from "./EntryRow";
 import { cardTexts, countsOf, formatNumber } from "./lorebook";
 
@@ -39,7 +41,7 @@ export interface Tab {
 }
 
 /** The tabs this card has something for, in their order. */
-export function tabsOf(card: Card): Tab[] {
+export function tabsOf(card: Card, imageCount = 0): Tab[] {
   const greetings = greetingsOf(card).length;
   const entries = card.lorebook?.entries?.length ?? 0;
   const books = card.lorebooks?.length ?? 0;
@@ -56,6 +58,7 @@ export function tabsOf(card: Card): Tab[] {
       !blank(card.systemPrompt) || !blank(card.postHistoryInstructions),
     ],
     [{ id: "lorebook", label: `Lorebook (${entries})` }, entries > 0 || books > 0],
+    [{ id: "images", label: `Images (${imageCount})` }, imageCount > 0],
   ];
   return tabs.filter(([, shown]) => shown).map(([tab]) => tab);
 }
@@ -249,7 +252,15 @@ export function CardViewer({
   // (the viewer is made anew for another card)
   const [images, setImages] = useState(false);
   const hosts = useMemo(() => imageHosts(cardTexts(card)), [card]);
-  const tabs = tabsOf(card);
+  const relations = useQuery({
+    ...typedRelationsQuery(card.postId ?? 0),
+    enabled: card.postId != null,
+  });
+  const { groups: imageGroups, count: imageCount } = useMemo(
+    () => groupImages(relations.data?.results ?? [], card.avatar?.id),
+    [relations.data, card.avatar?.id],
+  );
+  const tabs = tabsOf(card, imageCount);
   const current = tabs.find((one) => one.id === tab) ?? tabs[0];
   if (!current) {
     return <p className="p-6 text-muted-foreground">This card has no text to show.</p>;
@@ -316,6 +327,9 @@ export function CardViewer({
             </TabsContent>
             <TabsContent value="lorebook">
               <LorebookTab card={card} from={from} />
+            </TabsContent>
+            <TabsContent value="images">
+              <CardImagesTab groups={imageGroups} from={from} />
             </TabsContent>
           </div>
         </Tabs>
