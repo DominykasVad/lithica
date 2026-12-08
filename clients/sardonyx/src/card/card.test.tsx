@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { POST } from "@/post/fixtures";
 import { renderApp } from "@/test-utils";
-import { cardSite } from "./fixtures";
+import { CARD, cardSite } from "./fixtures";
 
 const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 
@@ -223,5 +224,79 @@ describe("the card viewer", () => {
     expect(
       sent.filter((one) => one.path === "/modules/cards/post/5" && !one.aborted),
     ).toHaveLength(1);
+  });
+
+  it("shows the card's avatar as its picture (image, video, other) and falls back when null", async () => {
+    const first = cardSite({
+      post: { ...POST, type: null, contentUrl: null, thumbnailUrl: null },
+      card: {
+        ...CARD,
+        format: null,
+        avatar: {
+          id: 91,
+          contentUrl: "data/posts/91.png",
+          thumbnailUrl: "data/generated-thumbnails/91.jpg",
+          mimeType: "image/png",
+        },
+      },
+    });
+    void first;
+    const view1 = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    const imgBtn = screen.getByRole("button", {
+      name: "Show the picture at full size",
+    });
+    expect(within(imgBtn).getByRole("img").getAttribute("src")).toMatch(
+      /\/data\/posts\/91\.png$/,
+    );
+    view1.unmount();
+
+    cardSite({
+      card: {
+        ...CARD,
+        avatar: {
+          id: 92,
+          contentUrl: "data/posts/92.mp4",
+          thumbnailUrl: "data/generated-thumbnails/92.jpg",
+          mimeType: "video/mp4",
+        },
+      },
+    });
+    const view2 = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    const video = screen.getByRole("main").querySelector("video");
+    expect(video).toHaveAttribute("controls");
+    expect(video?.getAttribute("src")).toMatch(/\/data\/posts\/92\.mp4$/);
+    view2.unmount();
+
+    cardSite({
+      card: {
+        ...CARD,
+        avatar: {
+          id: 93,
+          contentUrl: "data/posts/93.swf",
+          thumbnailUrl: "data/generated-thumbnails/93.jpg",
+          mimeType: "application/x-shockwave-flash",
+        },
+      },
+    });
+    const view3 = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    expect(
+      screen.queryByRole("button", { name: "Show the picture at full size" }),
+    ).toBeNull();
+    expect(screen.getByRole("img", { name: "Mira Vell" }).getAttribute("src")).toMatch(
+      /\/data\/generated-thumbnails\/93\.jpg$/,
+    );
+    view3.unmount();
+
+    cardSite({
+      card: { ...CARD, avatar: null },
+    });
+    renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    expect(screen.getByRole("img", { name: "Mira Vell" }).getAttribute("src")).toMatch(
+      /\/data\/posts\/5_abc\.png$/,
+    );
   });
 });

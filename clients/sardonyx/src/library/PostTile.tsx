@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   BLURRED,
   NSFW_CARD_NAME,
+  NSFW_LOREBOOK_NAME,
   NsfwCover,
   useNsfwHidden,
   useNsfwNamesHidden,
@@ -45,8 +46,9 @@ export function PostTile({
   layout: TileLayout;
   from: LibrarySearch;
 }) {
-  const { card } = post;
-  const badge = (card?.format ?? post.type ?? "").toUpperCase();
+  const { card, lorebook } = post;
+  const thumbnail = card?.avatar?.thumbnailUrl ?? post.thumbnailUrl;
+  const badge = (card?.format ?? post.type ?? post.kind ?? "").toUpperCase();
   const { hidden, reveal } = useNsfwHidden(post);
   // on a site that asks for it, the name and creator too, until revealed
   const namesHidden = useNsfwNamesHidden(post);
@@ -66,9 +68,9 @@ export function PostTile({
           className="relative overflow-hidden rounded-xl border bg-muted"
           style={{ width: layout.tileWidth, height: layout.pictureHeight }}
         >
-          {post.thumbnailUrl ? (
+          {thumbnail ? (
             <img
-              src={new URL(post.thumbnailUrl, SITE).href}
+              src={new URL(thumbnail, SITE).href}
               alt=""
               width={layout.tileWidth}
               height={layout.pictureHeight}
@@ -100,6 +102,19 @@ export function PostTile({
               ) : null}
               <span className="truncate text-muted-foreground text-xs">
                 {cardFacts(card)}
+              </span>
+            </>
+          ) : lorebook && oneLine ? (
+            <span className="truncate font-semibold font-serif leading-tight group-hover:text-primary">
+              {namesHidden ? NSFW_LOREBOOK_NAME : lorebook.name || "Unnamed lorebook"}
+            </span>
+          ) : lorebook ? (
+            <>
+              <span className="truncate font-semibold font-serif text-lg leading-tight group-hover:text-primary">
+                {namesHidden ? NSFW_LOREBOOK_NAME : lorebook.name || "Unnamed lorebook"}
+              </span>
+              <span className="truncate text-muted-foreground text-xs">
+                {lorebook.entryCount ?? 0} entries
               </span>
             </>
           ) : (

@@ -12,9 +12,14 @@ export const BATCH = 100;
  * summary only where there are cards.
  */
 export function tileFields(hasCards: boolean): string {
-  return ["id", "type", "thumbnailUrl", "nsfw", ...(hasCards ? ["card"] : [])].join(
-    ",",
-  );
+  return [
+    "id",
+    "kind",
+    "type",
+    "thumbnailUrl",
+    "nsfw",
+    ...(hasCards ? ["card", "lorebook"] : []),
+  ].join(",");
 }
 
 export function fetchPosts(

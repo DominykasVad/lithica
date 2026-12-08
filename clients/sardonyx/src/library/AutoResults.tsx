@@ -85,7 +85,9 @@ export function AutoResults({
   if (captions.current === null) {
     const first = batches.find((batch) => batch.data !== undefined)?.data;
     if (first) {
-      captions.current = first.results?.some((post) => post.card) ? "card" : "plain";
+      captions.current = first.results?.some((post) => post.card || post.lorebook)
+        ? "card"
+        : "plain";
     }
   }
   const layout = withCaptions(tileLayout, captions.current ?? "card");

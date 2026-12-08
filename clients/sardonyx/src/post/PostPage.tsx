@@ -69,12 +69,18 @@ export function formatSize(bytes: number): string {
 }
 
 /** A NSFW post kept out of sight: its thumbnail, blurred, under the cover. */
-function HiddenPicture({ post, onReveal }: { post: Post; onReveal(): void }) {
+function HiddenPicture({
+  thumbnailUrl,
+  onReveal,
+}: {
+  thumbnailUrl: string | null | undefined;
+  onReveal(): void;
+}) {
   return (
     <div className="relative aspect-square w-full max-w-md self-center overflow-hidden rounded-xl border bg-muted">
-      {post.thumbnailUrl ? (
+      {thumbnailUrl ? (
         <img
-          src={siteUrl(post.thumbnailUrl)}
+          src={siteUrl(thumbnailUrl)}
           alt=""
           className={cn("size-full object-cover", BLURRED)}
         />
@@ -85,32 +91,63 @@ function HiddenPicture({ post, onReveal }: { post: Post; onReveal(): void }) {
 }
 
 /**
- * The post's picture at the largest size that fits, a click away from its
- * full size; a video with the browser's controls; a CHARX card (or any
- * other file) as its thumbnail. A NSFW post, while hidden, as a blurred
- * thumbnail: its file is not loaded until it is revealed.
+ * The post's picture (or a card's avatar when it has one) at the largest
+ * size that fits, a click away from its full size; a video with the
+ * browser's controls; a CHARX card (or any other file) as its thumbnail. A
+ * NSFW post, while hidden, as a blurred thumbnail: its file is not loaded
+ * until it is revealed.
  */
-function Picture({ post, title }: { post: Post; title: string }) {
+function Picture({
+  post,
+  avatar,
+  title,
+}: {
+  post: Post;
+  avatar?: Card["avatar"];
+  title: string;
+}) {
   const [full, setFull] = useState(false);
   const { hidden, reveal } = useNsfwHidden(post);
+  const media = avatar
+    ? {
+        isVideo: Boolean(avatar.mimeType?.startsWith("video/") && avatar.contentUrl),
+        isPicture: Boolean(avatar.mimeType?.startsWith("image/") && avatar.contentUrl),
+        contentUrl: avatar.contentUrl,
+        thumbnailUrl: avatar.thumbnailUrl,
+        width: undefined,
+        height: undefined,
+      }
+    : {
+        isVideo: Boolean(post.type === "video" && post.contentUrl),
+        isPicture: Boolean(
+          (post.type === "image" || post.type === "animation") && post.contentUrl,
+        ),
+        contentUrl: post.contentUrl,
+        thumbnailUrl: post.thumbnailUrl,
+        width: post.canvasWidth ?? undefined,
+        height: post.canvasHeight ?? undefined,
+      };
   if (hidden) {
-    return <HiddenPicture post={post} onReveal={reveal} />;
+    return (
+      <HiddenPicture
+        thumbnailUrl={media.thumbnailUrl ?? post.thumbnailUrl}
+        onReveal={reveal}
+      />
+    );
   }
-  if (post.type === "video" && post.contentUrl) {
+  if (media.isVideo && media.contentUrl) {
     return (
       // biome-ignore lint/a11y/useMediaCaption: the site has no captions for its videos
       <video
         controls
         preload="metadata"
-        src={siteUrl(post.contentUrl)}
-        poster={post.thumbnailUrl ? siteUrl(post.thumbnailUrl) : undefined}
+        src={siteUrl(media.contentUrl)}
+        poster={media.thumbnailUrl ? siteUrl(media.thumbnailUrl) : undefined}
         className="max-h-[80vh] w-full rounded-xl bg-muted"
       />
     );
   }
-  const isPicture =
-    (post.type === "image" || post.type === "animation") && post.contentUrl;
-  const source = isPicture ? post.contentUrl : post.thumbnailUrl;
+  const source = media.isPicture ? media.contentUrl : media.thumbnailUrl;
   if (!source) {
     return null;
   }
@@ -118,15 +155,15 @@ function Picture({ post, title }: { post: Post; title: string }) {
     <img
       src={siteUrl(source)}
       alt={title}
-      width={isPicture ? (post.canvasWidth ?? undefined) : undefined}
-      height={isPicture ? (post.canvasHeight ?? undefined) : undefined}
+      width={media.isPicture ? media.width : undefined}
+      height={media.isPicture ? media.height : undefined}
       className={cn(
         "rounded-xl",
         full ? "max-w-none" : "h-auto max-h-[80vh] w-auto max-w-full object-contain",
       )}
     />
   );
-  if (!isPicture) {
+  if (!media.isPicture) {
     return picture;
   }
   return (
@@ -405,7 +442,7 @@ function DownloadButton({
     <div className="flex flex-col gap-2">
       <Button
         className="h-11 rounded-xl"
-        disabled={save.isPending || (!card && !post.contentUrl)}
+        disabled={save.isPending || (card ? !card.format : !post.contentUrl)}
         onClick={() => save.mutate()}
       >
         <Download />
@@ -454,7 +491,7 @@ function CardHeader({ card, hideNames }: { card: Card; hideNames: boolean }) {
       </div>
       <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4">
         <Fact label="Spec">{card.spec?.toUpperCase()}</Fact>
-        <Fact label="File">{card.format?.toUpperCase()}</Fact>
+        <Fact label="File">{card.format ? card.format.toUpperCase() : "none"}</Fact>
         <Fact label="Greetings">{greetings}</Fact>
         <Fact label="Lorebook">{entries ? `${entries} entries` : "none"}</Fact>
       </dl>
@@ -491,6 +528,7 @@ function CardParts({
       <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
         <Picture
           post={post}
+          avatar={card.data.avatar}
           title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
         />
         <CardHeader card={card.data} hideNames={namesHidden} />

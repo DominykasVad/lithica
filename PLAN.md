@@ -513,7 +513,7 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 - [x] Deleting the original: a privilege, a warning listing what is lost, confirmation by typing the card's name; the file's checksum is kept for duplicate detection.
 
 ### 7.6a Sardonyx: reading cards and lorebooks
-- [ ] A card's avatar as its picture on the card page and on library tiles (cards without a file too); a `lorebook` post field (name, entry count) for lorebook tiles.
+- [x] A card's avatar as its picture on the card page and on library tiles (cards without a file too); a `lorebook` post field (name, entry count) for lorebook tiles.
 - [ ] The card's related images by role: avatar, alternate avatars, gallery, expressions with their labels, embedded, archived.
 - [ ] Lorebooks as pages of their own (the existing lorebook view), with the cards that link them; a card shows its linked lorebooks; standalone books findable (a kind filter in the library).
 
