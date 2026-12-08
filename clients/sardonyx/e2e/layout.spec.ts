@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import {
   BULK_TAG,
+  cardLorebook,
   cardPost,
   LARGE_LOREBOOK,
   logIn,
@@ -14,6 +15,7 @@ test.use({ viewport: { width: 375, height: 812 }, isMobile: false });
 test("the main pages do not scroll sideways at 375 px", async ({ page, request }) => {
   const card = await cardPost(request, "Harbour Keeper");
   const archive = await cardPost(request, LARGE_LOREBOOK);
+  const archiveBook = await cardLorebook(request, archive);
   const picture = await postId(request, BULK_TAG);
   await logIn(page);
   for (const path of [
@@ -22,7 +24,7 @@ test("the main pages do not scroll sideways at 375 px", async ({ page, request }
     `/posts?q=${BULK_TAG}`,
     `/posts/${card}`,
     `/posts/${card}?tab=lorebook`,
-    `/posts/${archive}/lorebook`,
+    `/posts/${archiveBook}`,
     `/posts/${picture}`,
     "/upload",
     "/tags",

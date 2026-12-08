@@ -169,3 +169,98 @@ def test_unconverted_card_and_successful_reextract(site, user):
     uploads.convert(post, user)
     db.session.commit()
     assert client.get(f"/modules/cards/post/{post_id}", user=user).status_code == 200
+
+
+def test_lorebook_post_field_and_batch_query(site, user):
+    import sqlalchemy as sa
+    from sqlalchemy import event as sa_event
+
+    from lithica.modules.cards.model import Lorebook
+
+    client = site(["cards"])
+    card_id = upload(client, user, cards.v2_card())
+    book_id = documents.get(posts.get_post_by_id(card_id)).data["lorebooks"][0]
+    media_id = ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={"safety": "safe"},
+            files={"content": cards.picture(12)},
+        )
+    )["id"]
+    empty_book = posts.create_fileless_post("lorebook", user)
+    db.session.flush()
+    empty_book_id = empty_book.post_id
+
+    # Absent when not asked for in fields.
+    default_book = ok(client.get(f"/post/{book_id}", user=user))
+    assert "lorebook" not in default_book
+
+    # Book, card, media, and a lorebook post without a cards_lorebook row.
+    assert ok(client.get(f"/post/{book_id}", user=user, query={"fields": "lorebook"}))[
+        "lorebook"
+    ] == {
+        "name": cards.LOREBOOK["name"],
+        "entryCount": len(cards.LOREBOOK["entries"]),
+    }
+    assert (
+        ok(client.get(f"/post/{card_id}", user=user, query={"fields": "lorebook"}))[
+            "lorebook"
+        ]
+        is None
+    )
+    assert (
+        ok(client.get(f"/post/{media_id}", user=user, query={"fields": "lorebook"}))[
+            "lorebook"
+        ]
+        is None
+    )
+    assert (
+        ok(
+            client.get(
+                f"/post/{empty_book_id}", user=user, query={"fields": "lorebook"}
+            )
+        )["lorebook"]
+        is None
+    )
+
+    # One query for a page of books.
+    for index in range(5):
+        extra = posts.create_fileless_post("lorebook", user)
+        db.session.flush()
+        db.session.add(
+            Lorebook(post_id=extra.post_id, name=f"Book {index}", entries=index + 1)
+        )
+    db.session.commit()
+    db.session.expire_all()
+
+    statements: list[str] = []
+
+    def record(_connection, _cursor, statement, *_rest):
+        statements.append(" ".join(statement.split()))
+
+    sa_event.listen(sa.engine.Engine, "before_cursor_execute", record)
+    try:
+        listed = ok(
+            client.get(
+                "/posts",
+                user=user,
+                query={
+                    "query": "kind:lorebook",
+                    "limit": 100,
+                    "fields": "id,kind,lorebook",
+                },
+            )
+        )["results"]
+    finally:
+        sa_event.remove(sa.engine.Engine, "before_cursor_execute", record)
+
+    assert len(listed) == 7
+    lorebook_queries = [s for s in statements if "cards_lorebook" in s]
+    assert len(lorebook_queries) == 1
+    by_id = {row["id"]: row["lorebook"] for row in listed}
+    assert by_id[book_id] == {
+        "name": cards.LOREBOOK["name"],
+        "entryCount": len(cards.LOREBOOK["entries"]),
+    }
+    assert by_id[empty_book_id] is None

@@ -79,7 +79,10 @@ export function PagedResults({
                 post={post}
                 // each tile as high as its caption: a row is as high as its
                 // highest, so a row without cards is lower
-                layout={withCaptions(layout, post.card ? "card" : "plain")}
+                layout={withCaptions(
+                  layout,
+                  post.card || post.lorebook ? "card" : "plain",
+                )}
                 from={librarySearch(q, offset)}
               />
             ))}

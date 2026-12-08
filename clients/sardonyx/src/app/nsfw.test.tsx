@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { cardSite } from "@/card/fixtures";
+import { cardSite, lorebookSite } from "@/card/fixtures";
 import { CATEGORIES, POST } from "@/post/fixtures";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
 
@@ -188,9 +188,9 @@ describe("a NSFW post's page", () => {
     expect(screen.queryByText("NSFW")).toBeNull();
   });
 
-  it("hides the lorebook of a NSFW card too, until revealed", async () => {
-    cardSite({ post: { nsfw: true } });
-    renderApp("/posts/5/lorebook");
+  it("hides a NSFW lorebook too, until revealed", async () => {
+    lorebookSite({ post: { nsfw: true } });
+    renderApp("/posts/12");
     const hidden = await screen.findByRole("region", { name: "Card text hidden" });
     expect(screen.queryByRole("searchbox")).toBeNull();
     await userEvent
@@ -323,19 +323,19 @@ describe("a NSFW card's name and creator", () => {
   });
 
   it("stand behind the click on the lorebook page", async () => {
-    cardSite({ post: { nsfw: true }, info: { nsfwHidesNames: true } });
-    renderApp("/posts/5/lorebook");
+    lorebookSite({ post: { nsfw: true }, info: { nsfwHidesNames: true } });
+    renderApp("/posts/12");
     const crumbs = within(
       await screen.findByRole("navigation", { name: "Breadcrumb" }),
     );
     await screen.findByRole("region", { name: "Card text hidden" });
-    expect(crumbs.getByRole("link", { name: "NSFW card" })).toBeInTheDocument();
-    expect(screen.queryByText(/Mira Vell/)).toBeNull();
-    expect(document.title).toBe("Lorebook of NSFW card · Sardonyx");
+    expect(crumbs.getByText("NSFW lorebook")).toBeInTheDocument();
+    expect(screen.queryByText(/The Gullrock Ledger/)).toBeNull();
+    expect(document.title).toBe("NSFW lorebook · Sardonyx");
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "Show this post" }));
-    expect(await crumbs.findByRole("link", { name: "Mira Vell" })).toBeInTheDocument();
-    expect(document.title).toBe("Lorebook of Mira Vell · Sardonyx");
+    expect(await crumbs.findByText("The Gullrock Ledger")).toBeInTheDocument();
+    expect(document.title).toBe("The Gullrock Ledger · Sardonyx");
   });
 });

@@ -154,7 +154,7 @@ describe("the library", () => {
     renderApp("/posts");
     await waitFor(() => expect(postRequests(sent)).toHaveLength(1));
     expect(params(postRequests(sent)[0] as Sent).get("fields")).toBe(
-      "id,type,thumbnailUrl,nsfw,card",
+      "id,kind,type,thumbnailUrl,nsfw,card,lorebook",
     );
   });
 
@@ -163,7 +163,7 @@ describe("the library", () => {
     renderApp("/posts");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
     expect(params(postRequests(sent)[0] as Sent).get("fields")).toBe(
-      "id,type,thumbnailUrl,nsfw",
+      "id,kind,type,thumbnailUrl,nsfw",
     );
     expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
@@ -190,6 +190,86 @@ describe("the library", () => {
     expect(picture?.getAttribute("src")).toBe(
       new URL("/data/generated-thumbnails/2.jpg", document.baseURI).href,
     );
+  });
+
+  it("shows card avatar thumbnails, file-less card badges, and lorebook tiles", async () => {
+    fakeSite({
+      "GET /info": { body: { ...INFO, modules: ["cards"], nsfwHidesNames: true } },
+      "GET /posts": {
+        body: {
+          query: "",
+          offset: 0,
+          limit: 100,
+          total: 4,
+          results: [
+            {
+              id: 10,
+              kind: "card",
+              type: null,
+              thumbnailUrl: null,
+              nsfw: false,
+              card: {
+                name: "Fileless Hero",
+                creator: "ashwyn",
+                spec: "v3",
+                format: null,
+                avatar: {
+                  id: 99,
+                  thumbnailUrl: "data/generated-thumbnails/99.jpg",
+                  contentUrl: "data/posts/99.png",
+                  mimeType: "image/png",
+                },
+                greetingCount: 1,
+                lorebookEntryCount: 0,
+              },
+              lorebook: null,
+            },
+            {
+              id: 11,
+              kind: "lorebook",
+              type: null,
+              thumbnailUrl: null,
+              nsfw: false,
+              card: null,
+              lorebook: { name: "World Atlas", entryCount: 14 },
+            },
+            {
+              id: 12,
+              kind: "lorebook",
+              type: null,
+              thumbnailUrl: null,
+              nsfw: false,
+              card: null,
+              lorebook: { name: "", entryCount: 0 },
+            },
+            {
+              id: 13,
+              kind: "lorebook",
+              type: null,
+              thumbnailUrl: null,
+              nsfw: true,
+              card: null,
+              lorebook: { name: "Secret Book", entryCount: 7 },
+            },
+          ],
+        },
+      },
+    });
+    renderApp("/posts");
+    await waitFor(() => expect(tiles()).toHaveLength(4));
+    const [fileless, book, unnamed, nsfwBook] = tiles();
+    expect(fileless).toHaveTextContent("CARD");
+    expect(fileless).toHaveTextContent("Fileless Hero");
+    expect(fileless?.querySelector("img")?.getAttribute("src")).toBe(
+      new URL("/data/generated-thumbnails/99.jpg", document.baseURI).href,
+    );
+    expect(book).toHaveTextContent("LOREBOOK");
+    expect(book).toHaveTextContent("World Atlas");
+    expect(book).toHaveTextContent("14 entries");
+    expect(unnamed).toHaveTextContent("Unnamed lorebook");
+    expect(unnamed).toHaveTextContent("0 entries");
+    expect(nsfwBook).toHaveTextContent("NSFW lorebook");
+    expect(nsfwBook).not.toHaveTextContent("Secret Book");
   });
 
   it("says so when nothing is found, with the query", async () => {
@@ -689,6 +769,26 @@ describe("card filters", () => {
         "sea  -nsfw card-creator:Ann*Marie card-lorebook:no card-greetings:2..",
       ),
     );
+  });
+
+  it("filters by kind (Any, Cards, Lorebooks, Pictures and videos) and shows custom", async () => {
+    library();
+    const view = renderApp("/posts?q=sea");
+    const user = userEvent.setup();
+    const panel = await screen.findByRole("complementary", { name: "Card filters" });
+    const kindGroup = within(panel).getByRole("group", { name: /^Kind/ });
+    expect(within(kindGroup).getByRole("radio", { name: "Any" })).toBeChecked();
+
+    await user.click(within(kindGroup).getByRole("radio", { name: "Lorebooks" }));
+    await waitFor(() => expect(search(view).q).toBe("sea kind:lorebook"));
+
+    await user.click(
+      within(kindGroup).getByRole("radio", { name: "Pictures and videos" }),
+    );
+    await waitFor(() => expect(search(view).q).toBe("sea kind:media"));
+
+    await user.click(within(kindGroup).getByRole("radio", { name: "Any" }));
+    await waitFor(() => expect(search(view).q).toBe("sea"));
   });
 });
 

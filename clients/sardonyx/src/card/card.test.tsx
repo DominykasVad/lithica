@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { POST } from "@/post/fixtures";
 import { renderApp } from "@/test-utils";
-import { cardSite } from "./fixtures";
+import { CARD, cardSite } from "./fixtures";
 
 const tabs = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 
@@ -185,10 +186,38 @@ describe("the card viewer", () => {
     expect(entries[2]).toHaveAttribute("aria-expanded", "true");
     expect(panel).toHaveTextContent("Content of entry 2.");
     expect(
+      within(panel).getByRole("link", { name: "The Gullrock Ledger" }),
+    ).toHaveAttribute("href", "/posts/12?q=sea");
+    expect(
       within(panel).getByRole("link", {
         name: "Open the full lorebook (25 entries) →",
       }),
-    ).toHaveAttribute("href", "/posts/5/lorebook?q=sea");
+    ).toHaveAttribute("href", "/posts/12?q=sea");
+  });
+
+  it("lists multiple linked lorebooks in order and omits the single-book link", async () => {
+    cardSite({
+      card: {
+        ...CARD,
+        lorebooks: [
+          { id: 12, name: "The Gullrock Ledger", entryCount: 20 },
+          { id: 13, name: "Harbour Notes", entryCount: 5 },
+        ],
+      },
+    });
+    renderApp("/posts/5?q=sea&tab=lorebook");
+    const panel = await screen.findByRole("tabpanel");
+    expect(
+      within(panel).getByText("Merged from 2 lorebooks, in this order."),
+    ).toBeInTheDocument();
+    const links = within(panel).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["The Gullrock Ledger", "/posts/12?q=sea"],
+      ["Harbour Notes", "/posts/13?q=sea"],
+    ]);
+    expect(
+      within(panel).queryByRole("link", { name: /Open the full lorebook/ }),
+    ).toBeNull();
   });
 
   it("is not there on a site without cards, and nothing is asked about cards", async () => {
@@ -223,5 +252,176 @@ describe("the card viewer", () => {
     expect(
       sent.filter((one) => one.path === "/modules/cards/post/5" && !one.aborted),
     ).toHaveLength(1);
+  });
+
+  it("shows the card's avatar as its picture (image, video, other) and falls back when null", async () => {
+    const first = cardSite({
+      post: { ...POST, type: null, contentUrl: null, thumbnailUrl: null },
+      card: {
+        ...CARD,
+        format: null,
+        avatar: {
+          id: 91,
+          contentUrl: "data/posts/91.png",
+          thumbnailUrl: "data/generated-thumbnails/91.jpg",
+          mimeType: "image/png",
+        },
+      },
+    });
+    void first;
+    const view1 = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    const imgBtn = screen.getByRole("button", {
+      name: "Show the picture at full size",
+    });
+    expect(within(imgBtn).getByRole("img").getAttribute("src")).toMatch(
+      /\/data\/posts\/91\.png$/,
+    );
+    view1.unmount();
+
+    cardSite({
+      card: {
+        ...CARD,
+        avatar: {
+          id: 92,
+          contentUrl: "data/posts/92.mp4",
+          thumbnailUrl: "data/generated-thumbnails/92.jpg",
+          mimeType: "video/mp4",
+        },
+      },
+    });
+    const view2 = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    const video = screen.getByRole("main").querySelector("video");
+    expect(video).toHaveAttribute("controls");
+    expect(video?.getAttribute("src")).toMatch(/\/data\/posts\/92\.mp4$/);
+    view2.unmount();
+
+    cardSite({
+      card: {
+        ...CARD,
+        avatar: {
+          id: 93,
+          contentUrl: "data/posts/93.swf",
+          thumbnailUrl: "data/generated-thumbnails/93.jpg",
+          mimeType: "application/x-shockwave-flash",
+        },
+      },
+    });
+    const view3 = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    expect(
+      screen.queryByRole("button", { name: "Show the picture at full size" }),
+    ).toBeNull();
+    expect(screen.getByRole("img", { name: "Mira Vell" }).getAttribute("src")).toMatch(
+      /\/data\/generated-thumbnails\/93\.jpg$/,
+    );
+    view3.unmount();
+
+    cardSite({
+      card: { ...CARD, avatar: null },
+    });
+    renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    expect(screen.getByRole("img", { name: "Mira Vell" }).getAttribute("src")).toMatch(
+      /\/data\/posts\/5_abc\.png$/,
+    );
+  });
+
+  it("shows related images grouped by role, with expression labels, unknown types last, and NSFW blur", async () => {
+    const rel = (
+      id: number,
+      postId: number,
+      type: string,
+      opts: { label?: string | null; nsfw?: boolean } = {},
+    ) => ({
+      id,
+      type,
+      label: opts.label ?? null,
+      direction: "in",
+      post: {
+        id: postId,
+        kind: "media",
+        type: "image",
+        mimeType: "image/png",
+        safety: opts.nsfw ? "unsafe" : "safe",
+        nsfw: opts.nsfw ?? false,
+        contentUrl: `data/posts/${postId}.png`,
+        thumbnailUrl: `data/generated-thumbnails/${postId}.jpg`,
+      },
+    });
+    cardSite({
+      card: {
+        ...CARD,
+        avatar: {
+          id: 201,
+          contentUrl: "data/posts/201.png",
+          thumbnailUrl: "data/generated-thumbnails/201.jpg",
+          mimeType: "image/png",
+        },
+      },
+      relations: [
+        rel(1, 206, "custom-role"),
+        rel(2, 205, "archived-from", { nsfw: true }),
+        rel(3, 204, "embedded-in"),
+        rel(4, 203, "expression-of", { label: "happy" }),
+        rel(5, 202, "gallery-of"),
+        // post 202 is in both gallery-of and avatar-of (alternate)
+        rel(6, 202, "avatar-of"),
+        rel(7, 201, "avatar-of"),
+      ],
+    });
+    renderApp("/posts/5?q=sea");
+    const user = userEvent.setup();
+    // 6 distinct posts across 7 relations
+    const imagesTab = await screen.findByRole("tab", { name: "Images (6)" });
+    expect(tabs()).toEqual([
+      "Overview",
+      "Greetings (3)",
+      "Examples",
+      "Creator notes",
+      "Lorebook (25)",
+      "Images (6)",
+    ]);
+    await user.click(imagesTab);
+    const panel = screen.getByRole("tabpanel");
+    const headings = within(panel)
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual([
+      "Avatar",
+      "Alternate avatars",
+      "Gallery",
+      "Expressions",
+      "Embedded in the file",
+      "Archived from the text",
+      "custom-role",
+    ]);
+
+    const expressions = within(panel).getByRole("region", { name: "Expressions" });
+    expect(within(expressions).getByText("happy")).toBeInTheDocument();
+    const exprLink = within(expressions).getByRole("link", { name: "happy" });
+    expect(exprLink).toHaveAttribute("href", "/posts/203?q=sea");
+    expect(exprLink.querySelector("img")).toHaveAttribute("loading", "lazy");
+
+    // Post 202 appears in both Alternate avatars and Gallery
+    const alts = within(panel).getByRole("region", { name: "Alternate avatars" });
+    expect(within(alts).getByRole("link", { name: "Post 202" })).toHaveAttribute(
+      "href",
+      "/posts/202?q=sea",
+    );
+    const gallery = within(panel).getByRole("region", { name: "Gallery" });
+    expect(within(gallery).getByRole("link", { name: "Post 202" })).toHaveAttribute(
+      "href",
+      "/posts/202?q=sea",
+    );
+
+    // NSFW image in Archived from the text is blurred until revealed
+    const archived = within(panel).getByRole("region", {
+      name: "Archived from the text",
+    });
+    expect(archived.querySelector("img")).toHaveClass("blur-2xl");
+    await user.click(within(archived).getByRole("button", { name: "Show this post" }));
+    expect(archived.querySelector("img")).not.toHaveClass("blur-2xl");
   });
 });

@@ -138,6 +138,12 @@ function Choices<T extends string>({
 
 const SPEC_LABELS: Record<Spec, string> = { v1: "V1", v2: "V2", v3: "V3" };
 const FORMAT_LABELS: Record<Format, string> = { png: "PNG", charx: "CHARX" };
+const KIND = [
+  ["any", "Any"],
+  ["card", "Cards"],
+  ["lorebook", "Lorebooks"],
+  ["media", "Pictures and videos"],
+] as const;
 const LOREBOOK = [
   ["any", "Any"],
   ["yes", "With lorebook"],
@@ -160,11 +166,13 @@ export function CardFilterPanel({
   className?: string;
 }) {
   const name = useId();
+  const kindName = useId();
   const filters = readFilters(query);
   const set = <Name extends FilterName>(
     filter: Name,
     value: FilterValues[Name] | null,
   ) => onChange(writeFilter(query, filter, value));
+  const kind = filters.kind.state === "set" ? filters.kind.value : null;
   const lorebook = filters.lorebook.state === "set" ? filters.lorebook.value : null;
 
   return (
@@ -176,6 +184,30 @@ export function CardFilterPanel({
         className,
       )}
     >
+      <Group legend="Kind" control={filters.kind}>
+        <RadioGroup
+          // a custom token is none of these: nothing is chosen
+          value={filters.kind.state === "custom" ? "" : (kind ?? "any")}
+          onValueChange={(value) =>
+            set(
+              "kind",
+              value === "card" || value === "lorebook" || value === "media"
+                ? value
+                : null,
+            )
+          }
+          className="gap-2"
+        >
+          {KIND.map(([value, label]) => (
+            <div key={value} className="flex items-center gap-2">
+              <RadioGroupItem id={`${kindName}-${value}`} value={value} />
+              <Label htmlFor={`${kindName}-${value}`} className="font-normal">
+                {label}
+              </Label>
+            </div>
+          ))}
+        </RadioGroup>
+      </Group>
       <TextFilter
         label="Creator"
         control={filters.creator}

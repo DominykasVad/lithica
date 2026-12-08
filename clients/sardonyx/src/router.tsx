@@ -11,7 +11,7 @@ import { Login } from "./app/Login";
 import { NotFound, Shell } from "./app/Shell";
 import { Library } from "./library/Library";
 import { validateLibrarySearch } from "./library/search";
-import { validateLorebookSearch, validatePostSearch } from "./post/search";
+import { validatePostSearch } from "./post/search";
 import { validateTagsSearch } from "./tags/search";
 
 const rootRoute = createRootRoute({
@@ -88,16 +88,9 @@ export const postRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/posts/$id",
   validateSearch: validatePostSearch,
-  // the post and lorebook pages bring the Markdown renderer: loaded when
-  // first opened, not with the app
+  // the post page brings the Markdown renderer: loaded when first opened,
+  // not with the app
   component: lazyRouteComponent(() => import("./post/PostPage"), "PostPage"),
-});
-
-export const lorebookRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/posts/$id/lorebook",
-  validateSearch: validateLorebookSearch,
-  component: lazyRouteComponent(() => import("./card/LorebookPage"), "LorebookPage"),
 });
 
 export const uploadRoute = createRoute({
@@ -123,7 +116,6 @@ export const routeTree = rootRoute.addChildren([
   settingsRoute,
   libraryRoute,
   postRoute,
-  lorebookRoute,
   uploadRoute,
   tagsRoute,
 ]);

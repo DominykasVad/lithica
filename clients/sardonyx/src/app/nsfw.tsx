@@ -117,6 +117,9 @@ export function useNsfwHidden(post: { id?: number; nsfw?: boolean } | undefined)
 /** What stands in for a hidden card's name. */
 export const NSFW_CARD_NAME = "NSFW card";
 
+/** What stands in for a hidden lorebook's name. */
+export const NSFW_LOREBOOK_NAME = "NSFW lorebook";
+
 /**
  * Whether this post's card name and creator are kept out of sight too: the
  * post is hidden (see useNsfwHidden) and the site asks for it

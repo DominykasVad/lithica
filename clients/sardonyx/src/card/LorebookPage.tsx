@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import {
   type ReactNode,
@@ -11,18 +11,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { infoQuery, useHasCards } from "@/app/info";
-import {
-  HiddenText,
-  NSFW_CARD_NAME,
-  useNsfwHidden,
-  useNsfwNamesHidden,
-} from "@/app/nsfw";
-import { useDocumentTitle } from "@/app/title";
+import { HiddenText, useNsfwHidden } from "@/app/nsfw";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { cn } from "@/lib/utils";
-import { cardQuery, postQuery } from "@/post/queries";
-import { fromLibrary, KINDS, type Kind } from "@/post/search";
+import { useTileLayout, withCaptions } from "@/library/layout";
+import { Paging } from "@/library/Paging";
+import { PostTile, TilePlaceholder } from "@/library/PostTile";
+import { usePerPage } from "@/library/perPage";
+import { BATCH, fetchPosts, tileFields } from "@/library/posts";
+import type { LibrarySearch } from "@/library/search";
+import { lorebookQuery, type Post } from "@/post/queries";
+import { KINDS, type Kind, type PostSearch } from "@/post/search";
 import { TextModeProvider, TextModeSwitch, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
@@ -33,6 +32,7 @@ import { countsOf, formatNumber, isKind, type Numbered, searchText } from "./lor
 const WRITE_MS = 300;
 // a closed entry's height, until it is measured
 const ROW_ESTIMATE = 58;
+const CARD_PLACEHOLDERS = 6;
 
 const KIND_LABELS: Record<Kind, string> = {
   all: "All",
@@ -95,27 +95,110 @@ function MeasuredRow({
   );
 }
 
+/** Cards that link this lorebook, paged as library tiles with `listed:any`. */
+function LinkedCards({
+  postId,
+  cardIds,
+  search,
+  from,
+}: {
+  postId: number;
+  cardIds: number[];
+  search: PostSearch;
+  from: LibrarySearch;
+}) {
+  const [perPage] = usePerPage();
+  const pageSize = perPage === "auto" ? BATCH : perPage;
+  const grid = useRef<HTMLDivElement>(null);
+  const layout = useTileLayout(grid);
+  const lastPage = Math.max(0, Math.ceil(cardIds.length / pageSize) - 1);
+  const pageIndex = Math.min(Math.floor((search.cardsAt ?? 0) / pageSize), lastPage);
+  const offset = pageIndex * pageSize;
+  const pageIds = cardIds.slice(offset, offset + pageSize);
+  const query = pageIds.length > 0 ? `id:${pageIds.join(",")} listed:any` : "";
+  const fields = tileFields(true);
+
+  const cards = useQuery({
+    queryKey: ["lorebook-cards", postId, query, fields],
+    queryFn: ({ signal }) => fetchPosts(query, 0, pageIds.length, fields, signal),
+    enabled: pageIds.length > 0,
+  });
+
+  return (
+    <section aria-label="Linked cards" className="flex flex-col gap-3">
+      <h2 className="font-semibold font-serif text-2xl">
+        Linked cards{cardIds.length > 0 ? ` (${formatNumber(cardIds.length)})` : ""}
+      </h2>
+      {cardIds.length === 0 ? (
+        <p className="text-muted-foreground text-sm">Not linked to any card.</p>
+      ) : (
+        <>
+          {cards.isError ? <ApiErrorMessage error={cards.error} /> : null}
+          <div
+            ref={grid}
+            className="grid items-start justify-start"
+            style={{
+              gridTemplateColumns: `repeat(auto-fill, ${layout.tileWidth}px)`,
+              gap: 20,
+            }}
+          >
+            {cards.isPending
+              ? Array.from(
+                  { length: Math.min(pageIds.length, CARD_PLACEHOLDERS) },
+                  (_, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
+                    <TilePlaceholder key={i} layout={layout} />
+                  ),
+                )
+              : (cards.data?.results ?? []).map((cardPost) => (
+                  <PostTile
+                    key={cardPost.id}
+                    post={cardPost}
+                    layout={withCaptions(layout, "card")}
+                    from={from}
+                  />
+                ))}
+          </div>
+          <Paging
+            list={{
+              to: "/posts/$id",
+              params: { id: String(postId) },
+              searchAt: (nextAt) => ({
+                ...search,
+                cardsAt: nextAt || undefined,
+              }),
+            }}
+            page={pageIndex}
+            size={pageSize}
+            total={cardIds.length}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
 /**
- * `/posts/$id/lorebook`: every entry of a card's lorebook, found by text
- * and by kind (both in the URL), and drawn only where it is on screen, so
- * that thousands of them stay quick.
+ * The lorebook view inside `/posts/$id` for posts of kind `lorebook`:
+ * every entry found by text and kind (both in the URL), drawn only where
+ * it is on screen, followed by the cards that link this book.
  */
-export function LorebookPage() {
-  const { id: param } = useParams({ from: "/posts/$id/lorebook" });
-  const search = useSearch({ from: "/posts/$id/lorebook" });
+export function LorebookParts({
+  post,
+  search,
+  from,
+}: {
+  post: Post;
+  search: PostSearch;
+  from: LibrarySearch;
+}) {
+  const id = post.id ?? 0;
+  const param = String(id);
   const navigate = useNavigate();
-  const from = fromLibrary(search);
-  const id = Number(param);
-  const valid = Number.isSafeInteger(id) && id > 0;
-  const info = useQuery(infoQuery);
-  const hasCards = useHasCards();
-  const card = useQuery({ ...cardQuery(id), enabled: valid && hasCards });
-  // whether the post is NSFW: its entries are hidden as its card text is
-  const post = useQuery({ ...postQuery(id, "id,nsfw"), enabled: valid && hasCards });
-  const { hidden, reveal } = useNsfwHidden(post.data);
-  const namesHidden = useNsfwNamesHidden(post.data);
+  const answer = useQuery(lorebookQuery(id));
+  const { hidden, reveal } = useNsfwHidden(post);
   const [mode, setMode] = useTextMode();
-  // pictures in Styled only when asked, for this page of this card
+  // pictures in Styled only when asked, for this lorebook only
   const [images, setImages] = useState(false);
 
   // what is typed; the list follows it as soon as it can, the URL once
@@ -142,7 +225,7 @@ export function LorebookPage() {
     const timer = setTimeout(() => {
       written.current = typed;
       navigate({
-        to: "/posts/$id/lorebook",
+        to: "/posts/$id",
         params: { id: param },
         search: { ...search, filter: typed || undefined },
         replace: true,
@@ -152,7 +235,7 @@ export function LorebookPage() {
     return () => clearTimeout(timer);
   }, [typed, inUrl, search, navigate, param]);
 
-  const lorebook = card.data?.lorebook;
+  const lorebook = answer.data?.lorebook;
   const all = useMemo<Indexed[]>(
     () =>
       (lorebook?.entries ?? []).map((entry, index) => ({
@@ -208,92 +291,25 @@ export function LorebookPage() {
 
   const pickKind = (next: Kind) =>
     navigate({
-      to: "/posts/$id/lorebook",
+      to: "/posts/$id",
       params: { id: param },
       search: { ...search, kind: next === "all" ? undefined : next },
       replace: true,
       resetScroll: false,
     });
 
-  // the name once the post says whether it may be shown: never for a moment before
-  const name = !post.data
-    ? `Post ${param}`
-    : namesHidden
-      ? NSFW_CARD_NAME
-      : card.data?.name || `Post ${param}`;
-  useDocumentTitle(`Lorebook of ${name}`);
-  const breadcrumb = (
-    <nav
-      aria-label="Breadcrumb"
-      className="flex flex-wrap gap-2 text-muted-foreground text-sm"
-    >
-      <Link
-        to="/posts"
-        search={from}
-        className="text-link underline-offset-4 hover:underline"
-      >
-        Library
-      </Link>
-      <span aria-hidden>/</span>
-      <Link
-        to="/posts/$id"
-        params={{ id: param }}
-        search={from}
-        className="text-link underline-offset-4 hover:underline"
-      >
-        {name}
-      </Link>
-      <span aria-hidden>/</span>
-      <span>Lorebook</span>
-    </nav>
-  );
-
-  const known = info.isSuccess || info.isError;
-  if (known && !hasCards) {
-    return (
-      <main className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8">
-        {breadcrumb}
-        <p className="text-muted-foreground">
-          This site does not show character cards.
-        </p>
-      </main>
-    );
+  if (answer.isError) {
+    return <ApiErrorMessage error={answer.error} />;
   }
-  if (card.isError) {
-    return (
-      <main className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8">
-        {breadcrumb}
-        <ApiErrorMessage error={card.error} />
-      </main>
-    );
-  }
-  if (post.isError) {
-    return (
-      <main className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8">
-        {breadcrumb}
-        <ApiErrorMessage error={post.error} />
-      </main>
-    );
-  }
-  if (!card.data || !post.data) {
-    return (
-      <main className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8">
-        {breadcrumb}
-        <p className="text-muted-foreground">Loading the lorebook…</p>
-      </main>
-    );
+  if (!answer.data) {
+    return <p className="text-muted-foreground">Loading the lorebook…</p>;
   }
   if (hidden) {
-    return (
-      <main className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8">
-        {breadcrumb}
-        <HiddenText onReveal={reveal} />
-      </main>
-    );
+    return <HiddenText onReveal={reveal} />;
   }
 
   const facts = [
-    `Lorebook of ${name}`,
+    answer.data.spec ? answer.data.spec.toUpperCase() : null,
     `${formatNumber(totals.entries)} entries`,
     `${formatNumber(totals.characters)} characters`,
     lorebook?.scanDepth == null ? null : `scan depth ${lorebook.scanDepth}`,
@@ -303,102 +319,100 @@ export function LorebookPage() {
   const scrollMargin = virtualizer.options.scrollMargin;
 
   return (
-    <main className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8">
-      {breadcrumb}
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-semibold font-serif text-4xl leading-tight">
-            {lorebook?.name || "Lorebook"}
+            {lorebook?.name || "Unnamed lorebook"}
           </h1>
           <p className="text-muted-foreground">{facts.join(" · ")}</p>
         </div>
         <TextModeSwitch mode={mode} onChange={setMode} />
       </div>
-      {lorebook ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label htmlFor="lorebook-filter" className="sr-only">
-              Filter entries by key, name, comment or content
-            </label>
-            <input
-              id="lorebook-filter"
-              type="search"
-              placeholder="Filter by key or content"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              className="h-11 min-w-0 flex-[1_1_320px] rounded-xl border border-control-border bg-card px-3.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset */}
-            <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
-              {KINDS.map((one) => (
-                <button
-                  key={one}
-                  type="button"
-                  aria-pressed={kind === one}
-                  onClick={() => pickKind(one)}
-                  className={cn(
-                    "h-11 rounded-xl border px-3.5",
-                    kind === one
-                      ? "border-primary bg-accent font-semibold text-accent-foreground"
-                      : "border-control-border bg-card",
-                  )}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label htmlFor="lorebook-filter" className="sr-only">
+          Filter entries by key, name, comment or content
+        </label>
+        <input
+          id="lorebook-filter"
+          type="search"
+          placeholder="Filter by key or content"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          className="h-11 min-w-0 flex-[1_1_320px] rounded-xl border border-control-border bg-card px-3.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset */}
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+          {KINDS.map((one) => (
+            <button
+              key={one}
+              type="button"
+              aria-pressed={kind === one}
+              onClick={() => pickKind(one)}
+              className={cn(
+                "h-11 rounded-xl border px-3.5",
+                kind === one
+                  ? "border-primary bg-accent font-semibold text-accent-foreground"
+                  : "border-control-border bg-card",
+              )}
+            >
+              {KIND_LABELS[one]} {formatNumber(counts[one])}
+            </button>
+          ))}
+        </div>
+      </div>
+      {mode === "styled" ? (
+        <ImagesBar hosts={hosts} allowed={images} onAllow={() => setImages(true)} />
+      ) : null}
+      <p className="text-muted-foreground text-sm" aria-live="polite">
+        Showing {formatNumber(shown.length)} of {formatNumber(totals.entries)} entries
+      </p>
+      <TextModeProvider mode={mode}>
+        <CardImages allowed={images}>
+          <div
+            ref={list}
+            data-testid="lorebook-entries"
+            className="relative rounded-2xl border bg-card"
+            style={{
+              height: Math.max(virtualizer.getTotalSize(), shown.length ? 0 : 72),
+            }}
+          >
+            {shown.length === 0 ? (
+              <p className="px-4 py-6 text-muted-foreground">
+                No entry matches this filter.
+              </p>
+            ) : null}
+            {items.map((item) => {
+              const one = shown[item.index];
+              return one ? (
+                <MeasuredRow
+                  key={item.key}
+                  index={item.index}
+                  measure={virtualizer.measureElement}
+                  resize={virtualizer.resizeItem}
+                  open={open.has(one.index)}
+                  top={item.start - scrollMargin}
                 >
-                  {KIND_LABELS[one]} {formatNumber(counts[one])}
-                </button>
-              ))}
-            </div>
+                  <EntryRow
+                    numbered={one}
+                    open={open.has(one.index)}
+                    onToggle={() => toggle(one.index)}
+                    className={
+                      item.index === shown.length - 1 ? "border-b-0" : undefined
+                    }
+                  />
+                </MeasuredRow>
+              ) : null;
+            })}
           </div>
-          {mode === "styled" ? (
-            <ImagesBar hosts={hosts} allowed={images} onAllow={() => setImages(true)} />
-          ) : null}
-          <p className="text-muted-foreground text-sm" aria-live="polite">
-            Showing {formatNumber(shown.length)} of {formatNumber(totals.entries)}{" "}
-            entries
-          </p>
-          <TextModeProvider mode={mode}>
-            <CardImages allowed={images}>
-              <div
-                ref={list}
-                data-testid="lorebook-entries"
-                className="relative rounded-2xl border bg-card"
-                style={{
-                  height: Math.max(virtualizer.getTotalSize(), shown.length ? 0 : 72),
-                }}
-              >
-                {shown.length === 0 ? (
-                  <p className="px-4 py-6 text-muted-foreground">
-                    No entry matches this filter.
-                  </p>
-                ) : null}
-                {items.map((item) => {
-                  const one = shown[item.index];
-                  return one ? (
-                    <MeasuredRow
-                      key={item.key}
-                      index={item.index}
-                      measure={virtualizer.measureElement}
-                      resize={virtualizer.resizeItem}
-                      open={open.has(one.index)}
-                      top={item.start - scrollMargin}
-                    >
-                      <EntryRow
-                        numbered={one}
-                        open={open.has(one.index)}
-                        onToggle={() => toggle(one.index)}
-                        className={
-                          item.index === shown.length - 1 ? "border-b-0" : undefined
-                        }
-                      />
-                    </MeasuredRow>
-                  ) : null;
-                })}
-              </div>
-            </CardImages>
-          </TextModeProvider>
-        </>
-      ) : (
-        <p className="text-muted-foreground">This card has no lorebook.</p>
-      )}
-    </main>
+        </CardImages>
+      </TextModeProvider>
+      <LinkedCards
+        postId={id}
+        cardIds={answer.data.cardIds ?? []}
+        search={search}
+        from={from}
+      />
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { CARD } from "@/card/fixtures";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
 
 const LINK = {
@@ -53,7 +54,9 @@ function setup({
       },
     },
     "GET /user/ada": { body: { rank: "regular" } },
-    "GET /post/5": { body: { id: 5, type: "image", nsfw } },
+    "GET /post/5": {
+      body: { id: 5, type: "image", contentUrl: "data/posts/5.png", nsfw },
+    },
     "GET /post/5/share-links": () => ({ body: { results: links } }),
     "POST /post/5/share-links": (sent: Sent) => {
       if (error)
@@ -112,6 +115,59 @@ describe("post share links", () => {
     );
     expect(screen.queryByRole("button", { name: "Create link" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+  });
+  it("shows on a card with a file and hides on a file-less card", async () => {
+    sessionStorage.setItem(
+      "sardonyx.session",
+      JSON.stringify({ user: "ada", token: "token", tokenId: 1 }),
+    );
+    const makeCardSite = (contentUrl: string | null) =>
+      fakeSite({
+        "GET /info": {
+          body: {
+            ...INFO,
+            modules: ["cards"],
+            config: { ...INFO.config, privileges: PRIVILEGES },
+          },
+        },
+        "GET /user/ada": { body: { rank: "regular" } },
+        "GET /post/5": {
+          body: {
+            id: 5,
+            kind: "card",
+            type: contentUrl ? "charx" : null,
+            contentUrl,
+            thumbnailUrl: contentUrl ? "data/generated-thumbnails/5.jpg" : null,
+            nsfw: false,
+            card: {
+              name: "Mira Vell",
+              creator: "Ann Marie",
+              spec: "v3",
+              format: contentUrl ? "charx" : null,
+            },
+          },
+        },
+        "GET /post/5/around": { body: { prev: null, next: null } },
+        "GET /post/5/typed-relations": { body: { results: [] } },
+        "GET /post/5/share-links": { body: { results: [LINK] } },
+        "GET /tag-categories": { body: { results: [] } },
+        "GET /modules/cards/post/5": {
+          body: { ...CARD, format: contentUrl ? "charx" : null },
+        },
+      });
+
+    makeCardSite(null);
+    const fileless = renderApp("/posts/5");
+    await screen.findByRole("heading", { level: 1, name: "Mira Vell" });
+    expect(screen.queryByRole("region", { name: "Share links" })).toBeNull();
+    fileless.unmount();
+
+    makeCardSite("data/posts/5.charx");
+    renderApp("/posts/5");
+    await screen.findByRole("heading", { level: 1, name: "Mira Vell" });
+    expect(
+      await screen.findByRole("region", { name: "Share links" }),
+    ).toBeInTheDocument();
   });
   it("creates with a bounded note and local end-of-day expiry, then focuses and copies", async () => {
     const sent = setup();

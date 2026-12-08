@@ -11,7 +11,8 @@ const step =
 
 /** The list a pager moves in: its page, and its search at an offset. */
 export interface PagedList {
-  to: "/posts" | "/tags";
+  to: "/posts" | "/tags" | "/posts/$id";
+  params?: Record<string, string>;
   searchAt(offset: number): object;
 }
 
@@ -33,6 +34,7 @@ function PageLink({
   return (
     <Link
       to={list.to}
+      params={list.params as never}
       // the search of the list's own route, which its searchAt writes
       search={list.searchAt(page * size) as never}
       aria-label={label}

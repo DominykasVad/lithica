@@ -76,9 +76,10 @@ link a separate lorebook document. The file and post_content remain what
 was uploaded. Module tables project the current document for search and
 summaries; books are merged in link order when read, with visibility applied.
 
-API. The post field `card` (only when asked for in `fields`) is the
-summary of a post's card. `GET modules/cards/post/<id>` is the card read
-for a viewer, and `GET modules/cards/post/<id>/download` the file.
+API. The post fields `card` and `lorebook` (only when asked for in `fields`)
+are the summaries of a post's card or lorebook. `GET modules/cards/post/<id>`
+is the card read for a viewer, and `GET modules/cards/post/<id>/download` the
+file.
 """
 
 import json
@@ -342,9 +343,9 @@ module = registry.Module(
     router=api.router,
     auto_tag=auto_tag,
     search_filters=search.FILTERS,
-    requested_post_fields={"card": api.card_field},
-    post_field_batches={"card": api.card_fields},
-    post_field_schemas={"card": api.CardSummary},
+    requested_post_fields={"card": api.card_field, "lorebook": api.lorebook_field},
+    post_field_batches={"card": api.card_fields, "lorebook": api.lorebook_fields},
+    post_field_schemas={"card": api.CardSummary, "lorebook": api.LorebookSummary},
     post_kinds=[
         registry.PostKind("card", frozenset(card_format.KINDS)),
         registry.PostKind("lorebook", frozenset()),

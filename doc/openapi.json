@@ -9625,6 +9625,17 @@
               }
             ],
             "title": "Contenturl"
+          },
+          "mimeType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mimetype"
           }
         },
         "additionalProperties": false,
@@ -11664,6 +11675,17 @@
               }
             ],
             "description": "Added by the module `cards`; returned only when asked for in `fields`, and only when the module is enabled (see `modules` of `GET /info`); it may be `null`."
+          },
+          "lorebook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LorebookSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Added by the module `cards`; returned only when asked for in `fields`, and only when the module is enabled (see `modules` of `GET /info`); it may be `null`."
           }
         },
         "additionalProperties": false,
@@ -12621,6 +12643,24 @@
           }
         },
         "title": "CardSummary",
+        "type": "object"
+      },
+      "LorebookSummary": {
+        "additionalProperties": false,
+        "description": "The summary of a post's lorebook, for post lists: the `lorebook` field.",
+        "properties": {
+          "name": {
+            "description": "The lorebook's name, shortened.",
+            "title": "Name",
+            "type": "string"
+          },
+          "entryCount": {
+            "description": "The entries of the lorebook.",
+            "title": "Entrycount",
+            "type": "integer"
+          }
+        },
+        "title": "LorebookSummary",
         "type": "object"
       }
     },

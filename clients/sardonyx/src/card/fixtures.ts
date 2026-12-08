@@ -54,6 +54,7 @@ export const CARD = {
   tags: ["fantasy", "slow-burn"],
   creator: "Ann Marie",
   characterVersion: "1.4",
+  lorebooks: [{ id: 12, name: "The Gullrock Ledger", entryCount: 25 }],
   lorebook: {
     name: "The Gullrock Ledger",
     description: "",
@@ -74,6 +75,7 @@ export function cardSite({
   modules = ["cards"],
   post = {},
   info = {},
+  relations = [],
 }: {
   card?: unknown;
   summary?: unknown;
@@ -82,6 +84,8 @@ export function cardSite({
   post?: Record<string, unknown>;
   /** more of GET /info, or other values */
   info?: Record<string, unknown>;
+  /** incoming typed relations for post 5 */
+  relations?: unknown[];
 } = {}) {
   return fakeSite({
     "GET /info": { body: { ...INFO, modules, ...info } },
@@ -93,7 +97,132 @@ export function cardSite({
       },
     }),
     "GET /post/5/around": { body: { prev: null, next: null } },
+    "GET /post/5/typed-relations": { body: { results: relations } },
     "GET /tag-categories": { body: CATEGORIES },
     "GET /modules/cards/post/5": { body: card },
+    "GET /modules/cards/lorebook/12": {
+      body: {
+        id: 12,
+        spec: "v3",
+        name: "The Gullrock Ledger",
+        entryCount: CARD.lorebook.entries.length,
+        lorebook: CARD.lorebook,
+        cardIds: [5],
+      },
+    },
+    "GET /post/12": (sent: Sent) => ({
+      body: {
+        ...POST,
+        id: 12,
+        kind: "lorebook",
+        type: null,
+        mimeType: null,
+        contentUrl: null,
+        thumbnailUrl: null,
+        card: null,
+        lorebook: sent.path.includes("lorebook")
+          ? { name: "The Gullrock Ledger", entryCount: CARD.lorebook.entries.length }
+          : undefined,
+      },
+    }),
+    "GET /post/12/around": { body: { prev: null, next: null } },
+    "GET /posts": {
+      body: {
+        query: "id:5 listed:any",
+        offset: 0,
+        limit: 1,
+        total: 1,
+        results: [
+          {
+            id: 5,
+            kind: "card",
+            type: "charx",
+            thumbnailUrl: POST.thumbnailUrl,
+            nsfw: false,
+            card: summary,
+            lorebook: null,
+          },
+        ],
+      },
+    },
+  } as never);
+}
+
+/** A site with lorebook post 12, its lorebook answer, and optional linked cards. */
+export function lorebookSite({
+  lorebook = CARD.lorebook as unknown,
+  cardIds = [5],
+  cards = [
+    {
+      id: 5,
+      kind: "card",
+      type: "charx",
+      thumbnailUrl: POST.thumbnailUrl,
+      nsfw: false,
+      card: SUMMARY,
+      lorebook: null,
+    },
+  ] as Record<string, unknown>[],
+  post = {},
+  info = {},
+  modules = ["cards"],
+  routes = {},
+}: {
+  lorebook?: unknown;
+  cardIds?: number[];
+  cards?: Record<string, unknown>[];
+  post?: Record<string, unknown>;
+  info?: Record<string, unknown>;
+  modules?: string[];
+  routes?: Record<string, unknown>;
+} = {}) {
+  const book = lorebook as { name?: string; entries?: unknown[] };
+  const name = book.name ?? "The Gullrock Ledger";
+  const entryCount = book.entries?.length ?? 0;
+  return fakeSite({
+    "GET /info": { body: { ...INFO, modules, ...info } },
+    "GET /post/12": (sent: Sent) => ({
+      body: {
+        ...POST,
+        id: 12,
+        kind: "lorebook",
+        type: null,
+        mimeType: null,
+        contentUrl: null,
+        thumbnailUrl: null,
+        card: null,
+        lorebook: sent.path.includes("lorebook") ? { name, entryCount } : undefined,
+        ...post,
+      },
+    }),
+    "GET /post/12/around": { body: { prev: null, next: null } },
+    "GET /tag-categories": { body: CATEGORIES },
+    "GET /modules/cards/lorebook/12": {
+      body: {
+        id: 12,
+        spec: "v3",
+        name,
+        entryCount,
+        lorebook,
+        cardIds,
+      },
+    },
+    "GET /posts": (sent: Sent) => {
+      const params = new URLSearchParams(sent.path.split("?")[1] ?? "");
+      const query = params.get("query") ?? "";
+      const match = query.match(/id:([\d,]+)/);
+      const ids = match ? (match[1]?.split(",").map(Number) ?? []) : [];
+      const results = cards.filter((one) => ids.includes(Number(one.id)));
+      return {
+        body: {
+          query,
+          offset: 0,
+          limit: results.length,
+          total: results.length,
+          results,
+        },
+      };
+    },
+    ...routes,
   } as never);
 }
