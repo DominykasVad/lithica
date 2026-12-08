@@ -512,12 +512,23 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 ### 7.5b Deleting the original
 - [x] Deleting the original: a privilege, a warning listing what is lost, confirmation by typing the card's name; the file's checksum is kept for duplicate detection.
 
-### 7.6 Sardonyx
-- [ ] Card page: versions (view, compare, restore), the source note, the card's related images by role, its linked lorebooks, the archiving state of each image link and the "Archive images" action, the download choices, deleting the original.
-- [ ] Replacing a card's file: the old and new picture side by side with the similarity; no prompt for identical pixels; "keep the old picture" checked by default.
-- [ ] Lorebooks as pages of their own (the existing lorebook view), with their versions and the cards that link them; standalone books findable.
+### 7.6a Sardonyx: reading cards and lorebooks
+- [ ] A card's avatar as its picture on the card page and on library tiles (cards without a file too); a `lorebook` post field (name, entry count) for lorebook tiles.
+- [ ] The card's related images by role: avatar, alternate avatars, gallery, expressions with their labels, embedded, archived.
+- [ ] Lorebooks as pages of their own (the existing lorebook view), with the cards that link them; a card shows its linked lorebooks; standalone books findable (a kind filter in the library).
+
+### 7.6b Sardonyx: versions
+- [ ] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; a cards route gives a card version in the card answer's shape.
+
+### 7.6c Sardonyx: images in card text
+- [ ] The archiving state of each image link, the "Archive images" action (retrying failed links), and a button for the replace action.
+- [ ] Card text shows archived images from this site in Markdown mode (the map and `lithica:` references resolved).
 - [ ] The styled-text frame shows archived images from this site (its image policy gains this site's file paths; outside hosts stay behind "Load images").
-- [ ] Card text shows archived images from this site in Markdown mode (the map and `lithica:` references resolved); a button for the replace action.
+
+### 7.6d Sardonyx: export, replacing and deleting the file
+- [ ] Download choices: the original while there is one, and an export with format, spec (CHARX only v3) and images (links or embedded).
+- [ ] Replacing a card's file: the old and new picture side by side with the similarity; no prompt for identical pixels; "keep the old picture" checked by default.
+- [ ] Deleting the original from the card page: what is lost, the blockers, confirmation by the card's name.
 
 ### 7.7 Release `v0.5.0`
 - [ ] `doc/UPGRADING.md` 0.4.0 → 0.5.0: the conversion and its duration, lorebooks as their own kind, cards from data and JSON uploads, versions and retention, archiving and its settings, export forms. Version, images, release.

@@ -2271,6 +2271,8 @@ export interface components {
             thumbnailUrl?: string | null;
             /** Contenturl */
             contentUrl?: string | null;
+            /** Mimetype */
+            mimeType?: string | null;
         };
         /** CardDataCreated */
         CardDataCreated: {
@@ -3156,6 +3158,8 @@ export interface components {
             contentKinds?: string[];
             /** @description Added by the module `cards`; returned only when asked for in `fields`, and only when the module is enabled (see `modules` of `GET /info`); it may be `null`. */
             card?: components["schemas"]["CardSummary"] | null;
+            /** @description Added by the module `cards`; returned only when asked for in `fields`, and only when the module is enabled (see `modules` of `GET /info`); it may be `null`. */
+            lorebook?: components["schemas"]["LorebookSummary"] | null;
         };
         /**
          * PostContent
@@ -3541,6 +3545,22 @@ export interface components {
              * @description The entries of the card's lorebook.
              */
             lorebookEntryCount?: number | null;
+        };
+        /**
+         * LorebookSummary
+         * @description The summary of a post's lorebook, for post lists: the `lorebook` field.
+         */
+        LorebookSummary: {
+            /**
+             * Name
+             * @description The lorebook's name, shortened.
+             */
+            name?: string;
+            /**
+             * Entrycount
+             * @description The entries of the lorebook.
+             */
+            entryCount?: number;
         };
     };
     responses: never;

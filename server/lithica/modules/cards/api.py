@@ -75,10 +75,11 @@ class CardAvatar(resources.Resource):
     id: int
     thumbnail_url: str | None
     content_url: str | None
+    mime_type: str | None
 
 
 class CardImagePost(CardAvatar):
-    mime_type: str | None
+    pass
 
 
 class CardFileImage(resources.Resource):
@@ -103,6 +104,13 @@ class CardSummary(resources.Resource):
     lorebook_entry_count: int | None = Field(
         description="The entries of the card's lorebook."
     )
+
+
+class LorebookSummary(resources.Resource):
+    """The summary of a post's lorebook, for post lists: the `lorebook` field."""
+
+    name: str = Field(description="The lorebook's name, shortened.")
+    entry_count: int = Field(description="The entries of the lorebook.")
 
 
 class LorebookEntry(resources.Resource):
@@ -253,6 +261,28 @@ def card_fields(
     return found
 
 
+def lorebook_field(post: model.Post, user: model.User) -> dict[str, Any] | None:
+    return lorebook_fields([post], user)[post.post_id]
+
+
+def lorebook_fields(
+    posts: Sequence[model.Post], _user: model.User
+) -> dict[int, dict[str, Any] | None]:
+    """Current lorebook summaries in one query."""
+    found: dict[int, dict[str, Any] | None] = {post.post_id: None for post in posts}
+    ids = [post.post_id for post in posts if post.kind == "lorebook"]
+    if not ids:
+        return found
+    for row in db.session.scalars(
+        sa.select(LorebookRow).where(LorebookRow.post_id.in_(ids))
+    ):
+        found[row.post_id] = {
+            "name": row.name,
+            "entryCount": row.entries,
+        }
+    return found
+
+
 def avatar_resource(post: model.Post | None) -> dict[str, object] | None:
     if post is None or post.kind != "media":
         return None
@@ -260,6 +290,7 @@ def avatar_resource(post: model.Post | None) -> dict[str, object] | None:
         "id": post.post_id,
         "thumbnailUrl": posts.get_post_thumbnail_url(post),
         "contentUrl": posts.get_post_content_url(post),
+        "mimeType": post.mime_type,
     }
 
 

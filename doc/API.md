@@ -431,8 +431,12 @@ adds:
   `card-format:png|charx`, `card-lorebook:yes|no` and
   `card-greetings:<number or range>`.
 - **Post field `card`**, returned only when `fields` names it: `name`,
-  `creator`, `spec`, `format`, `greetingCount` and `lorebookEntryCount`, or
-  `null` for a post without a card.
+  `creator`, `spec`, `format`, `avatar` (`{id, thumbnailUrl, contentUrl,
+  mimeType}` or `null`), `greetingCount` and `lorebookEntryCount`, or `null`
+  for a post without a card.
+- **Post field `lorebook`**, returned only when `fields` names it: `name` and
+  `entryCount` from `cards_lorebook`, or `null` for a post that is not a
+  lorebook or has no row.
 - **`GET modules/cards/post/<id>`**: the card read for a viewer, the same
   shape for every version of the format and both kinds of file, from its
   current document. `lorebooks` lists visible linked books in link order as
@@ -1924,7 +1928,8 @@ Setting the current kind changes nothing, including version and snapshots.
 A change bumps the version and writes a post snapshot; post snapshots
 include `kind` from this phase onward.
 
-Post search accepts `kind:media`, `kind:card` and negation (`-kind:card`).
+Post search accepts `kind:media`, `kind:card`, `kind:lorebook` (the kinds the
+cards module adds) and negation (`-kind:card`).
 Only `media` and loaded post kinds are accepted; other values are search
 errors, including kinds of switched-off modules.
 
@@ -2179,7 +2184,7 @@ A card document (schema version 2) names its main image as `avatar`, a media
 post ID or `null`. Older versions without the field read as `null`; validation
 drops deleted or non-media avatars. Other `avatar-of` relations are alternate
 avatars. The card answer and `card` post field return a visible avatar as
-`{id, thumbnailUrl, contentUrl}`, otherwise `null`. Fileless cards have a
+`{id, thumbnailUrl, contentUrl, mimeType}`, otherwise `null`. Fileless cards have a
 `null` format. Replacing a file retains the main avatar.
 
 

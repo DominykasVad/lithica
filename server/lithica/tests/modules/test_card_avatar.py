@@ -35,10 +35,9 @@ def test_avatar_schema_restore_delete_and_replace(
     data["avatar"] = image
     documents.write(post, data, 0, user)
     assert db.session.get(Card, post_id).avatar_post_id == image
-    assert (
-        ok(client.get(f"/modules/cards/post/{post_id}", user=user))["avatar"]["id"]
-        == image
-    )
+    avatar = ok(client.get(f"/modules/cards/post/{post_id}", user=user))["avatar"]
+    assert avatar["id"] == image
+    assert avatar["mimeType"] == "image/png"
     ok(
         replace(
             client, user, post_id, cards.png_card(cards.v2_card(name="New"), shade=80)
@@ -92,12 +91,14 @@ def test_avatar_hidden_from_card_and_batched_field(
         client.get(f"/post/{post_id}", user=anonymous, query={"fields": "card"})
     )
     assert answer["card"]["avatar"] is None
-    assert (
-        ok(client.get(f"/post/{post_id}", user=user, query={"fields": "card"}))["card"][
-            "avatar"
-        ]["id"]
-        == image
-    )
+    card_field = ok(
+        client.get(f"/post/{post_id}", user=user, query={"fields": "card"})
+    )["card"]
+    assert card_field["avatar"]["id"] == image
+    assert card_field["avatar"]["mimeType"] == "image/png"
+    card_answer = ok(client.get(f"/modules/cards/post/{post_id}", user=user))
+    assert card_answer["avatar"]["id"] == image
+    assert card_answer["avatar"]["mimeType"] == "image/png"
 
 
 def test_fileless_card_has_null_format(

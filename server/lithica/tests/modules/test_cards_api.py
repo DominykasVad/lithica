@@ -328,6 +328,7 @@ def _avatar(post_id: int) -> dict[str, object]:
         "id": avatar_id,
         "thumbnailUrl": posts.get_post_thumbnail_url(avatar),
         "contentUrl": posts.get_post_content_url(avatar),
+        "mimeType": avatar.mime_type,
     }
 
 
