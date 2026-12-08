@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderApp } from "@/test-utils";
-import { CARD, cardSite } from "./fixtures";
+import { CARD, lorebookSite } from "./fixtures";
 
 // jsdom lays nothing out: an entry is as high as a browser draws a closed
 // one, an open one higher. What the list measures its rows by.
@@ -32,29 +32,26 @@ afterEach(() => {
 });
 
 /** A lorebook of `count` entries: every 10th always active, every 7th off. */
-function bigCard(count: number) {
+function bigBook(count: number) {
   return {
-    ...CARD,
-    lorebook: {
-      ...CARD.lorebook,
-      entries: Array.from({ length: count }, (_, i) => ({
-        keys: [`key${i}`, i % 3 ? "forest" : "harbour"],
-        secondaryKeys: i % 5 === 0 ? ["night"] : [],
-        content: `Entry ${i} tells of the ${i % 2 ? "Dragon" : "lamp"}.`,
-        enabled: i % 7 !== 0,
-        order: i,
-        name: i % 4 ? `Name ${i}` : "",
-        comment: i % 4 ? "" : `Comment ${i}`,
-        constant: i % 10 === 0,
-        selective: true,
-        caseSensitive: i === 2 ? true : null,
-        useRegex: null,
-        position: i === 2 ? "before_char" : null,
-        priority: null,
-        id: i,
-        extensions: {},
-      })),
-    },
+    ...CARD.lorebook,
+    entries: Array.from({ length: count }, (_, i) => ({
+      keys: [`key${i}`, i % 3 ? "forest" : "harbour"],
+      secondaryKeys: i % 5 === 0 ? ["night"] : [],
+      content: `Entry ${i} tells of the ${i % 2 ? "Dragon" : "lamp"}.`,
+      enabled: i % 7 !== 0,
+      order: i,
+      name: i % 4 ? `Name ${i}` : "",
+      comment: i % 4 ? "" : `Comment ${i}`,
+      constant: i % 10 === 0,
+      selective: true,
+      caseSensitive: i === 2 ? true : null,
+      useRegex: null,
+      position: i === 2 ? "before_char" : null,
+      priority: null,
+      id: i,
+      extensions: {},
+    })),
   };
 }
 
@@ -68,13 +65,13 @@ function searchOf(view: ReturnType<typeof renderApp>) {
 
 describe("the lorebook page", () => {
   it("says what the lorebook is, and draws only the entries on screen", async () => {
-    cardSite({ card: bigCard(2500) });
-    renderApp("/posts/5/lorebook?q=sea");
+    lorebookSite({ lorebook: bigBook(2500) });
+    renderApp("/posts/12?q=sea");
     expect(
       await screen.findByRole("heading", { name: "The Gullrock Ledger", level: 1 }),
     ).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent(
-      /Lorebook of Mira Vell · 2,500 entries · [\d,]+ characters · scan depth 4 · token budget 2048/,
+      /V3 · 2,500 entries · [\d,]+ characters · scan depth 4 · token budget 2048/,
     );
     expect(screen.getByText("Showing 2,500 of 2,500 entries")).toBeInTheDocument();
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
@@ -83,21 +80,18 @@ describe("the lorebook page", () => {
     expect(screen.getByTestId("lorebook-entries").style.height).toBe(
       `${2500 * CLOSED}px`,
     );
-    // the way back: to the post, and the library, keeping the search
+    // the way back: to the library, keeping the search
     const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
-    expect(crumbs.getByRole("link", { name: "Mira Vell" })).toHaveAttribute(
-      "href",
-      "/posts/5?q=sea",
-    );
-    expect(crumbs.getByRole("link", { name: "Library" })).toHaveAttribute(
+    expect(crumbs.getByText("The Gullrock Ledger")).toBeInTheDocument();
+    expect(crumbs.getByRole("link", { name: "Back to library" })).toHaveAttribute(
       "href",
       "/posts?q=sea",
     );
   });
 
   it("names an entry by its name, else its comment, else its first key", async () => {
-    cardSite({ card: bigCard(30) });
-    renderApp("/posts/5/lorebook");
+    lorebookSite({ lorebook: bigBook(30) });
+    renderApp("/posts/12");
     await waitFor(() => expect(rows().length).toBeGreaterThan(4));
     const [first, second] = [...rows()] as [HTMLElement, HTMLElement];
     expect(first).toHaveTextContent("Comment 0");
@@ -113,8 +107,8 @@ describe("the lorebook page", () => {
   });
 
   it("finds entries by key, name, comment or content, whatever the case, with counts per kind", async () => {
-    cardSite({ card: bigCard(2500) });
-    const view = renderApp("/posts/5/lorebook");
+    lorebookSite({ lorebook: bigBook(2500) });
+    const view = renderApp("/posts/12");
     const user = userEvent.setup();
     const field = await screen.findByRole("searchbox", { name: /Filter entries/ });
     // before: the kinds of every entry
@@ -144,8 +138,8 @@ describe("the lorebook page", () => {
   });
 
   it("shows one kind at a time, in the URL", async () => {
-    cardSite({ card: bigCard(100) });
-    const view = renderApp("/posts/5/lorebook");
+    lorebookSite({ lorebook: bigBook(100) });
+    const view = renderApp("/posts/12");
     const user = userEvent.setup();
     await screen.findByRole("searchbox", { name: /Filter entries/ });
     await user.click(kindButton(/^Disabled /));
@@ -161,8 +155,8 @@ describe("the lorebook page", () => {
   });
 
   it("opens with the filter and kind of the URL", async () => {
-    cardSite({ card: bigCard(100) });
-    renderApp("/posts/5/lorebook?filter=lamp&kind=constant");
+    lorebookSite({ lorebook: bigBook(100) });
+    renderApp("/posts/12?filter=lamp&kind=constant");
     expect(
       await screen.findByRole("searchbox", { name: /Filter entries/ }),
     ).toHaveValue("lamp");
@@ -171,16 +165,16 @@ describe("the lorebook page", () => {
   });
 
   it("says when no entry matches", async () => {
-    cardSite({ card: bigCard(10) });
-    renderApp("/posts/5/lorebook?filter=nowhere");
+    lorebookSite({ lorebook: bigBook(10) });
+    renderApp("/posts/12?filter=nowhere");
     expect(
       await screen.findByText("No entry matches this filter."),
     ).toBeInTheDocument();
   });
 
   it("opens and closes an entry: its content and the details it sets", async () => {
-    cardSite({ card: bigCard(30) });
-    renderApp("/posts/5/lorebook");
+    lorebookSite({ lorebook: bigBook(30) });
+    renderApp("/posts/12");
     const user = userEvent.setup();
     await waitFor(() => expect(rows().length).toBeGreaterThan(4));
     const third = () =>
@@ -211,8 +205,8 @@ describe("the lorebook page", () => {
   });
 
   it("draws other entries as the window scrolls", async () => {
-    cardSite({ card: bigCard(2500) });
-    renderApp("/posts/5/lorebook");
+    lorebookSite({ lorebook: bigBook(2500) });
+    renderApp("/posts/12");
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
     await act(async () => {
       window.scrollTo({ top: 2000 * CLOSED });
@@ -223,5 +217,49 @@ describe("the lorebook page", () => {
       ).not.toBeNull(),
     );
     expect(rows().length).toBeLessThan(30);
+  });
+
+  it("lists linking cards as library tiles with listed:any and pages them", async () => {
+    localStorage.setItem("sardonyx.perPage", "50");
+    const ids = Array.from({ length: 55 }, (_, i) => i + 101);
+    const cards = ids.map((id) => ({
+      id,
+      kind: "card",
+      type: "png",
+      thumbnailUrl: `data/generated-thumbnails/${id}.jpg`,
+      nsfw: false,
+      card: {
+        name: `Card ${id}`,
+        creator: "ashwyn",
+        spec: "v2",
+        format: "png",
+        avatar: null,
+        greetingCount: 1,
+        lorebookEntryCount: 5,
+      },
+      lorebook: null,
+    }));
+    const sent = lorebookSite({ lorebook: bigBook(5), cardIds: ids, cards });
+    renderApp("/posts/12");
+    const section = await screen.findByRole("region", { name: "Linked cards" });
+    expect(
+      within(section).getByRole("heading", { name: "Linked cards (55)" }),
+    ).toBeInTheDocument();
+    expect(await within(section).findByText("Card 101")).toBeInTheDocument();
+    expect(within(section).queryByText("Card 151")).toBeNull();
+    const firstQuery = sent.find((one) => one.path.startsWith("/posts?"))?.path ?? "";
+    expect(decodeURIComponent(firstQuery)).toContain("listed:any");
+
+    await userEvent
+      .setup()
+      .click(within(section).getByRole("link", { name: "Page 2" }));
+    expect(await within(section).findByText("Card 151")).toBeInTheDocument();
+    expect(within(section).queryByText("Card 101")).toBeNull();
+  });
+
+  it("says when the lorebook is not linked to any card", async () => {
+    lorebookSite({ lorebook: bigBook(5), cardIds: [], cards: [] });
+    renderApp("/posts/12");
+    expect(await screen.findByText("Not linked to any card.")).toBeInTheDocument();
   });
 });

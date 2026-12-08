@@ -8,12 +8,14 @@ import {
   BLURRED,
   HiddenText,
   NSFW_CARD_NAME,
+  NSFW_LOREBOOK_NAME,
   NsfwCover,
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
 import { useDocumentTitle } from "@/app/title";
 import { CardViewer } from "@/card/CardViewer";
+import { LorebookParts } from "@/card/LorebookPage";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { CardsOnly } from "@/components/CardsOnly";
 import { Button } from "@/components/ui/button";
@@ -550,7 +552,6 @@ function CardParts({
             // another card is another viewer: its pictures start not loaded
             key={id}
             card={card.data}
-            postId={id}
             tab={tab}
             onTab={onTab}
             from={from}
@@ -615,10 +616,15 @@ export function PostPage() {
     enabled: valid && known,
   });
   const namesHidden = useNsfwNamesHidden(post.data);
+  const isLorebook = hasCards && post.data?.kind === "lorebook";
   const title = post.data
-    ? namesHidden
-      ? NSFW_CARD_NAME
-      : post.data.card?.name || `Post ${id}`
+    ? isLorebook
+      ? namesHidden
+        ? NSFW_LOREBOOK_NAME
+        : post.data.lorebook?.name || "Unnamed lorebook"
+      : namesHidden
+        ? NSFW_CARD_NAME
+        : post.data.card?.name || `Post ${id}`
     : `Post ${param}`;
   useDocumentTitle(title);
 
@@ -658,7 +664,11 @@ export function PostPage() {
   return (
     <main className="mx-auto max-w-[1360px] px-4 py-6 sm:px-8">
       <Breadcrumb title={title} id={id} from={from} />
-      {hasCard ? (
+      {isLorebook ? (
+        <CardsOnly>
+          <LorebookParts key={id} post={data} search={search} from={from} />
+        </CardsOnly>
+      ) : hasCard ? (
         <CardsOnly>
           <CardParts
             post={data}

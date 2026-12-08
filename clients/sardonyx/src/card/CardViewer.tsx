@@ -42,6 +42,7 @@ export interface Tab {
 export function tabsOf(card: Card): Tab[] {
   const greetings = greetingsOf(card).length;
   const entries = card.lorebook?.entries?.length ?? 0;
+  const books = card.lorebooks?.length ?? 0;
   const tabs: [Tab, boolean][] = [
     [
       { id: "overview", label: "Overview" },
@@ -54,7 +55,7 @@ export function tabsOf(card: Card): Tab[] {
       { id: "prompts", label: "Prompts" },
       !blank(card.systemPrompt) || !blank(card.postHistoryInstructions),
     ],
-    [{ id: "lorebook", label: `Lorebook (${entries})` }, entries > 0],
+    [{ id: "lorebook", label: `Lorebook (${entries})` }, entries > 0 || books > 0],
   ];
   return tabs.filter(([, shown]) => shown).map(([tab]) => tab);
 }
@@ -149,16 +150,9 @@ function Examples({ text }: { text: string }) {
   );
 }
 
-function LorebookTab({
-  card,
-  postId,
-  from,
-}: {
-  card: Card;
-  postId: number;
-  from: LibrarySearch;
-}) {
+function LorebookTab({ card, from }: { card: Card; from: LibrarySearch }) {
   const lorebook = card.lorebook;
+  const books = card.lorebooks ?? [];
   const entries = lorebook?.entries ?? [];
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const counts = countsOf(entries);
@@ -177,8 +171,35 @@ function LorebookTab({
       }
       return next;
     });
+  const singleBook = books.length === 1 ? books[0] : null;
   return (
     <div className="flex flex-col gap-3.5">
+      {books.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          {books.length > 1 ? (
+            <p className="text-muted-foreground text-sm">
+              Merged from {books.length} lorebooks, in this order.
+            </p>
+          ) : null}
+          <ol className="flex flex-col gap-1.5">
+            {books.map((book) => (
+              <li key={book.id} className="flex flex-wrap items-baseline gap-2">
+                <Link
+                  to="/posts/$id"
+                  params={{ id: String(book.id) }}
+                  search={from}
+                  className="font-medium text-link underline-offset-4 hover:underline"
+                >
+                  {book.name || "Unnamed lorebook"}
+                </Link>
+                <span className="text-muted-foreground text-sm">
+                  {formatNumber(book.entryCount ?? 0)} entries
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       <h2 className="font-semibold font-serif text-xl">
         {lorebook?.name || "Lorebook"}
       </h2>
@@ -194,14 +215,16 @@ function LorebookTab({
           />
         ))}
       </div>
-      <Link
-        to="/posts/$id/lorebook"
-        params={{ id: String(postId) }}
-        search={from}
-        className="font-medium text-link underline-offset-4 hover:underline"
-      >
-        Open the full lorebook ({formatNumber(entries.length)} entries) →
-      </Link>
+      {singleBook ? (
+        <Link
+          to="/posts/$id"
+          params={{ id: String(singleBook.id) }}
+          search={from}
+          className="font-medium text-link underline-offset-4 hover:underline"
+        >
+          Open the full lorebook ({formatNumber(entries.length)} entries) →
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -212,13 +235,11 @@ function LorebookTab({
  */
 export function CardViewer({
   card,
-  postId,
   tab,
   onTab,
   from,
 }: {
   card: Card;
-  postId: number;
   tab: string | undefined;
   onTab(tab: string): void;
   from: LibrarySearch;
@@ -294,7 +315,7 @@ export function CardViewer({
               />
             </TabsContent>
             <TabsContent value="lorebook">
-              <LorebookTab card={card} postId={postId} from={from} />
+              <LorebookTab card={card} from={from} />
             </TabsContent>
           </div>
         </Tabs>

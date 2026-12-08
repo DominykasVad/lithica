@@ -10,6 +10,7 @@ import { picture, zipBomb } from "./cards.ts";
 import {
   ADMIN,
   api,
+  cardLorebook,
   cardPost,
   LARGE_ENTRIES,
   LARGE_LOREBOOK,
@@ -91,7 +92,8 @@ test("read the greetings and a large lorebook", async ({ page, request }) => {
   await expect(page.getByText(/^Greeting 2:/)).toBeVisible();
 
   const archive = await cardPost(request, LARGE_LOREBOOK);
-  await page.goto(`/posts/${archive}/lorebook`);
+  const archiveBook = await cardLorebook(request, archive);
+  await page.goto(`/posts/${archiveBook}`);
   await expect(
     page.getByText(`${LARGE_ENTRIES.toLocaleString("en")} entries`).first(),
   ).toBeVisible();
@@ -105,6 +107,26 @@ test("read the greetings and a large lorebook", async ({ page, request }) => {
     .fill("Entry 2417:");
   await expect(page.getByText("Entry 2417", { exact: true })).toBeVisible();
   expect(await page.getByText(/^Entry \d+$/).count()).toBe(1);
+});
+
+test("card to its lorebook and back through the book's card list", async ({
+  page,
+  request,
+}) => {
+  const keeper = await cardPost(request, "Harbour Keeper");
+  const keeperBook = await cardLorebook(request, keeper);
+  await logIn(page);
+  await page.goto(`/posts/${keeper}`);
+  await page.getByRole("tab", { name: /^Lorebook/ }).click();
+  await page.getByRole("link", { name: /Open the full lorebook/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/posts/${keeperBook}(\\?|$)`));
+  const linked = page.getByRole("region", { name: "Linked cards" });
+  await expect(linked.getByText("Harbour Keeper")).toBeVisible();
+  await linked.getByRole("link", { name: /Harbour Keeper/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/posts/${keeper}(\\?|$)`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Harbour Keeper" }),
+  ).toBeVisible();
 });
 
 test("download a card", async ({ page, request }) => {

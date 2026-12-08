@@ -155,3 +155,19 @@ export async function cardPost(
   }
   return post.id;
 }
+
+/** The id of the first lorebook linked to this card. */
+export async function cardLorebook(
+  request: APIRequestContext,
+  cardId: number,
+): Promise<number> {
+  const answer = await api(request, "GET", `/modules/cards/post/${cardId}`, {
+    user: ADMIN,
+  });
+  const books = answer.body.lorebooks as { id: number }[] | undefined;
+  const id = books?.[0]?.id;
+  if (!id) {
+    throw new Error(`card ${cardId} has no linked lorebook`);
+  }
+  return id;
+}

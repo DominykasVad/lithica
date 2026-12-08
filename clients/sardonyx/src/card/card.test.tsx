@@ -186,10 +186,38 @@ describe("the card viewer", () => {
     expect(entries[2]).toHaveAttribute("aria-expanded", "true");
     expect(panel).toHaveTextContent("Content of entry 2.");
     expect(
+      within(panel).getByRole("link", { name: "The Gullrock Ledger" }),
+    ).toHaveAttribute("href", "/posts/12?q=sea");
+    expect(
       within(panel).getByRole("link", {
         name: "Open the full lorebook (25 entries) →",
       }),
-    ).toHaveAttribute("href", "/posts/5/lorebook?q=sea");
+    ).toHaveAttribute("href", "/posts/12?q=sea");
+  });
+
+  it("lists multiple linked lorebooks in order and omits the single-book link", async () => {
+    cardSite({
+      card: {
+        ...CARD,
+        lorebooks: [
+          { id: 12, name: "The Gullrock Ledger", entryCount: 20 },
+          { id: 13, name: "Harbour Notes", entryCount: 5 },
+        ],
+      },
+    });
+    renderApp("/posts/5?q=sea&tab=lorebook");
+    const panel = await screen.findByRole("tabpanel");
+    expect(
+      within(panel).getByText("Merged from 2 lorebooks, in this order."),
+    ).toBeInTheDocument();
+    const links = within(panel).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["The Gullrock Ledger", "/posts/12?q=sea"],
+      ["Harbour Notes", "/posts/13?q=sea"],
+    ]);
+    expect(
+      within(panel).queryByRole("link", { name: /Open the full lorebook/ }),
+    ).toBeNull();
   });
 
   it("is not there on a site without cards, and nothing is asked about cards", async () => {

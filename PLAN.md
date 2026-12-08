@@ -287,6 +287,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-11-27 — 7.5a — Export reuses the exporting user's non-expiring share link noted "Card export" per post.
 - 2026-11-30 — 7.5b — Removing a post's file keeps extracted content and drops its notes, signature and share links.
 - 2026-11-30 — 7.5b — Deleting a card's original file is refused until its images are read from the file.
+- 2026-12-08 — 7.6a — A lorebook's page is its post's page (/posts/<id>); the card-scoped /posts/<id>/lorebook route is removed.
 
 ---
 
