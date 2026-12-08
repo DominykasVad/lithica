@@ -770,6 +770,26 @@ describe("card filters", () => {
       ),
     );
   });
+
+  it("filters by kind (Any, Cards, Lorebooks, Pictures and videos) and shows custom", async () => {
+    library();
+    const view = renderApp("/posts?q=sea");
+    const user = userEvent.setup();
+    const panel = await screen.findByRole("complementary", { name: "Card filters" });
+    const kindGroup = within(panel).getByRole("group", { name: /^Kind/ });
+    expect(within(kindGroup).getByRole("radio", { name: "Any" })).toBeChecked();
+
+    await user.click(within(kindGroup).getByRole("radio", { name: "Lorebooks" }));
+    await waitFor(() => expect(search(view).q).toBe("sea kind:lorebook"));
+
+    await user.click(
+      within(kindGroup).getByRole("radio", { name: "Pictures and videos" }),
+    );
+    await waitFor(() => expect(search(view).q).toBe("sea kind:media"));
+
+    await user.click(within(kindGroup).getByRole("radio", { name: "Any" }));
+    await waitFor(() => expect(search(view).q).toBe("sea"));
+  });
 });
 
 describe("the height of rows", () => {

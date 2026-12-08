@@ -19,13 +19,16 @@ import {
   values,
 } from "./query";
 
+export const POST_KINDS = ["card", "lorebook", "media"] as const;
 export const SPECS = ["v1", "v2", "v3"] as const;
 export const FORMATS = ["png", "charx"] as const;
+export type PostKind = (typeof POST_KINDS)[number];
 export type Spec = (typeof SPECS)[number];
 export type Format = (typeof FORMATS)[number];
 export type Lorebook = "yes" | "no";
 
 export interface FilterValues {
+  kind: PostKind;
   creator: string;
   spec: Spec[];
   format: Format[];
@@ -43,6 +46,7 @@ export type Control<T> =
 export type Filters = { [Name in FilterName]: Control<FilterValues[Name]> };
 
 const KEYS: Record<FilterName, string> = {
+  kind: "kind",
   creator: "card-creator",
   spec: "card-spec",
   format: "card-format",
@@ -69,6 +73,13 @@ function words<T extends string>(value: string, known: readonly T[]): T[] | null
 }
 
 const READ: { [Name in FilterName]: (value: string) => FilterValues[Name] | null } = {
+  kind(value) {
+    if (/(?<!\\),/.test(value)) {
+      return null;
+    }
+    const word = unescapeValue(value).toLowerCase();
+    return (POST_KINDS as readonly string[]).includes(word) ? (word as PostKind) : null;
+  },
   creator(value) {
     // words joined by `*` (what the panel writes for spaces), no wildcard
     // at either end, no list and no range
@@ -117,6 +128,7 @@ export function readFilters(query: string): Filters {
   const all = tokens(query);
   const of = (name: FilterName) => all.filter((token) => owns(name, token));
   return {
+    kind: read("kind", of("kind")),
     creator: read("creator", of("creator")),
     spec: read("spec", of("spec")),
     format: read("format", of("format")),
@@ -132,6 +144,7 @@ export function countFilters(query: string): number {
 }
 
 const WRITE: { [Name in FilterName]: (value: FilterValues[Name]) => string | null } = {
+  kind: (value) => value,
   creator(value) {
     // a space cannot be in a token: the words are joined by a wildcard
     const pieces = value.trim().split(/\s+/).filter(Boolean);

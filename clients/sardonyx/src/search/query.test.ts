@@ -37,9 +37,10 @@ describe("card filters in the query text", () => {
   it("reads every control", () => {
     expect(
       readFilters(
-        "card-creator:ash*wyn card-spec:v2,v3 card-format:charx card-lorebook:yes card-greetings:2..",
+        "kind:lorebook card-creator:ash*wyn card-spec:v2,v3 card-format:charx card-lorebook:yes card-greetings:2..",
       ),
     ).toEqual({
+      kind: { state: "set", value: "lorebook" },
       creator: { state: "set", value: "ash wyn" },
       spec: { state: "set", value: ["v2", "v3"] },
       format: { state: "set", value: ["charx"] },
@@ -47,6 +48,7 @@ describe("card filters in the query text", () => {
       greetings: { state: "set", value: 2 },
     });
     expect(readFilters("")).toEqual({
+      kind: { state: "none" },
       creator: { state: "none" },
       spec: { state: "none" },
       format: { state: "none" },
@@ -57,21 +59,26 @@ describe("card filters in the query text", () => {
 
   it("round-trips: what is written reads back the same", () => {
     let query = "coastal -nsfw";
+    query = writeFilter(query, "kind", "card");
     query = writeFilter(query, "creator", "Ann Marie: the 2nd");
     query = writeFilter(query, "spec", ["v1", "v3"]);
     query = writeFilter(query, "format", ["png"]);
     query = writeFilter(query, "lorebook", "no");
     query = writeFilter(query, "greetings", 3);
     expect(query).toBe(
-      "coastal -nsfw card-creator:Ann*Marie\\:*the*2nd card-spec:v1,v3 card-format:png card-lorebook:no card-greetings:3..",
+      "coastal -nsfw kind:card card-creator:Ann*Marie\\:*the*2nd card-spec:v1,v3 card-format:png card-lorebook:no card-greetings:3..",
     );
     expect(readFilters(query)).toEqual({
+      kind: { state: "set", value: "card" },
       creator: { state: "set", value: "Ann Marie: the 2nd" },
       spec: { state: "set", value: ["v1", "v3"] },
       format: { state: "set", value: ["png"] },
       lorebook: { state: "set", value: "no" },
       greetings: { state: "set", value: 3 },
     });
+    expect(writeFilter(query, "kind", null)).toBe(
+      "coastal -nsfw card-creator:Ann*Marie\\:*the*2nd card-spec:v1,v3 card-format:png card-lorebook:no card-greetings:3..",
+    );
   });
 
   it("changes only its own token, in its place, and leaves the rest as typed", () => {
@@ -96,8 +103,9 @@ describe("card filters in the query text", () => {
 
   it("shows what it cannot write as custom, and keeps it until changed", () => {
     const query =
-      "-card-spec:v1 card-greetings:2..4 card-lorebook:maybe card-creator:ash* card-format:png card-format:charx";
+      "-kind:media -card-spec:v1 card-greetings:2..4 card-lorebook:maybe card-creator:ash* card-format:png card-format:charx";
     expect(readFilters(query)).toEqual({
+      kind: { state: "custom" },
       creator: { state: "custom" },
       spec: { state: "custom" },
       format: { state: "custom" },
@@ -106,12 +114,14 @@ describe("card filters in the query text", () => {
     });
     // changing another control does not touch them
     expect(writeFilter(query, "lorebook", "yes")).toBe(
-      "-card-spec:v1 card-greetings:2..4 card-lorebook:yes card-creator:ash* card-format:png card-format:charx",
+      "-kind:media -card-spec:v1 card-greetings:2..4 card-lorebook:yes card-creator:ash* card-format:png card-format:charx",
     );
     // changing the control replaces all of its tokens
     expect(writeFilter(query, "format", ["png"])).toBe(
-      "-card-spec:v1 card-greetings:2..4 card-lorebook:maybe card-creator:ash* card-format:png",
+      "-kind:media -card-spec:v1 card-greetings:2..4 card-lorebook:maybe card-creator:ash* card-format:png",
     );
+    expect(readFilters("kind:card kind:lorebook").kind).toEqual({ state: "custom" });
+    expect(writeFilter("kind:card kind:lorebook", "kind", "media")).toBe("kind:media");
     expect(readFilters("card-greetings-min:2").greetings).toEqual({ state: "custom" });
     expect(writeFilter("a card-greetings-min:2 b", "greetings", 5)).toBe(
       "a card-greetings:5.. b",

@@ -516,7 +516,7 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 ### 7.6a Sardonyx: reading cards and lorebooks
 - [x] A card's avatar as its picture on the card page and on library tiles (cards without a file too); a `lorebook` post field (name, entry count) for lorebook tiles.
 - [x] The card's related images by role: avatar, alternate avatars, gallery, expressions with their labels, embedded, archived.
-- [ ] Lorebooks as pages of their own (the existing lorebook view), with the cards that link them; a card shows its linked lorebooks; standalone books findable (a kind filter in the library).
+- [x] Lorebooks as pages of their own (the existing lorebook view), with the cards that link them; a card shows its linked lorebooks; standalone books findable (a kind filter in the library).
 
 ### 7.6b Sardonyx: versions
 - [ ] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; a cards route gives a card version in the card answer's shape.
