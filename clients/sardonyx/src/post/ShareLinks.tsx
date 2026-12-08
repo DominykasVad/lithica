@@ -178,6 +178,7 @@ export function ShareLinks({ post }: { post: Post }) {
   const { user } = useAuth();
   const can = usePrivileges();
   if (
+    !post.contentUrl ||
     !user ||
     !(
       can?.("shareLinks:create") ||
