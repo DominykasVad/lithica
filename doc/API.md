@@ -650,7 +650,14 @@ The card as its file had it is the post's
 `card_v3`; it remains unchanged by document edits. Cards and lorebooks have
 [document versions](#documents): the engine's document routes list and read
 versions, and restore an old version as a new one, against the current
-version. `doc/openapi.json` describes the module's routes.
+version. For viewers, `GET modules/cards/post/<id>/document-version/<number>`
+(`get_card_document_version`) and
+`GET modules/cards/lorebook/<id>/document-version/<number>`
+(`get_lorebook_document_version`) return a retained version validated into the
+current card or lorebook answer's shape (without current-file, archive or
+`cardIds` fields); linked lorebooks in a card version show their current
+content, omitting deleted or hidden ones. `doc/openapi.json` describes the
+module's routes.
 
 ### Exporting cards
 

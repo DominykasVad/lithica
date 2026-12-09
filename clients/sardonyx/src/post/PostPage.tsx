@@ -25,11 +25,18 @@ import { writeFilter } from "@/search/cardFilters";
 import { escapeValue } from "@/search/query";
 import { inOrder, swatch } from "@/tags/categories";
 import { isWebUrl } from "@/text/rehype";
+import { CardCompare } from "@/versions/CardCompare";
+import { LorebookCompare } from "@/versions/LorebookCompare";
+import { RestoreControl } from "@/versions/RestoreControl";
+import { useDocumentVersions } from "@/versions/useDocumentVersions";
+import { VersionBar } from "@/versions/VersionBar";
+import { VersionList } from "@/versions/VersionList";
 import { download, fallbackName } from "./download";
 import { PostActions } from "./PostActions";
 import {
   aroundQuery,
   type Card,
+  cardDocumentVersionQuery,
   cardQuery,
   categoriesQuery,
   type Post,
@@ -37,7 +44,7 @@ import {
   postQuery,
 } from "./queries";
 import { ShareLinks } from "./ShareLinks";
-import { fromLibrary } from "./search";
+import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
 
 // The URLs of the API, which may be relative to the site: resolved against
 // where the app is, never against the page.
@@ -460,7 +467,15 @@ function DownloadButton({
  * listed here: the module puts them on the post, and the post's tags are
  * the page's one list.
  */
-function CardHeader({ card, hideNames }: { card: Card; hideNames: boolean }) {
+function CardHeader({
+  card,
+  hideNames,
+  sourceNote,
+}: {
+  card: Card;
+  hideNames: boolean;
+  sourceNote?: string | null;
+}) {
   const entries = card.lorebook?.entries?.length ?? 0;
   const greetings =
     (card.firstMessage?.trim() ? 1 : 0) +
@@ -497,6 +512,11 @@ function CardHeader({ card, hideNames }: { card: Card; hideNames: boolean }) {
         <Fact label="Greetings">{greetings}</Fact>
         <Fact label="Lorebook">{entries ? `${entries} entries` : "none"}</Fact>
       </dl>
+      {sourceNote ? (
+        <p className="break-words text-muted-foreground text-sm">
+          Source: {sourceNote}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -505,26 +525,191 @@ function CardHeader({ card, hideNames }: { card: Card; hideNames: boolean }) {
 function CardParts({
   post,
   fields,
-  tab,
+  search,
   onTab,
   from,
 }: {
   post: Post;
   fields: string;
-  tab: string | undefined;
+  search: PostSearch;
   onTab(tab: string): void;
   from: LibrarySearch;
 }) {
   const id = post.id ?? 0;
+  const param = String(id);
+  const navigate = useNavigate();
   const card = useQuery(cardQuery(id));
+  const versions = useDocumentVersions(id);
   const { hidden, reveal } = useNsfwHidden(post);
   const namesHidden = useNsfwNamesHidden(post);
+  const viewingVersion = search.version;
+  const comparePair = parseCompare(search.compare);
+
+  const versionQuery = useQuery({
+    ...cardDocumentVersionQuery(id, viewingVersion ?? 0),
+    enabled: !hidden && comparePair === null && viewingVersion !== undefined,
+  });
+
+  const onViewVersion = (number: number) =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: number, compare: undefined, tab: undefined },
+      resetScroll: false,
+    });
+
+  const onBackToCurrent = () =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: undefined },
+      resetScroll: false,
+    });
+
+  const onRestored = () =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: undefined, tab: undefined },
+      resetScroll: false,
+    });
+
+  const onCompare = (a: number, b: number) =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: formatCompare(a, b) },
+      resetScroll: false,
+    });
+
   if (card.isError) {
     return <ApiErrorMessage error={card.error} />;
   }
   if (!card.data) {
     return <p className="text-muted-foreground">Loading the card…</p>;
   }
+
+  const versionsPanel = (
+    <VersionList
+      state={versions}
+      viewing={viewingVersion}
+      onView={onViewVersion}
+      onCompare={onCompare}
+      onCompareWithCurrent={
+        versions.currentNumber !== undefined
+          ? (number) => onCompare(number, versions.currentNumber as number)
+          : undefined
+      }
+      renderRestore={(version) => (
+        <RestoreControl
+          postId={id}
+          number={version.number ?? 0}
+          currentNumber={versions.currentNumber}
+          onRestored={onRestored}
+          onReloadVersions={() => {
+            void versions.refetch();
+          }}
+        />
+      )}
+    />
+  );
+
+  let mainContent: ReactNode;
+  if (hidden) {
+    mainContent = (
+      <div className="flex flex-col gap-5">
+        <HiddenText onReveal={reveal} />
+        {versions.total > 0 ? (
+          <section
+            aria-label="Versions"
+            className="flex flex-col gap-3 rounded-2xl border bg-card p-5"
+          >
+            <h2 className="font-semibold font-serif text-xl">
+              Versions ({versions.total})
+            </h2>
+            {versionsPanel}
+          </section>
+        ) : null}
+      </div>
+    );
+  } else if (comparePair !== null) {
+    mainContent = (
+      <CardCompare
+        key={`${id}-cmp-${comparePair[0]}-${comparePair[1]}`}
+        postId={id}
+        a={comparePair[0]}
+        b={comparePair[1]}
+        onBack={onBackToCurrent}
+      />
+    );
+  } else if (viewingVersion !== undefined) {
+    if (versionQuery.isError) {
+      mainContent = (
+        <div className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-6">
+          <ApiErrorMessage error={versionQuery.error} />
+          <Button type="button" variant="outline" size="sm" onClick={onBackToCurrent}>
+            Back to current
+          </Button>
+        </div>
+      );
+    } else if (!versionQuery.data) {
+      mainContent = (
+        <p className="text-muted-foreground">Loading version {viewingVersion}…</p>
+      );
+    } else {
+      mainContent = (
+        <>
+          <VersionBar
+            version={versionQuery.data.version ?? {}}
+            currentNumber={versions.currentNumber}
+            avatar={versionQuery.data.card?.avatar}
+            currentAvatarId={card.data.avatar?.id}
+            onBack={onBackToCurrent}
+            onCompareWithCurrent={
+              versions.currentNumber !== undefined
+                ? () => onCompare(viewingVersion, versions.currentNumber as number)
+                : undefined
+            }
+            restore={
+              <RestoreControl
+                postId={id}
+                number={viewingVersion}
+                currentNumber={versions.currentNumber}
+                onRestored={onRestored}
+                onReloadVersions={() => {
+                  void versions.refetch();
+                }}
+              />
+            }
+          />
+          <CardViewer
+            key={`${id}-v${viewingVersion}`}
+            card={versionQuery.data.card ?? card.data}
+            isVersion
+            versionCount={versions.total}
+            versionsPanel={versionsPanel}
+            tab={search.tab}
+            onTab={onTab}
+            from={from}
+          />
+        </>
+      );
+    }
+  } else {
+    mainContent = (
+      <CardViewer
+        // another card is another viewer: its pictures start not loaded
+        key={id}
+        card={card.data}
+        versionCount={versions.total}
+        versionsPanel={versionsPanel}
+        tab={search.tab}
+        onTab={onTab}
+        from={from}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
       <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
@@ -533,7 +718,11 @@ function CardParts({
           avatar={card.data.avatar}
           title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
         />
-        <CardHeader card={card.data} hideNames={namesHidden} />
+        <CardHeader
+          card={card.data}
+          hideNames={namesHidden}
+          sourceNote={versions.sourceNote}
+        />
         <DownloadButton post={post} card={card.data} hideName={namesHidden} />
         <PostActions
           post={post}
@@ -544,17 +733,135 @@ function CardParts({
         <ShareLinks post={post} />
         <PostDetails post={post} hideCreators={namesHidden} />
       </aside>
+      <div className="min-w-0 flex-1">{mainContent}</div>
+    </div>
+  );
+}
+
+function LorebookLayout({
+  post,
+  fields,
+  search,
+  from,
+  namesHidden,
+}: {
+  post: Post;
+  fields: string;
+  search: PostSearch;
+  from: LibrarySearch;
+  namesHidden: boolean;
+}) {
+  const id = post.id ?? 0;
+  const param = String(id);
+  const navigate = useNavigate();
+  const versions = useDocumentVersions(id);
+  const { hidden, reveal } = useNsfwHidden(post);
+  const comparePair = parseCompare(search.compare);
+
+  const onViewVersion = (number: number) =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: number, compare: undefined },
+      resetScroll: false,
+    });
+
+  const onBackToCurrent = () =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: undefined },
+      resetScroll: false,
+    });
+
+  const onCompare = (a: number, b: number) =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: formatCompare(a, b) },
+      resetScroll: false,
+    });
+
+  return (
+    <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+      <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+        <PostActions
+          post={post}
+          name={namesHidden ? null : post.lorebook?.name || null}
+          postFields={fields}
+          from={from}
+        />
+        <PostDetails post={post} hideCreators={namesHidden} />
+        {versions.sourceNote ? (
+          <p className="break-words text-muted-foreground text-sm">
+            Source: {versions.sourceNote}
+          </p>
+        ) : null}
+        {versions.total > 0 ? (
+          <section
+            aria-label="Versions"
+            className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+          >
+            <h2 className="font-semibold font-serif text-xl">
+              Versions ({versions.total})
+            </h2>
+            <VersionList
+              state={versions}
+              viewing={search.version}
+              compact
+              onView={onViewVersion}
+              onCompare={onCompare}
+              onCompareWithCurrent={
+                versions.currentNumber !== undefined
+                  ? (number) => onCompare(number, versions.currentNumber as number)
+                  : undefined
+              }
+              renderRestore={(version) => (
+                <RestoreControl
+                  postId={id}
+                  number={version.number ?? 0}
+                  currentNumber={versions.currentNumber}
+                  onRestored={onBackToCurrent}
+                  onReloadVersions={() => {
+                    void versions.refetch();
+                  }}
+                />
+              )}
+            />
+          </section>
+        ) : null}
+      </aside>
       <div className="min-w-0 flex-1">
-        {hidden ? (
-          <HiddenText onReveal={reveal} />
+        {comparePair !== null ? (
+          hidden ? (
+            <HiddenText onReveal={reveal} />
+          ) : (
+            <LorebookCompare
+              key={`${id}-cmp-${comparePair[0]}-${comparePair[1]}`}
+              postId={id}
+              a={comparePair[0]}
+              b={comparePair[1]}
+              onBack={onBackToCurrent}
+            />
+          )
         ) : (
-          <CardViewer
-            // another card is another viewer: its pictures start not loaded
-            key={id}
-            card={card.data}
-            tab={tab}
-            onTab={onTab}
+          <LorebookParts
+            key={`${id}-v${search.version ?? "current"}`}
+            post={post}
+            search={search}
             from={from}
+            versions={versions}
+            renderRestore={(number) => (
+              <RestoreControl
+                postId={id}
+                number={number}
+                currentNumber={versions.currentNumber}
+                onRestored={onBackToCurrent}
+                onReloadVersions={() => {
+                  void versions.refetch();
+                }}
+              />
+            )}
           />
         )}
       </div>
@@ -666,27 +973,20 @@ export function PostPage() {
       <Breadcrumb title={title} id={id} from={from} />
       {isLorebook ? (
         <CardsOnly>
-          <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-            <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
-              <PostActions
-                post={data}
-                name={namesHidden ? null : data.lorebook?.name || null}
-                postFields={fields}
-                from={from}
-              />
-              <PostDetails post={data} hideCreators={namesHidden} />
-            </aside>
-            <div className="min-w-0 flex-1">
-              <LorebookParts key={id} post={data} search={search} from={from} />
-            </div>
-          </div>
+          <LorebookLayout
+            post={data}
+            fields={fields}
+            search={search}
+            from={from}
+            namesHidden={namesHidden}
+          />
         </CardsOnly>
       ) : hasCard ? (
         <CardsOnly>
           <CardParts
             post={data}
             fields={fields}
-            tab={search.tab}
+            search={search}
             onTab={onTab}
             from={from}
           />

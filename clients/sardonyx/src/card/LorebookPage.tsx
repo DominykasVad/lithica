@@ -13,6 +13,7 @@ import {
 } from "react";
 import { HiddenText, useNsfwHidden } from "@/app/nsfw";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useTileLayout, withCaptions } from "@/library/layout";
 import { Paging } from "@/library/Paging";
@@ -20,11 +21,13 @@ import { PostTile, TilePlaceholder } from "@/library/PostTile";
 import { usePerPage } from "@/library/perPage";
 import { BATCH, fetchPosts, tileFields } from "@/library/posts";
 import type { LibrarySearch } from "@/library/search";
-import { lorebookQuery, type Post } from "@/post/queries";
-import { KINDS, type Kind, type PostSearch } from "@/post/search";
+import { lorebookDocumentVersionQuery, lorebookQuery, type Post } from "@/post/queries";
+import { formatCompare, KINDS, type Kind, type PostSearch } from "@/post/search";
 import { TextModeProvider, TextModeSwitch, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
+import type { DocumentVersionsState } from "@/versions/useDocumentVersions";
+import { VersionBar } from "@/versions/VersionBar";
 import { EntryRow } from "./EntryRow";
 import { countsOf, formatNumber, isKind, type Numbered, searchText } from "./lorebook";
 
@@ -187,19 +190,51 @@ export function LorebookParts({
   post,
   search,
   from,
+  versions,
+  renderRestore,
 }: {
   post: Post;
   search: PostSearch;
   from: LibrarySearch;
+  versions?: DocumentVersionsState;
+  renderRestore?(number: number): ReactNode;
 }) {
   const id = post.id ?? 0;
   const param = String(id);
   const navigate = useNavigate();
   const answer = useQuery(lorebookQuery(id));
   const { hidden, reveal } = useNsfwHidden(post);
+  const viewingVersion = search.version;
+  const versionAnswer = useQuery({
+    ...lorebookDocumentVersionQuery(id, viewingVersion ?? 0),
+    enabled: !hidden && viewingVersion !== undefined,
+  });
   const [mode, setMode] = useTextMode();
   // pictures in Styled only when asked, for this lorebook only
   const [images, setImages] = useState(false);
+
+  const onBackToCurrent = () =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: undefined },
+      resetScroll: false,
+    });
+
+  const onCompareWithCurrent =
+    viewingVersion !== undefined && versions?.currentNumber !== undefined
+      ? () =>
+          navigate({
+            to: "/posts/$id",
+            params: { id: param },
+            search: {
+              ...search,
+              version: undefined,
+              compare: formatCompare(viewingVersion, versions.currentNumber as number),
+            },
+            resetScroll: false,
+          })
+      : undefined;
 
   // what is typed; the list follows it as soon as it can, the URL once
   // typing rests
@@ -235,7 +270,9 @@ export function LorebookParts({
     return () => clearTimeout(timer);
   }, [typed, inUrl, search, navigate, param]);
 
-  const lorebook = answer.data?.lorebook;
+  const activeBook =
+    viewingVersion !== undefined ? versionAnswer.data?.lorebook : answer.data;
+  const lorebook = activeBook?.lorebook;
   const all = useMemo<Indexed[]>(
     () =>
       (lorebook?.entries ?? []).map((entry, index) => ({
@@ -298,18 +335,34 @@ export function LorebookParts({
       resetScroll: false,
     });
 
-  if (answer.isError) {
-    return <ApiErrorMessage error={answer.error} />;
-  }
-  if (!answer.data) {
-    return <p className="text-muted-foreground">Loading the lorebook…</p>;
-  }
   if (hidden) {
     return <HiddenText onReveal={reveal} />;
   }
+  if (viewingVersion !== undefined) {
+    if (versionAnswer.isError) {
+      return (
+        <div className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-6">
+          <ApiErrorMessage error={versionAnswer.error} />
+          <Button type="button" variant="outline" size="sm" onClick={onBackToCurrent}>
+            Back to current
+          </Button>
+        </div>
+      );
+    }
+    if (!versionAnswer.data) {
+      return <p className="text-muted-foreground">Loading version {viewingVersion}…</p>;
+    }
+  } else {
+    if (answer.isError) {
+      return <ApiErrorMessage error={answer.error} />;
+    }
+    if (!answer.data) {
+      return <p className="text-muted-foreground">Loading the lorebook…</p>;
+    }
+  }
 
   const facts = [
-    answer.data.spec ? answer.data.spec.toUpperCase() : null,
+    activeBook?.spec ? activeBook.spec.toUpperCase() : null,
     `${formatNumber(totals.entries)} entries`,
     `${formatNumber(totals.characters)} characters`,
     lorebook?.scanDepth == null ? null : `scan depth ${lorebook.scanDepth}`,
@@ -320,6 +373,15 @@ export function LorebookParts({
 
   return (
     <div className="flex flex-col gap-5">
+      {viewingVersion !== undefined && versionAnswer.data ? (
+        <VersionBar
+          version={versionAnswer.data.version ?? {}}
+          currentNumber={versions?.currentNumber}
+          onBack={onBackToCurrent}
+          onCompareWithCurrent={onCompareWithCurrent}
+          restore={renderRestore ? renderRestore(viewingVersion) : undefined}
+        />
+      ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-semibold font-serif text-4xl leading-tight">
@@ -409,7 +471,7 @@ export function LorebookParts({
       </TextModeProvider>
       <LinkedCards
         postId={id}
-        cardIds={answer.data.cardIds ?? []}
+        cardIds={answer.data?.cardIds ?? []}
         search={search}
         from={from}
       />

@@ -1,0 +1,293 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ApiErrorMessage } from "@/components/ApiErrorMessage";
+import { Button } from "@/components/ui/button";
+import {
+  type CardAvatar,
+  type CardVersion,
+  cardDocumentVersionQuery,
+} from "@/post/queries";
+import { CompareBar } from "./CompareBar";
+import { TextDiff } from "./TextDiff";
+
+const SITE = new URL(import.meta.env.BASE_URL, document.baseURI);
+const siteUrl = (url: string) => new URL(url, SITE).href;
+
+function AvatarBox({
+  label,
+  avatar,
+}: {
+  label: string;
+  avatar: CardAvatar | null | undefined;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      {avatar?.thumbnailUrl ? (
+        <img
+          src={siteUrl(avatar.thumbnailUrl)}
+          alt={label}
+          className="size-24 rounded-xl border object-cover"
+        />
+      ) : (
+        <span className="flex size-24 items-center justify-center rounded-xl border bg-muted text-muted-foreground text-xs">
+          None
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ListDiff({ added, removed }: { added: string[]; removed: string[] }) {
+  return (
+    <ul className="flex flex-col gap-1 rounded-xl border bg-background p-2 font-mono text-sm">
+      {removed.map((item) => (
+        <li
+          key={`rem-${item}`}
+          className="flex gap-2 rounded border-destructive border-l-2 bg-destructive/15 px-2.5 py-1"
+        >
+          <span
+            aria-hidden="true"
+            className="select-none font-semibold text-destructive"
+          >
+            {"\u2212"}
+          </span>
+          <span className="sr-only">removed </span>
+          <span>{item}</span>
+        </li>
+      ))}
+      {added.map((item) => (
+        <li
+          key={`add-${item}`}
+          className="flex gap-2 rounded border-ok border-l-2 bg-ok/15 px-2.5 py-1"
+        >
+          <span aria-hidden="true" className="select-none font-semibold text-ok">
+            +
+          </span>
+          <span className="sr-only">added </span>
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="font-semibold font-serif text-xl">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function cardDiffSections(
+  oldCard: CardVersion,
+  newCard: CardVersion,
+  left: number,
+  right: number,
+): React.ReactNode[] {
+  const sections: React.ReactNode[] = [];
+
+  if ((oldCard.avatar?.id ?? null) !== (newCard.avatar?.id ?? null)) {
+    sections.push(
+      <Section key="avatar" title="Avatar">
+        <div className="flex flex-wrap gap-6">
+          <AvatarBox label={`Version ${left}`} avatar={oldCard.avatar} />
+          <AvatarBox label={`Version ${right}`} avatar={newCard.avatar} />
+        </div>
+      </Section>,
+    );
+  }
+
+  // Fields in the viewer's order: header facts, overview, greetings, examples, notes, prompts.
+  const textFields: [string, string, string][] = [
+    ["Name", oldCard.name ?? "", newCard.name ?? ""],
+    ["Creator", oldCard.creator ?? "", newCard.creator ?? ""],
+    [
+      "Character version",
+      oldCard.characterVersion ?? "",
+      newCard.characterVersion ?? "",
+    ],
+    ["Spec", oldCard.spec ?? "", newCard.spec ?? ""],
+    ["Description", oldCard.description ?? "", newCard.description ?? ""],
+    ["Personality", oldCard.personality ?? "", newCard.personality ?? ""],
+    ["Scenario", oldCard.scenario ?? "", newCard.scenario ?? ""],
+    ["First message", oldCard.firstMessage ?? "", newCard.firstMessage ?? ""],
+  ];
+
+  for (const [label, oldVal, newVal] of textFields) {
+    if (oldVal !== newVal) {
+      sections.push(
+        <Section key={label} title={label}>
+          <TextDiff oldText={oldVal} newText={newVal} />
+        </Section>,
+      );
+    }
+  }
+
+  // Alternate greetings compared by position; added and removed ones whole.
+  const oldAlts = oldCard.alternateGreetings ?? [];
+  const newAlts = newCard.alternateGreetings ?? [];
+  const maxAlts = Math.max(oldAlts.length, newAlts.length);
+  for (let i = 0; i < maxAlts; i++) {
+    const hasOld = i < oldAlts.length;
+    const hasNew = i < newAlts.length;
+    const oldVal = hasOld ? (oldAlts[i] ?? "") : "";
+    const newVal = hasNew ? (newAlts[i] ?? "") : "";
+    if (!hasOld) {
+      sections.push(
+        <Section key={`alt-${i}`} title={`Alternate greeting ${i + 1} (added)`}>
+          <TextDiff oldText="" newText={newVal} />
+        </Section>,
+      );
+    } else if (!hasNew) {
+      sections.push(
+        <Section key={`alt-${i}`} title={`Alternate greeting ${i + 1} (removed)`}>
+          <TextDiff oldText={oldVal} newText="" />
+        </Section>,
+      );
+    } else if (oldVal !== newVal) {
+      sections.push(
+        <Section key={`alt-${i}`} title={`Alternate greeting ${i + 1}`}>
+          <TextDiff oldText={oldVal} newText={newVal} />
+        </Section>,
+      );
+    }
+  }
+
+  const afterGreetings: [string, string, string][] = [
+    ["Example messages", oldCard.exampleMessages ?? "", newCard.exampleMessages ?? ""],
+    ["Creator notes", oldCard.creatorNotes ?? "", newCard.creatorNotes ?? ""],
+    ["System prompt", oldCard.systemPrompt ?? "", newCard.systemPrompt ?? ""],
+    [
+      "Post-history instructions",
+      oldCard.postHistoryInstructions ?? "",
+      newCard.postHistoryInstructions ?? "",
+    ],
+  ];
+
+  for (const [label, oldVal, newVal] of afterGreetings) {
+    if (oldVal !== newVal) {
+      sections.push(
+        <Section key={label} title={label}>
+          <TextDiff oldText={oldVal} newText={newVal} />
+        </Section>,
+      );
+    }
+  }
+
+  // Tags as added / removed lists
+  const oldTags = oldCard.tags ?? [];
+  const newTags = newCard.tags ?? [];
+  const oldTagSet = new Set(oldTags);
+  const newTagSet = new Set(newTags);
+  const removedTags = oldTags.filter((tag) => !newTagSet.has(tag));
+  const addedTags = newTags.filter((tag) => !oldTagSet.has(tag));
+  if (addedTags.length > 0 || removedTags.length > 0) {
+    sections.push(
+      <Section key="tags" title="Tags">
+        <ListDiff added={addedTags} removed={removedTags} />
+      </Section>,
+    );
+  }
+
+  // Linked lorebooks as added / removed lists (or order diff if same IDs reordered)
+  const oldBooks = oldCard.lorebooks ?? [];
+  const newBooks = newCard.lorebooks ?? [];
+  const oldIds = oldBooks.map((book) => book.id ?? 0);
+  const newIds = newBooks.map((book) => book.id ?? 0);
+  const booksChanged =
+    oldIds.length !== newIds.length || oldIds.some((id, index) => id !== newIds[index]);
+  if (booksChanged) {
+    const labelOf = (book: { id?: number; name?: string }) =>
+      `${book.name || "Unnamed lorebook"} (#${book.id ?? "?"})`;
+    const oldIdSet = new Set(oldIds);
+    const newIdSet = new Set(newIds);
+    const removedBooks = oldBooks
+      .filter((book) => !newIdSet.has(book.id ?? 0))
+      .map(labelOf);
+    const addedBooks = newBooks
+      .filter((book) => !oldIdSet.has(book.id ?? 0))
+      .map(labelOf);
+    sections.push(
+      <Section key="lorebooks" title="Linked lorebooks">
+        <p className="text-muted-foreground text-sm">
+          Linked books show their current content in every version.
+        </p>
+        {addedBooks.length > 0 || removedBooks.length > 0 ? (
+          <ListDiff added={addedBooks} removed={removedBooks} />
+        ) : (
+          <TextDiff
+            oldText={oldBooks.map(labelOf).join("\n")}
+            newText={newBooks.map(labelOf).join("\n")}
+          />
+        )}
+      </Section>,
+    );
+  }
+
+  return sections;
+}
+
+export function CardCompare({
+  postId,
+  a,
+  b,
+  onBack,
+}: {
+  postId: number;
+  a: number;
+  b: number;
+  onBack(): void;
+}) {
+  const [swapped, setSwapped] = useState(false);
+  const left = swapped ? b : a;
+  const right = swapped ? a : b;
+
+  const leftQuery = useQuery(cardDocumentVersionQuery(postId, left));
+  const rightQuery = useQuery(cardDocumentVersionQuery(postId, right));
+
+  if (leftQuery.isError || rightQuery.isError) {
+    return (
+      <div className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-6">
+        <ApiErrorMessage error={leftQuery.error ?? rightQuery.error} />
+        <Button type="button" variant="outline" size="sm" onClick={onBack}>
+          Back to current
+        </Button>
+      </div>
+    );
+  }
+  if (!leftQuery.data || !rightQuery.data) {
+    return (
+      <p className="text-muted-foreground">
+        Loading versions {left} and {right}…
+      </p>
+    );
+  }
+
+  const sections = cardDiffSections(
+    leftQuery.data.card ?? {},
+    rightQuery.data.card ?? {},
+    left,
+    right,
+  );
+
+  return (
+    <div>
+      <CompareBar
+        left={left}
+        right={right}
+        onSwap={() => setSwapped((now) => !now)}
+        onBack={onBack}
+      />
+      <div className="rounded-2xl border bg-card px-5 py-7 sm:px-9">
+        {sections.length === 0 ? (
+          <p className="text-muted-foreground">No differences.</p>
+        ) : (
+          <div className="flex flex-col gap-7">{sections}</div>
+        )}
+      </div>
+    </div>
+  );
+}

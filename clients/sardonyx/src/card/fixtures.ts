@@ -76,6 +76,8 @@ export function cardSite({
   post = {},
   info = {},
   relations = [],
+  versions,
+  routes = {},
 }: {
   card?: unknown;
   summary?: unknown;
@@ -86,7 +88,13 @@ export function cardSite({
   info?: Record<string, unknown>;
   /** incoming typed relations for post 5 */
   relations?: unknown[];
+  /** document versions of post 5 (defaults to empty so legacy tab tests stay unchanged) */
+  versions?: { results: unknown[]; total?: number };
+  /** extra or overriding routes */
+  routes?: Record<string, unknown>;
 } = {}) {
+  const versionResults = versions?.results ?? [];
+  const versionTotal = versions?.total ?? versionResults.length;
   return fakeSite({
     "GET /info": { body: { ...INFO, modules, ...info } },
     "GET /post/5": (sent: Sent) => ({
@@ -98,6 +106,15 @@ export function cardSite({
     }),
     "GET /post/5/around": { body: { prev: null, next: null } },
     "GET /post/5/typed-relations": { body: { results: relations } },
+    "GET /post/5/document-versions": {
+      body: {
+        query: "",
+        offset: 0,
+        limit: 100,
+        total: versionTotal,
+        results: versionResults,
+      },
+    },
     "GET /tag-categories": { body: CATEGORIES },
     "GET /modules/cards/post/5": { body: card },
     "GET /modules/cards/lorebook/12": {
@@ -126,6 +143,9 @@ export function cardSite({
       },
     }),
     "GET /post/12/around": { body: { prev: null, next: null } },
+    "GET /post/12/document-versions": {
+      body: { query: "", offset: 0, limit: 100, total: 0, results: [] },
+    },
     "GET /posts": {
       body: {
         query: "id:5 listed:any",
@@ -145,6 +165,7 @@ export function cardSite({
         ],
       },
     },
+    ...routes,
   } as never);
 }
 
@@ -166,6 +187,7 @@ export function lorebookSite({
   post = {},
   info = {},
   modules = ["cards"],
+  versions,
   routes = {},
 }: {
   lorebook?: unknown;
@@ -174,11 +196,14 @@ export function lorebookSite({
   post?: Record<string, unknown>;
   info?: Record<string, unknown>;
   modules?: string[];
+  versions?: { results: unknown[]; total?: number };
   routes?: Record<string, unknown>;
 } = {}) {
   const book = lorebook as { name?: string; entries?: unknown[] };
   const name = book.name ?? "The Gullrock Ledger";
   const entryCount = book.entries?.length ?? 0;
+  const versionResults = versions?.results ?? [];
+  const versionTotal = versions?.total ?? versionResults.length;
   return fakeSite({
     "GET /info": { body: { ...INFO, modules, ...info } },
     "GET /post/12": (sent: Sent) => ({
@@ -196,6 +221,15 @@ export function lorebookSite({
       },
     }),
     "GET /post/12/around": { body: { prev: null, next: null } },
+    "GET /post/12/document-versions": {
+      body: {
+        query: "",
+        offset: 0,
+        limit: 100,
+        total: versionTotal,
+        results: versionResults,
+      },
+    },
     "GET /tag-categories": { body: CATEGORIES },
     "GET /modules/cards/lorebook/12": {
       body: {

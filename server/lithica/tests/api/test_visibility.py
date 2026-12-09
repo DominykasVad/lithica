@@ -370,8 +370,19 @@ def _gets(site: Site) -> dict[str, Sequence[tuple[str, Mapping[str, Any], bool |
             (f"/modules/cards/lorebook/{site.lorebook}", {}, True),
             *[(f"/modules/cards/lorebook/{post_id}", {}, True) for post_id in HIDDEN],
         ],
+        "GET /modules/cards/lorebook/{post_id}/document-version/{number}": [
+            (f"/modules/cards/lorebook/{site.lorebook}/document-version/0", {}, True),
+            *[
+                (f"/modules/cards/lorebook/{post_id}/document-version/0", {}, True)
+                for post_id in HIDDEN
+            ],
+        ],
         "GET /modules/cards/post/{post_id}": [
             ("/modules/cards/post/%d" % post_id, {}, True) for post_id in HIDDEN
+        ],
+        "GET /modules/cards/post/{post_id}/document-version/{number}": [
+            ("/modules/cards/post/%d/document-version/0" % post_id, {}, True)
+            for post_id in HIDDEN
         ],
         "GET /modules/cards/post/{post_id}/download": [
             ("/modules/cards/post/%d/download" % post_id, {}, True)
