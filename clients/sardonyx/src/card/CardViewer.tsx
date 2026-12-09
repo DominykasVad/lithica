@@ -47,6 +47,19 @@ export interface Tab {
 }
 
 /**
+ * Resolve a site-relative `contentUrl` (such as `data/posts/...` when the
+ * server's `data_url` has no leading slash) to a root-relative path so it
+ * loads from `/posts/<id>` as well as inside the styled frame.
+ */
+function normalizeContentUrl(contentUrl: string): string {
+  const trimmed = contentUrl.trim();
+  if (trimmed.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `/${trimmed}`;
+}
+
+/**
  * Per-card map from card-text URL to the site's `contentUrl`, covering
  * archived image links and visible `lithica:post/<id>` image references.
  * Version views get an empty map.
@@ -67,7 +80,7 @@ export function buildCardImageMap(
         link.post?.contentUrl &&
         link.post.mimeType?.startsWith("image/")
       ) {
-        map.set(link.url, link.post.contentUrl);
+        map.set(link.url, normalizeContentUrl(link.post.contentUrl));
       }
     }
   }
@@ -78,7 +91,7 @@ export function buildCardImageMap(
         ref.post?.contentUrl &&
         ref.post.mimeType?.startsWith("image/")
       ) {
-        map.set(`lithica:post/${ref.id}`, ref.post.contentUrl);
+        map.set(`lithica:post/${ref.id}`, normalizeContentUrl(ref.post.contentUrl));
       }
     }
   }

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  frameImageMap,
   HEIGHT_MESSAGE,
   heightFrom,
   imageHosts,
@@ -66,7 +67,9 @@ describe("the frame's policy", () => {
         "allow-scripts allow-popups allow-popups-to-escape-sandbox",
       );
       const images = name === "frame_images_csp";
-      expect(directives["img-src"]).toBe(images ? "https: data:" : "data:");
+      expect(directives["img-src"]).toBe(
+        images ? "$http_host/data/posts/ https: data:" : "$http_host/data/posts/ data:",
+      );
       expect(directives["font-src"]).toBe(images ? "https: data:" : "data:");
     }
   });
@@ -189,6 +192,102 @@ describe("the frame's script", () => {
     new Function("window", "document", scripts[0] ?? "")(self, document);
     expect(self.addEventListener).not.toHaveBeenCalled();
   });
+
+  it("replaces mapped image URLs in src, srcset, background, style attributes, and style elements", () => {
+    const { document, send } = frame();
+    send({
+      type: "sardonyx-card-text",
+      html: `<style>
+          .a { background: url(https://cdn.example/css.png); }
+          .b { background-image: url('https://cdn.example/other.png'); }
+          /* url(https://cdn.example/css.png) */
+          .c::after { content: "url(https://cdn.example/css.png)"; }
+        </style>
+        <img id="i1" src="  https://cdn.example/one.png  " alt="one">
+        <img id="i2" src="lithica:post/42" alt="ref">
+        <img id="i3" src="https://cdn.example/unmapped.png" alt="keep">
+        <img id="i4" srcset="https://cdn.example/s1.png 1x, https://cdn.example/w_100,h_100/s2.png 2x, https://cdn.example/keep.png 3x">
+        <picture><source id="s1" srcset="https://cdn.example/s1.png 400w"></picture>
+        <table id="t1" background="https://cdn.example/bg.png"></table>
+        <div id="d1" style="background: url('https://cdn.example/inline.png') no-repeat"></div>`,
+      images: {
+        "https://cdn.example/one.png": "/data/posts/1_a.png?e=100&s=sig1",
+        "lithica:post/42": "/data/posts/42_b.webp",
+        "https://cdn.example/s1.png": "/data/posts/2_c.png",
+        "https://cdn.example/w_100,h_100/s2.png": "/data/posts/3_d.png",
+        "https://cdn.example/bg.png": "/data/posts/4_e.png",
+        "https://cdn.example/inline.png": "/data/posts/5_f.png",
+        "https://cdn.example/css.png": "/data/posts/6_g.png",
+      },
+    });
+    expect(document.getElementById("i1")?.getAttribute("src")).toBe(
+      "/data/posts/1_a.png?e=100&s=sig1",
+    );
+    expect(document.getElementById("i2")?.getAttribute("src")).toBe(
+      "/data/posts/42_b.webp",
+    );
+    expect(document.getElementById("i3")?.getAttribute("src")).toBe(
+      "https://cdn.example/unmapped.png",
+    );
+    expect(document.getElementById("i4")?.getAttribute("srcset")).toBe(
+      "/data/posts/2_c.png 1x, /data/posts/3_d.png 2x, https://cdn.example/keep.png 3x",
+    );
+    expect(document.getElementById("s1")?.getAttribute("srcset")).toBe(
+      "/data/posts/2_c.png 400w",
+    );
+    expect(document.getElementById("t1")?.getAttribute("background")).toBe(
+      "/data/posts/4_e.png",
+    );
+    expect(document.getElementById("d1")?.getAttribute("style")).toBe(
+      'background: url("/data/posts/5_f.png") no-repeat',
+    );
+    const css = document.body.querySelector("style")?.textContent ?? "";
+    expect(css).toContain('url("/data/posts/6_g.png")');
+    expect(css).toContain("url('https://cdn.example/other.png')");
+    expect(css).toContain("/* url(https://cdn.example/css.png) */");
+    expect(css).toContain('content: "url(https://cdn.example/css.png)"');
+  });
+
+  it("refuses unsafe local URLs and non-object images maps", () => {
+    const { document, send } = frame();
+    const tooLong = `/data/posts/${"a".repeat(2040)}.png`;
+    send({
+      type: "sardonyx-card-text",
+      html: `<img id="a" src="https://cdn.example/a.png">
+        <img id="b" src="https://cdn.example/b.png">
+        <img id="c" src="https://cdn.example/c.png">
+        <img id="d" src="https://cdn.example/d.png">
+        <img id="e" src="https://cdn.example/e.png">
+        <img id="f" src="https://cdn.example/f.png">
+        <img id="g" src="https://cdn.example/g.png">`,
+      images: {
+        "https://cdn.example/a.png": "/data/generated-thumbnails/1.jpg",
+        "https://cdn.example/b.png": "/data/posts/../api/info",
+        "https://cdn.example/c.png": "/data/posts//evil.example/1.png",
+        "https://cdn.example/d.png": "/data/posts/a\\b.png",
+        "https://cdn.example/e.png": "https://cdn.example/data/posts/1.png",
+        "https://cdn.example/f.png": tooLong,
+        "https://cdn.example/g.png": 123,
+      },
+    });
+    for (const id of ["a", "b", "c", "d", "e", "f", "g"]) {
+      expect(document.getElementById(id)?.getAttribute("src")).toBe(
+        `https://cdn.example/${id}.png`,
+      );
+    }
+
+    // Non-object images values are ignored without error.
+    for (const bad of [null, "nope", 42, ["x"]]) {
+      send({
+        type: "sardonyx-card-text",
+        html: '<img id="ok" src="https://cdn.example/ok.png">',
+        images: bad,
+      });
+      expect(document.getElementById("ok")?.getAttribute("src")).toBe(
+        "https://cdn.example/ok.png",
+      );
+    }
+  });
 });
 
 describe("the page's side", () => {
@@ -231,6 +330,27 @@ describe("the page's side", () => {
     expect(
       heightFrom(message({ type: HEIGHT_MESSAGE, height: 99.4 }), frameWindow),
     ).toBe(99);
+  });
+
+  it("filters frameImageMap to relative /data/posts/ and same-origin /data/posts/ URLs only", () => {
+    const input = new Map([
+      ["https://cdn.example/rel.png", "/data/posts/1_a.png?e=1&s=abc"],
+      ["https://cdn.example/noslash.png", "data/posts/1_b.png?e=1&s=def"],
+      [
+        "https://cdn.example/same.png",
+        "https://site.example/data/posts/2_b.png?e=2&s=xyz",
+      ],
+      ["https://cdn.example/foreign.png", "https://other.example/data/posts/3_c.png"],
+      ["https://cdn.example/thumb.png", "/data/generated-thumbnails/4.jpg"],
+      ["https://cdn.example/api.png", "/api/info"],
+      ["https://cdn.example/traversal.png", "/data/posts/../secret.png"],
+      ["https://cdn.example/proto.png", "//site.example/data/posts/5.png"],
+    ]);
+    expect(frameImageMap(input, "https://site.example")).toEqual({
+      "https://cdn.example/rel.png": "/data/posts/1_a.png?e=1&s=abc",
+      "https://cdn.example/noslash.png": "/data/posts/1_b.png?e=1&s=def",
+      "https://cdn.example/same.png": "/data/posts/2_b.png?e=2&s=xyz",
+    });
   });
 });
 

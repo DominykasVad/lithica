@@ -119,6 +119,58 @@ export function imageHosts(
   return [...hosts];
 }
 
+const LOCAL_POST_PATH = "/data/posts/";
+
+function toLocalPostUrl(contentUrl: string, origin: string): string | null {
+  const trimmed = contentUrl.trim();
+  if (!trimmed || trimmed.startsWith("//")) {
+    return null;
+  }
+  const relativeCandidate = trimmed.startsWith("data/posts/") ? `/${trimmed}` : trimmed;
+  if (relativeCandidate.startsWith(LOCAL_POST_PATH)) {
+    if (
+      relativeCandidate.includes("//") ||
+      relativeCandidate.includes("\\") ||
+      relativeCandidate.includes("..")
+    ) {
+      return null;
+    }
+    return relativeCandidate;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.origin !== origin || !parsed.pathname.startsWith(LOCAL_POST_PATH)) {
+      return null;
+    }
+    const relative = `${parsed.pathname}${parsed.search}`;
+    if (relative.includes("//") || relative.includes("\\") || relative.includes("..")) {
+      return null;
+    }
+    return relative;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Build the `images` map sent to the styled frame: only entries whose
+ * `contentUrl` is a relative `/data/posts/...` path or a same-origin URL with
+ * that path (rewritten to the relative path). All other entries are omitted.
+ */
+export function frameImageMap(
+  images: ReadonlyMap<string, string>,
+  origin: string = window.location.origin,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, contentUrl] of images) {
+    const local = toLocalPostUrl(contentUrl, origin);
+    if (local !== null) {
+      result[key] = local;
+    }
+  }
+  return result;
+}
+
 // The few hast shapes the serialiser writes.
 interface Node {
   type: string;

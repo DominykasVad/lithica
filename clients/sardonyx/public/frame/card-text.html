@@ -55,7 +55,142 @@ img { max-width: 100%; height: auto; }
     }
   };
 
-  const show = (html) => {
+  const CSS_TOKEN =
+    /(?<![\w-])url\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"'()]*))\s*\)|\/\*[^*]*(?:\*(?!\/)[^*]*)*(?:\*\/|$)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gi;
+
+  const isSafeLocal = (value) =>
+    typeof value === "string" &&
+    value.length <= 2048 &&
+    value.startsWith("/data/posts/") &&
+    !value.includes("//") &&
+    !value.includes("\\") &&
+    !value.includes("..") &&
+    !/^[a-z][a-z0-9+.-]*:/i.test(value) &&
+    !/[\r\n"'()]/.test(value);
+
+  const parseImages = (raw) => {
+    const map = new Map();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return map;
+    }
+    for (const [key, value] of Object.entries(raw)) {
+      if (isSafeLocal(value)) {
+        map.set(key, value);
+      }
+    }
+    return map;
+  };
+
+  const rewriteCss = (text, map) =>
+    text.replace(CSS_TOKEN, (match, g1, g2, g3) => {
+      const raw = g1 ?? g2 ?? g3;
+      if (raw === undefined) {
+        return match;
+      }
+      const local = map.get(raw.trim());
+      return local ? `url("${local}")` : match;
+    });
+
+  const rewriteSrcset = (text, map) => {
+    let out = "";
+    let pos = 0;
+    const len = text.length;
+    while (pos < len) {
+      let start = pos;
+      while (start < len && /[\s,]/.test(text[start])) {
+        start += 1;
+      }
+      out += text.slice(pos, start);
+      if (start >= len) {
+        break;
+      }
+      let end = start;
+      while (end < len && !/\s/.test(text[end])) {
+        end += 1;
+      }
+      let urlEnd = end;
+      while (urlEnd > start && text[urlEnd - 1] === ",") {
+        urlEnd -= 1;
+      }
+      const rawUrl = text.slice(start, urlEnd);
+      const local = map.get(rawUrl.trim());
+      out += local ?? rawUrl;
+      out += text.slice(urlEnd, end);
+      pos = end;
+      if (urlEnd !== end) {
+        continue;
+      }
+      // Descriptor runs to the next comma outside parentheses, or end of string.
+      let inParens = false;
+      let descEnd = pos;
+      while (descEnd < len) {
+        const ch = text[descEnd];
+        if (ch === "(") {
+          inParens = true;
+        } else if (ch === ")") {
+          inParens = false;
+        } else if (ch === "," && !inParens) {
+          descEnd += 1;
+          break;
+        }
+        descEnd += 1;
+      }
+      out += text.slice(pos, descEnd);
+      pos = descEnd;
+    }
+    return out;
+  };
+
+  const rewriteImages = (content, map) => {
+    if (map.size === 0) {
+      return;
+    }
+    for (const img of content.querySelectorAll("img")) {
+      const src = img.getAttribute("src");
+      if (src !== null) {
+        const local = map.get(src.trim());
+        if (local) {
+          img.setAttribute("src", local);
+        }
+      }
+    }
+    for (const el of content.querySelectorAll("img[srcset], source[srcset]")) {
+      const srcset = el.getAttribute("srcset");
+      if (srcset !== null) {
+        const next = rewriteSrcset(srcset, map);
+        if (next !== srcset) {
+          el.setAttribute("srcset", next);
+        }
+      }
+    }
+    for (const el of content.querySelectorAll("[background]")) {
+      const bg = el.getAttribute("background");
+      if (bg !== null) {
+        const local = map.get(bg.trim());
+        if (local) {
+          el.setAttribute("background", local);
+        }
+      }
+    }
+    for (const el of content.querySelectorAll("[style]")) {
+      const style = el.getAttribute("style");
+      if (style !== null) {
+        const next = rewriteCss(style, map);
+        if (next !== style) {
+          el.setAttribute("style", next);
+        }
+      }
+    }
+    for (const styleEl of content.querySelectorAll("style")) {
+      const css = styleEl.textContent ?? "";
+      const next = rewriteCss(css, map);
+      if (next !== css) {
+        styleEl.textContent = next;
+      }
+    }
+  };
+
+  const show = (html, rawImages) => {
     // parsed inert: nothing in a template is loaded or run
     const parsed = document.createElement("template");
     parsed.innerHTML = html;
@@ -81,6 +216,7 @@ img { max-width: 100%; height: auto; }
         link.removeAttribute("target");
       }
     }
+    rewriteImages(content, parseImages(rawImages));
     document.body.replaceChildren(content);
     report();
   };
@@ -94,7 +230,7 @@ img { max-width: 100%; height: auto; }
       return;
     }
     theme(data.theme);
-    show(data.html);
+    show(data.html, data.images);
   });
   if (window.ResizeObserver) {
     new ResizeObserver(report).observe(document.body);

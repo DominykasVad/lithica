@@ -212,8 +212,8 @@ describe("archived card image map", () => {
           lastAttemptTime: null,
           post: {
             id: 10,
-            thumbnailUrl: "/data/generated-thumbnails/10.jpg",
-            contentUrl: "/data/posts/10.png",
+            thumbnailUrl: "data/generated-thumbnails/10.jpg",
+            contentUrl: "data/posts/10.png",
             mimeType: "image/png",
           },
         },

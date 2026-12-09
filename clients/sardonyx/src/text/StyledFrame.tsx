@@ -9,10 +9,12 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useCardImageMap } from "./CardText";
 import {
   CONTENT_MESSAGE,
   FRAME_SANDBOX,
   FRAME_URL,
+  frameImageMap,
   heightFrom,
   styledHtml,
 } from "./styled";
@@ -68,6 +70,8 @@ function useMaxHeight(): number {
  */
 export function StyledFrame({ text, className }: { text: string; className?: string }) {
   const images = useContext(ImagesContext);
+  const imageMap = useCardImageMap();
+  const frameImages = useMemo(() => frameImageMap(imageMap), [imageMap]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   const max = useMaxHeight();
@@ -77,7 +81,7 @@ export function StyledFrame({ text, className }: { text: string; className?: str
   // the frame's window is opaque: it can only be posted to as "*"
   const send = () =>
     frame.current?.contentWindow?.postMessage(
-      { type: CONTENT_MESSAGE, html, theme: theme() },
+      { type: CONTENT_MESSAGE, html, theme: theme(), images: frameImages },
       "*",
     );
 
@@ -92,13 +96,13 @@ export function StyledFrame({ text, className }: { text: string; className?: str
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sent anew when the text or the theme changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sent anew when the text, images map or theme changes
   useEffect(() => {
     send();
     const themeChanged = new MutationObserver(send);
     themeChanged.observe(document.documentElement, { attributes: true });
     return () => themeChanged.disconnect();
-  }, [html]);
+  }, [html, frameImages]);
 
   return (
     <div className={className}>
