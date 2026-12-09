@@ -27,6 +27,7 @@ import { inOrder, swatch } from "@/tags/categories";
 import { isWebUrl } from "@/text/rehype";
 import { CardCompare } from "@/versions/CardCompare";
 import { LorebookCompare } from "@/versions/LorebookCompare";
+import { RestoreControl } from "@/versions/RestoreControl";
 import { useDocumentVersions } from "@/versions/useDocumentVersions";
 import { VersionBar } from "@/versions/VersionBar";
 import { VersionList } from "@/versions/VersionList";
@@ -565,6 +566,14 @@ function CardParts({
       resetScroll: false,
     });
 
+  const onRestored = () =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: undefined, tab: undefined },
+      resetScroll: false,
+    });
+
   const onCompare = (a: number, b: number) =>
     navigate({
       to: "/posts/$id",
@@ -591,6 +600,17 @@ function CardParts({
           ? (number) => onCompare(number, versions.currentNumber as number)
           : undefined
       }
+      renderRestore={(version) => (
+        <RestoreControl
+          postId={id}
+          number={version.number ?? 0}
+          currentNumber={versions.currentNumber}
+          onRestored={onRestored}
+          onReloadVersions={() => {
+            void versions.refetch();
+          }}
+        />
+      )}
     />
   );
 
@@ -649,6 +669,17 @@ function CardParts({
               versions.currentNumber !== undefined
                 ? () => onCompare(viewingVersion, versions.currentNumber as number)
                 : undefined
+            }
+            restore={
+              <RestoreControl
+                postId={id}
+                number={viewingVersion}
+                currentNumber={versions.currentNumber}
+                onRestored={onRestored}
+                onReloadVersions={() => {
+                  void versions.refetch();
+                }}
+              />
             }
           />
           <CardViewer
@@ -785,6 +816,17 @@ function LorebookLayout({
                   ? (number) => onCompare(number, versions.currentNumber as number)
                   : undefined
               }
+              renderRestore={(version) => (
+                <RestoreControl
+                  postId={id}
+                  number={version.number ?? 0}
+                  currentNumber={versions.currentNumber}
+                  onRestored={onBackToCurrent}
+                  onReloadVersions={() => {
+                    void versions.refetch();
+                  }}
+                />
+              )}
             />
           </section>
         ) : null}
@@ -809,6 +851,17 @@ function LorebookLayout({
             search={search}
             from={from}
             versions={versions}
+            renderRestore={(number) => (
+              <RestoreControl
+                postId={id}
+                number={number}
+                currentNumber={versions.currentNumber}
+                onRestored={onBackToCurrent}
+                onReloadVersions={() => {
+                  void versions.refetch();
+                }}
+              />
+            )}
           />
         )}
       </div>

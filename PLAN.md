@@ -520,7 +520,7 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 - [x] Lorebooks as pages of their own (the existing lorebook view), with the cards that link them; a card shows its linked lorebooks; standalone books findable (a kind filter in the library).
 
 ### 7.6b Sardonyx: versions
-- [ ] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; cards routes give a card or lorebook version in the answers' shape.
+- [x] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; cards routes give a card or lorebook version in the answers' shape.
 
 ### 7.6c Sardonyx: images in card text
 - [ ] The archiving state of each image link, the "Archive images" action (retrying failed links), and a button for the replace action.
