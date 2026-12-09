@@ -5,6 +5,7 @@
  * and the one message the page takes from the frame.
  */
 import Markdown from "react-markdown";
+import { decodeEntities } from "./htmlText";
 import { macros } from "./rehype";
 
 /** The frame's page: without images (the default), and with them. */
@@ -80,12 +81,22 @@ function hostOf(url: string): string | null {
 /**
  * The hosts of the pictures and fonts a card's text names, read from the
  * text (nothing is fetched), in their first order. Only https ones: the
- * frame loads nothing else.
+ * frame loads nothing else. URLs present in `archived` are left out.
  */
-export function imageHosts(texts: readonly string[]): string[] {
+export function imageHosts(
+  texts: readonly string[],
+  archived?: ReadonlyMap<string, string>,
+): string[] {
   const hosts = new Set<string>();
   const add = (url: string | undefined) => {
-    const host = url ? hostOf(url) : null;
+    const trimmed = url?.trim();
+    if (!trimmed) {
+      return;
+    }
+    if (archived && (archived.has(trimmed) || archived.has(decodeEntities(trimmed)))) {
+      return;
+    }
+    const host = hostOf(trimmed);
     if (host) {
       hosts.add(host);
     }

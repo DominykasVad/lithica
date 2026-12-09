@@ -524,7 +524,7 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 
 ### 7.6c Sardonyx: images in card text
 - [x] The archiving state of each image link, the "Archive images" action (retrying failed links), and a button for the replace action.
-- [ ] Card text shows archived images from this site in Markdown mode (the map and `lithica:` references resolved).
+- [x] Card text shows archived images from this site in Markdown mode (the map and `lithica:` references resolved).
 - [ ] The styled-text frame shows archived images from this site (its image policy gains this site's file paths; outside hosts stay behind "Load images").
 
 ### 7.6d Sardonyx: export, replacing and deleting the file

@@ -15,6 +15,7 @@
  *   their text unchanged.
  */
 
+import { defaultSchema } from "rehype-sanitize";
 import { htmlToText } from "./htmlText";
 
 // The few node shapes of hast these steps touch.
@@ -110,11 +111,73 @@ export function htmlAsText() {
   };
 }
 
-/** An image is named, never loaded. */
+/**
+ * Sanitize schema for Readable mode: defaultSchema plus the exact safe
+ * attributes set on archived images (`loading="lazy"`, `decoding="async"`,
+ * `referrerPolicy="no-referrer"`). Nothing wider is permitted.
+ */
+export const SANITIZE_SCHEMA = {
+  ...defaultSchema,
+  attributes: {
+    ...defaultSchema.attributes,
+    img: [
+      ...(defaultSchema.attributes?.img ?? []),
+      ["loading", "lazy"],
+      ["decoding", "async"],
+      ["referrerPolicy", "no-referrer"],
+    ],
+  },
+};
+
+/**
+ * Resolve `img` nodes whose trimmed `src` is in the card's archived-image map
+ * to the site's `contentUrl`, keeping only `alt` and safe loading attributes.
+ * Runs before `imagesAsText` and `rehypeSanitize`.
+ */
+export function archivedImages(images: ReadonlyMap<string, string>) {
+  return (tree: Parent) => {
+    if (images.size === 0) {
+      return;
+    }
+    rewrite(tree, (node) => {
+      if (!isElement(node) || node.tagName !== "img") {
+        return null;
+      }
+      const rawSrc =
+        typeof node.properties.src === "string" ? node.properties.src.trim() : "";
+      const resolved = rawSrc ? images.get(rawSrc) : undefined;
+      if (!resolved) {
+        return null;
+      }
+      const alt = typeof node.properties.alt === "string" ? node.properties.alt : "";
+      return [
+        {
+          type: "element",
+          tagName: "img",
+          properties: {
+            src: resolved,
+            alt,
+            loading: "lazy",
+            decoding: "async",
+            referrerPolicy: "no-referrer",
+            // Marker for imagesAsText; stripped by rehypeSanitize.
+            dataArchived: true,
+          },
+          children: [],
+        },
+      ];
+    });
+  };
+}
+
+/** An image is named, never loaded (unless already resolved by archivedImages). */
 export function imagesAsText() {
   return (tree: Parent) =>
     rewrite(tree, (node) => {
       if (!isElement(node) || node.tagName !== "img") {
+        return null;
+      }
+      if (node.properties.dataArchived === true) {
         return null;
       }
       const alt = String(node.properties.alt ?? "").trim();

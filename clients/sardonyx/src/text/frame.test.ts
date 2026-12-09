@@ -261,6 +261,26 @@ describe("the image hosts of a card", () => {
   it("are none for text without pictures", () => {
     expect(imageHosts(["Just *words*, and a [link](https://x.example)."])).toEqual([]);
   });
+
+  it("leaves out URLs present in the card's archived map", () => {
+    const archived = new Map([
+      ["https://a.example/1.png", "/data/posts/1.png"],
+      ["https://b.example/2.png?x=1&y=2", "/data/posts/2.png"],
+    ]);
+    expect(
+      imageHosts(
+        [
+          '<img src="https://a.example/1.png">',
+          '<img src="https://b.example/2.png?x=1&amp;y=2">',
+          "![kept](https://c.example/3.png)",
+          "![second on a](https://a.example/other.png)",
+        ],
+        archived,
+      ),
+    ).toEqual(["c.example", "a.example"]);
+
+    expect(imageHosts(['<img src="https://a.example/1.png">'], archived)).toEqual([]);
+  });
 });
 
 describe("what goes into the frame", () => {

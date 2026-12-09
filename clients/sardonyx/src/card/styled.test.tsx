@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CATEGORIES, POST } from "@/post/fixtures";
 import { fakeSite, INFO, renderApp } from "@/test-utils";
 import { FRAME_SANDBOX, HEIGHT_MESSAGE } from "@/text/styled";
+import { buildCardImageMap } from "./CardViewer";
 import { CARD } from "./fixtures";
 
 const NOTES =
@@ -195,5 +196,118 @@ describe("styled card text", () => {
       );
       view.unmount();
     }
+  });
+});
+
+describe("archived card image map", () => {
+  it("maps archived image links and image references, skipping non-images and version views", () => {
+    const cardWithLinks = {
+      ...CARD,
+      links: [
+        {
+          url: "https://cdn.example/pic.png",
+          status: "archived" as const,
+          reason: null,
+          attempts: 1,
+          lastAttemptTime: null,
+          post: {
+            id: 10,
+            thumbnailUrl: "/data/generated-thumbnails/10.jpg",
+            contentUrl: "/data/posts/10.png",
+            mimeType: "image/png",
+          },
+        },
+        {
+          url: "https://cdn.example/clip.mp4",
+          status: "archived" as const,
+          reason: null,
+          attempts: 1,
+          lastAttemptTime: null,
+          post: {
+            id: 11,
+            thumbnailUrl: "/data/generated-thumbnails/11.jpg",
+            contentUrl: "/data/posts/11.mp4",
+            mimeType: "video/mp4",
+          },
+        },
+        {
+          url: "https://cdn.example/new.png",
+          status: "new" as const,
+          reason: null,
+          attempts: 0,
+          lastAttemptTime: null,
+          post: null,
+        },
+      ],
+      references: [
+        {
+          id: 12,
+          post: {
+            id: 12,
+            thumbnailUrl: "/data/generated-thumbnails/12.jpg",
+            contentUrl: "/data/posts/12.webp",
+            mimeType: "image/webp",
+          },
+        },
+        { id: 13, post: null },
+      ],
+    };
+    const map = buildCardImageMap(cardWithLinks, false);
+    expect([...map.entries()]).toEqual([
+      ["https://cdn.example/pic.png", "/data/posts/10.png"],
+      ["lithica:post/12", "/data/posts/12.webp"],
+    ]);
+    expect(buildCardImageMap(cardWithLinks, true).size).toBe(0);
+  });
+
+  it("hides the Load images bar when every image URL in the card is archived", async () => {
+    localStorage.setItem("sardonyx.cardText", "styled");
+    fakeSite({
+      "GET /info": { body: INFO },
+      "GET /post/5": {
+        body: {
+          ...POST,
+          card: {
+            name: "Mira",
+            creator: null,
+            spec: "v3",
+            format: "png",
+            greetingCount: 1,
+            lorebookEntryCount: 0,
+          },
+        },
+      },
+      "GET /post/5/around": { body: { prev: null, next: null } },
+      "GET /tag-categories": { body: CATEGORIES },
+      "GET /modules/cards/post/5": {
+        body: {
+          ...CARD,
+          creatorNotes: NOTES,
+          alternateGreetings: [],
+          lorebook: null,
+          links: [
+            {
+              url: "https://cdn.example/banner.png",
+              status: "archived",
+              reason: null,
+              attempts: 1,
+              lastAttemptTime: null,
+              post: {
+                id: 10,
+                thumbnailUrl: "/data/generated-thumbnails/10.jpg",
+                contentUrl: "/data/posts/10.png",
+                mimeType: "image/png",
+              },
+            },
+          ],
+          references: [],
+          untrackedLinks: 0,
+        },
+      },
+    } as never);
+    renderApp("/posts/5?tab=notes");
+    await screen.findByRole("tabpanel");
+    await waitFor(() => expect(frames().length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: /Load images/ })).toBeNull();
   });
 });
