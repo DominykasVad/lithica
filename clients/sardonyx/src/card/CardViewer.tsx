@@ -15,6 +15,7 @@ import {
 } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
+import { CardImageLinksTab } from "./CardImageLinksTab";
 import { CardImagesTab, groupImages } from "./CardImagesTab";
 import { EntryRow } from "./EntryRow";
 import { cardTexts, countsOf, formatNumber } from "./lorebook";
@@ -47,10 +48,17 @@ export function tabsOf(
   card: Card | CardVersion,
   imageCount = 0,
   versionCount = 0,
+  isVersion = false,
 ): Tab[] {
   const greetings = greetingsOf(card).length;
   const entries = card.lorebook?.entries?.length ?? 0;
   const books = card.lorebooks?.length ?? 0;
+  const linkCount = isVersion
+    ? 0
+    : ("links" in card ? (card.links?.length ?? 0) : 0) +
+      ("references" in card ? (card.references?.length ?? 0) : 0);
+  const untrackedLinks =
+    !isVersion && "untrackedLinks" in card ? (card.untrackedLinks ?? 0) : 0;
   const tabs: [Tab, boolean][] = [
     [
       { id: "overview", label: "Overview" },
@@ -65,6 +73,10 @@ export function tabsOf(
     ],
     [{ id: "lorebook", label: `Lorebook (${entries})` }, entries > 0 || books > 0],
     [{ id: "images", label: `Images (${imageCount})` }, imageCount > 0],
+    [
+      { id: "image-links", label: `Image links (${linkCount})` },
+      !isVersion && (linkCount > 0 || untrackedLinks > 0),
+    ],
     [{ id: "versions", label: `Versions (${versionCount})` }, versionCount > 0],
   ];
   return tabs.filter(([, shown]) => shown).map(([tab]) => tab);
@@ -257,6 +269,8 @@ export function CardViewer({
   isVersion = false,
   versionCount = 0,
   versionsPanel,
+  currentVersionNumber,
+  onReloadVersions,
 }: {
   card: Card | CardVersion;
   tab: string | undefined;
@@ -265,6 +279,8 @@ export function CardViewer({
   isVersion?: boolean;
   versionCount?: number;
   versionsPanel?: ReactNode;
+  currentVersionNumber?: number;
+  onReloadVersions?(): void;
 }) {
   const [mode, setMode] = useTextMode();
   // the card's pictures load in Styled only when asked, for this card only
@@ -282,7 +298,7 @@ export function CardViewer({
         : groupImages(relations.data?.results ?? [], card.avatar?.id),
     [isVersion, relations.data, card.avatar?.id],
   );
-  const tabs = tabsOf(card, imageCount, versionCount);
+  const tabs = tabsOf(card, imageCount, versionCount, isVersion);
   const current = tabs.find((one) => one.id === tab) ?? tabs[0];
   if (!current) {
     return <p className="p-6 text-muted-foreground">This card has no text to show.</p>;
@@ -353,6 +369,17 @@ export function CardViewer({
             <TabsContent value="images">
               <CardImagesTab groups={imageGroups} from={from} />
             </TabsContent>
+            {!isVersion ? (
+              <TabsContent value="image-links">
+                <CardImageLinksTab
+                  postId={card.postId ?? 0}
+                  card={card as Card}
+                  currentVersionNumber={currentVersionNumber}
+                  onReloadVersions={onReloadVersions ?? (() => {})}
+                  from={from}
+                />
+              </TabsContent>
+            ) : null}
             <TabsContent value="versions">{versionsPanel}</TabsContent>
           </div>
         </Tabs>

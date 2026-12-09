@@ -705,6 +705,10 @@ function CardParts({
         card={card.data}
         versionCount={versions.total}
         versionsPanel={versionsPanel}
+        currentVersionNumber={versions.currentNumber}
+        onReloadVersions={() => {
+          void versions.refetch();
+        }}
         tab={search.tab}
         onTab={onTab}
         from={from}
