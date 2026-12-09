@@ -5,7 +5,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { LibrarySearch } from "@/library/search";
-import { type Card, typedRelationsQuery } from "@/post/queries";
+import { type Card, type CardVersion, typedRelationsQuery } from "@/post/queries";
 import {
   CardText,
   examples,
@@ -25,7 +25,9 @@ const PREVIEW_ENTRIES = 20;
 const blank = (text: string | undefined) => !text?.trim();
 
 /** The greetings of a card: its first message, then the alternate ones. */
-export function greetingsOf(card: Card): { title: string; text: string }[] {
+export function greetingsOf(
+  card: Card | CardVersion,
+): { title: string; text: string }[] {
   return [
     { title: "First message", text: card.firstMessage ?? "" },
     ...(card.alternateGreetings ?? []).map((text) => ({
@@ -41,7 +43,11 @@ export interface Tab {
 }
 
 /** The tabs this card has something for, in their order. */
-export function tabsOf(card: Card, imageCount = 0): Tab[] {
+export function tabsOf(
+  card: Card | CardVersion,
+  imageCount = 0,
+  versionCount = 0,
+): Tab[] {
   const greetings = greetingsOf(card).length;
   const entries = card.lorebook?.entries?.length ?? 0;
   const books = card.lorebooks?.length ?? 0;
@@ -59,6 +65,7 @@ export function tabsOf(card: Card, imageCount = 0): Tab[] {
     ],
     [{ id: "lorebook", label: `Lorebook (${entries})` }, entries > 0 || books > 0],
     [{ id: "images", label: `Images (${imageCount})` }, imageCount > 0],
+    [{ id: "versions", label: `Versions (${versionCount})` }, versionCount > 0],
   ];
   return tabs.filter(([, shown]) => shown).map(([tab]) => tab);
 }
@@ -87,7 +94,7 @@ function Fields({ fields }: { fields: [string, string | undefined][] }) {
   );
 }
 
-function Greetings({ card }: { card: Card }) {
+function Greetings({ card }: { card: Card | CardVersion }) {
   const greetings = greetingsOf(card);
   const [shown, setShown] = useState(0);
   const at = Math.min(shown, greetings.length - 1);
@@ -153,7 +160,13 @@ function Examples({ text }: { text: string }) {
   );
 }
 
-function LorebookTab({ card, from }: { card: Card; from: LibrarySearch }) {
+function LorebookTab({
+  card,
+  from,
+}: {
+  card: Card | CardVersion;
+  from: LibrarySearch;
+}) {
   const lorebook = card.lorebook;
   const books = card.lorebooks ?? [];
   const entries = lorebook?.entries ?? [];
@@ -241,11 +254,17 @@ export function CardViewer({
   tab,
   onTab,
   from,
+  isVersion = false,
+  versionCount = 0,
+  versionsPanel,
 }: {
-  card: Card;
+  card: Card | CardVersion;
   tab: string | undefined;
   onTab(tab: string): void;
   from: LibrarySearch;
+  isVersion?: boolean;
+  versionCount?: number;
+  versionsPanel?: ReactNode;
 }) {
   const [mode, setMode] = useTextMode();
   // the card's pictures load in Styled only when asked, for this card only
@@ -254,13 +273,16 @@ export function CardViewer({
   const hosts = useMemo(() => imageHosts(cardTexts(card)), [card]);
   const relations = useQuery({
     ...typedRelationsQuery(card.postId ?? 0),
-    enabled: card.postId != null,
+    enabled: !isVersion && card.postId != null,
   });
   const { groups: imageGroups, count: imageCount } = useMemo(
-    () => groupImages(relations.data?.results ?? [], card.avatar?.id),
-    [relations.data, card.avatar?.id],
+    () =>
+      isVersion
+        ? { groups: [], count: 0 }
+        : groupImages(relations.data?.results ?? [], card.avatar?.id),
+    [isVersion, relations.data, card.avatar?.id],
   );
-  const tabs = tabsOf(card, imageCount);
+  const tabs = tabsOf(card, imageCount, versionCount);
   const current = tabs.find((one) => one.id === tab) ?? tabs[0];
   if (!current) {
     return <p className="p-6 text-muted-foreground">This card has no text to show.</p>;
@@ -331,6 +353,7 @@ export function CardViewer({
             <TabsContent value="images">
               <CardImagesTab groups={imageGroups} from={from} />
             </TabsContent>
+            <TabsContent value="versions">{versionsPanel}</TabsContent>
           </div>
         </Tabs>
       </CardImages>

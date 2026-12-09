@@ -3,7 +3,7 @@
  * into kinds and find them by text.
  */
 
-import type { Card, LorebookEntry } from "@/post/queries";
+import type { Card, CardVersion, LorebookEntry } from "@/post/queries";
 import type { Kind } from "@/post/search";
 
 /** An entry with its place in the lorebook (its index), which keys it. */
@@ -57,7 +57,7 @@ export function isKind(entry: LorebookEntry, kind: Kind): boolean {
 }
 
 /** Every text of a card: what Styled shows, and where its pictures are named. */
-export function cardTexts(card: Card): string[] {
+export function cardTexts(card: Card | CardVersion): string[] {
   return [
     card.description,
     card.personality,
