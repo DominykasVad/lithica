@@ -1844,6 +1844,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modules/cards/post/{post_id}/document-version/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a version of a character card
+         * @description Return one retained version of a character card in the card answer's shape.
+         *
+         *     Runs the version's stored data through card document validation without writing.
+         *     Linked lorebooks are resolved in the version's order using each visible book's
+         *     current content; deleted or hidden books and avatars are omitted.
+         *
+         *     Errors:
+         *
+         *     - the post does not exist or is hidden (404 PostNotFoundError)
+         *     - the post is not a card or is unconverted (404 CardNotFoundError)
+         *     - the version does not exist or was pruned (404 DocumentNotFoundError)
+         *     - privileges are too low (403)
+         */
+        get: operations["get_card_document_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modules/cards/post/{post_id}/archive": {
         parameters: {
             query?: never;
@@ -1906,6 +1937,36 @@ export interface paths {
          *     - privileges are too low (403)
          */
         get: operations["get_lorebook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/modules/cards/lorebook/{post_id}/document-version/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a version of a lorebook
+         * @description Return one retained version of a lorebook in the lorebook answer's shape.
+         *
+         *     Runs the version's stored data through lorebook document validation without
+         *     writing. Omits `cardIds`.
+         *
+         *     Errors:
+         *
+         *     - the post is hidden, missing, not a lorebook, or has no document
+         *       (404 LorebookNotFoundError)
+         *     - the version does not exist or was pruned (404 DocumentNotFoundError)
+         *     - privileges are too low (403)
+         */
+        get: operations["get_lorebook_document_version"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2214,24 +2275,7 @@ export interface components {
              * @description The version of the card format: v1, v2 or v3.
              */
             spec?: string;
-            /**
-             * Format
-             * @description The file the card came in: png or charx; null without a file.
-             */
-            format?: string | null;
             avatar?: components["schemas"]["CardAvatar"] | null;
-            /** Images */
-            images?: components["schemas"]["CardFileImage"][];
-            /** Imagesread */
-            imagesRead?: boolean;
-            /** Links */
-            links?: components["schemas"]["ArchivedLink"][];
-            /** References */
-            references?: components["schemas"]["ImageReference"][];
-            /** Archivequeued */
-            archiveQueued?: boolean;
-            /** Untrackedlinks */
-            untrackedLinks?: number;
             /** Name */
             name?: string;
             /** Description */
@@ -2262,6 +2306,23 @@ export interface components {
             lorebooks?: components["schemas"]["LorebookLink"][];
             /** @description `null` for a card without one. */
             lorebook?: components["schemas"]["Lorebook"] | null;
+            /**
+             * Format
+             * @description The file the card came in: png or charx; null without a file.
+             */
+            format?: string | null;
+            /** Images */
+            images?: components["schemas"]["CardFileImage"][];
+            /** Imagesread */
+            imagesRead?: boolean;
+            /** Links */
+            links?: components["schemas"]["ArchivedLink"][];
+            /** References */
+            references?: components["schemas"]["ImageReference"][];
+            /** Archivequeued */
+            archiveQueued?: boolean;
+            /** Untrackedlinks */
+            untrackedLinks?: number;
         };
         /** CardAvatar */
         CardAvatar: {
@@ -2284,6 +2345,11 @@ export interface components {
             outcome?: "created" | "updated" | "unchanged";
             /** Skippedimages */
             skippedImages?: number[];
+        };
+        /** CardDocumentVersion */
+        CardDocumentVersion: {
+            version?: components["schemas"]["DocumentVersion"];
+            card?: components["schemas"]["CardVersion"];
         };
         /** CardFileComparison */
         CardFileComparison: {
@@ -2350,6 +2416,47 @@ export interface components {
             contentUrl?: string | null;
             /** Mimetype */
             mimeType?: string | null;
+        };
+        /** CardVersion */
+        CardVersion: {
+            /** Postid */
+            postId?: number;
+            /**
+             * Spec
+             * @description The version of the card format: v1, v2 or v3.
+             */
+            spec?: string;
+            avatar?: components["schemas"]["CardAvatar"] | null;
+            /** Name */
+            name?: string;
+            /** Description */
+            description?: string;
+            /** Personality */
+            personality?: string;
+            /** Scenario */
+            scenario?: string;
+            /** Firstmessage */
+            firstMessage?: string;
+            /** Alternategreetings */
+            alternateGreetings?: string[];
+            /** Examplemessages */
+            exampleMessages?: string;
+            /** Creatornotes */
+            creatorNotes?: string;
+            /** Systemprompt */
+            systemPrompt?: string;
+            /** Posthistoryinstructions */
+            postHistoryInstructions?: string;
+            /** Tags */
+            tags?: string[];
+            /** Creator */
+            creator?: string;
+            /** Characterversion */
+            characterVersion?: string;
+            /** Lorebooks */
+            lorebooks?: components["schemas"]["LorebookLink"][];
+            /** @description `null` for a card without one. */
+            lorebook?: components["schemas"]["Lorebook"] | null;
         };
         /** Comment */
         Comment: {
@@ -2696,6 +2803,11 @@ export interface components {
             /** Cardids */
             cardIds?: number[];
         };
+        /** LorebookDocumentVersion */
+        LorebookDocumentVersion: {
+            version?: components["schemas"]["DocumentVersion"];
+            lorebook?: components["schemas"]["LorebookVersion"];
+        };
         /** LorebookEntry */
         LorebookEntry: {
             /** Keys */
@@ -2742,6 +2854,18 @@ export interface components {
             name?: string;
             /** Entrycount */
             entryCount?: number;
+        };
+        /** LorebookVersion */
+        LorebookVersion: {
+            /** Id */
+            id?: number;
+            /** Name */
+            name?: string;
+            /** Entrycount */
+            entryCount?: number;
+            /** Spec */
+            spec?: string;
+            lorebook?: components["schemas"]["Lorebook"];
         };
         /** MicroPool */
         MicroPool: {
@@ -7037,6 +7161,41 @@ export interface operations {
             };
         };
     };
+    get_card_document_version: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardDocumentVersion"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     archive_card_images: {
         parameters: {
             query?: {
@@ -7140,6 +7299,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LorebookAnswer"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_lorebook_document_version: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookDocumentVersion"];
                 };
             };
             /** @description The request was refused. */

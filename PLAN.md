@@ -288,6 +288,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-11-30 — 7.5b — Removing a post's file keeps extracted content and drops its notes, signature and share links.
 - 2026-11-30 — 7.5b — Deleting a card's original file is refused until its images are read from the file.
 - 2026-12-08 — 7.6a — A lorebook's page is its post's page (/posts/<id>); the card-scoped /posts/<id>/lorebook route is removed.
+- 2026-12-09 — 7.6b — Card and lorebook versions are read through cards routes in their answers' shape; a card version's books show their current content.
 
 ---
 
@@ -519,7 +520,7 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 - [x] Lorebooks as pages of their own (the existing lorebook view), with the cards that link them; a card shows its linked lorebooks; standalone books findable (a kind filter in the library).
 
 ### 7.6b Sardonyx: versions
-- [ ] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; a cards route gives a card version in the card answer's shape.
+- [ ] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; cards routes give a card or lorebook version in the answers' shape.
 
 ### 7.6c Sardonyx: images in card text
 - [ ] The archiving state of each image link, the "Archive images" action (retrying failed links), and a button for the replace action.

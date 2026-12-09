@@ -1,5 +1,7 @@
 """The routes of the cards module, and what they return."""
 
+import json
+import zlib
 from collections.abc import Iterator, Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -147,10 +149,18 @@ class LorebookLink(resources.Resource):
     entry_count: int
 
 
-class LorebookAnswer(LorebookLink):
+class LorebookVersion(LorebookLink):
     spec: str
     lorebook: Lorebook
+
+
+class LorebookAnswer(LorebookVersion):
     card_ids: list[int]
+
+
+class LorebookDocumentVersion(resources.Resource):
+    version: resources.DocumentVersion
+    lorebook: LorebookVersion
 
 
 class LorebookNotFoundError(errors.NotFoundError):
@@ -171,19 +181,10 @@ class ImageReference(resources.Resource):
     post: CardImagePost | None
 
 
-class Card(resources.Resource):
+class CardVersion(resources.Resource):
     post_id: int
     spec: str = Field(description="The version of the card format: v1, v2 or v3.")
-    format: str | None = Field(
-        description="The file the card came in: png or charx; null without a file."
-    )
     avatar: CardAvatar | None
-    images: list[CardFileImage]
-    images_read: bool
-    links: list[ArchivedLink]
-    references: list[ImageReference]
-    archive_queued: bool
-    untracked_links: int
     name: str
     description: str
     personality: str
@@ -199,6 +200,23 @@ class Card(resources.Resource):
     character_version: str
     lorebooks: list[LorebookLink] = Field(default_factory=list[LorebookLink])
     lorebook: Lorebook | None = Field(description="`null` for a card without one.")
+
+
+class Card(CardVersion):
+    format: str | None = Field(
+        description="The file the card came in: png or charx; null without a file."
+    )
+    images: list[CardFileImage]
+    images_read: bool
+    links: list[ArchivedLink]
+    references: list[ImageReference]
+    archive_queued: bool
+    untracked_links: int
+
+
+class CardDocumentVersion(resources.Resource):
+    version: resources.DocumentVersion
+    card: CardVersion
 
 
 def _post(post_id: str) -> model.Post:
@@ -382,7 +400,14 @@ def get_card(
     result["imagesRead"] = row.images_read if row is not None else False
     result["archiveQueued"] = row.archive_queued if row is not None else False
     result.update(archived_links.describe(post.post_id, data))
-    result["lorebooks"] = [
+    result["lorebooks"] = _lorebook_links(books)
+    return result
+
+
+def _lorebook_links(
+    books: Sequence[tuple[int, dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    return [
         {
             "id": id_,
             "name": card_format.as_text(book["book"].get("name")),
@@ -392,7 +417,70 @@ def get_card(
         }
         for id_, book in books
     ]
-    return result
+
+
+def _validated_version_data(
+    kind_name: str, version: model.PostDocumentVersion
+) -> dict[str, Any]:
+    raw = json.loads(zlib.decompress(version.data))
+    kind = registry.document_kinds().get(kind_name)
+    if kind is None:
+        raise documents.DocumentNotFoundError("Document not found.")
+    try:
+        return kind.validate(raw)
+    except registry.DocumentRejected as error:
+        raise errors.ValidationError(str(error)) from error
+
+
+@cards.get(
+    "/post/{post_id}/document-version/{number}",
+    operation_id="get_card_document_version",
+    response_model=CardDocumentVersion,
+    summary="Get a version of a character card",
+)
+def get_card_document_version(
+    post_id: str,
+    number: int,
+    auth_user: Annotated[model.User, Depends(require("posts:view"))],
+) -> dict[str, Any]:
+    """Return one retained version of a character card in the card answer's shape.
+
+    Runs the version's stored data through card document validation without writing.
+    Linked lorebooks are resolved in the version's order using each visible book's
+    current content; deleted or hidden books and avatars are omitted.
+
+    Errors:
+
+    - the post does not exist or is hidden (404 PostNotFoundError)
+    - the post is not a card or is unconverted (404 CardNotFoundError)
+    - the version does not exist or was pruned (404 DocumentNotFoundError)
+    - privileges are too low (403)
+    """
+    post = _post(post_id)
+    if post.kind != "card":
+        raise CardNotFoundError("Post %d has no character card." % post.post_id)
+    try:
+        documents.get(post)
+    except documents.DocumentNotFoundError:
+        raise CardNotFoundError("The card hasn't been converted.") from None
+    version = documents.get_version(post, number)
+    data = _validated_version_data("card", version)
+    books = reading.visible_books_by_ids(data["lorebooks"])
+    merged = reading.merge_books([book["book"] for _, book in books])
+    card_data = view.normalised(post.post_id, data["spec"], {"card": data["card"]})
+    card_data.pop("format", None)
+    avatar_id = data.get("avatar")
+    card_data["avatar"] = avatar_resource(
+        posts.try_get_post_by_id(avatar_id) if avatar_id is not None else None
+    )
+    card_data["lorebooks"] = _lorebook_links(books)
+    card_data["lorebook"] = (
+        view.normalised_lorebook(merged) if merged is not None else None
+    )
+    return {
+        "version": documents.serialize_version(version, auth_user),
+        "card": card_data,
+    }
 
 
 class ArchiveImagesInput(RequestModel):
@@ -498,6 +586,51 @@ def get_lorebook(
         "entryCount": len(book["entries"]),
         "lorebook": book,
         "cardIds": card_ids,
+    }
+
+
+@cards.get(
+    "/lorebook/{post_id}/document-version/{number}",
+    operation_id="get_lorebook_document_version",
+    response_model=LorebookDocumentVersion,
+    summary="Get a version of a lorebook",
+)
+def get_lorebook_document_version(
+    post_id: str,
+    number: int,
+    auth_user: Annotated[model.User, Depends(require("posts:view"))],
+) -> dict[str, Any]:
+    """Return one retained version of a lorebook in the lorebook answer's shape.
+
+    Runs the version's stored data through lorebook document validation without
+    writing. Omits `cardIds`.
+
+    Errors:
+
+    - the post is hidden, missing, not a lorebook, or has no document
+      (404 LorebookNotFoundError)
+    - the version does not exist or was pruned (404 DocumentNotFoundError)
+    - privileges are too low (403)
+    """
+    try:
+        post = _post(post_id)
+        if post.kind != "lorebook":
+            raise LorebookNotFoundError("Lorebook not found.")
+        documents.get(post)
+    except (posts.PostNotFoundError, documents.DocumentNotFoundError):
+        raise LorebookNotFoundError("Lorebook not found.") from None
+    version = documents.get_version(post, number)
+    data = _validated_version_data("lorebook", version)
+    book = view.normalised_lorebook(data["book"])
+    return {
+        "version": documents.serialize_version(version, auth_user),
+        "lorebook": {
+            "id": post.post_id,
+            "spec": card_format.SPEC_NAMES[data["spec"]],
+            "name": book["name"],
+            "entryCount": len(book["entries"]),
+            "lorebook": book,
+        },
     }
 
 

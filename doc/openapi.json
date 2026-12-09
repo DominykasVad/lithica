@@ -8026,6 +8026,79 @@
         }
       }
     },
+    "/modules/cards/post/{post_id}/document-version/{number}": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Get a version of a character card",
+        "description": "Return one retained version of a character card in the card answer's shape.\n\nRuns the version's stored data through card document validation without writing.\nLinked lorebooks are resolved in the version's order using each visible book's\ncurrent content; deleted or hidden books and avatars are omitted.\n\nErrors:\n\n- the post does not exist or is hidden (404 PostNotFoundError)\n- the post is not a card or is unconverted (404 CardNotFoundError)\n- the version does not exist or was pruned (404 DocumentNotFoundError)\n- privileges are too low (403)",
+        "operationId": "get_card_document_version",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardDocumentVersion"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/modules/cards/post/{post_id}/archive": {
       "post": {
         "tags": [
@@ -8250,6 +8323,79 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LorebookAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/modules/cards/lorebook/{post_id}/document-version/{number}": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Get a version of a lorebook",
+        "description": "Return one retained version of a lorebook in the lorebook answer's shape.\n\nRuns the version's stored data through lorebook document validation without\nwriting. Omits `cardIds`.\n\nErrors:\n\n- the post is hidden, missing, not a lorebook, or has no document\n  (404 LorebookNotFoundError)\n- the version does not exist or was pruned (404 DocumentNotFoundError)\n- privileges are too low (403)",
+        "operationId": "get_lorebook_document_version",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LorebookDocumentVersion"
                 }
               }
             }
@@ -9462,18 +9608,6 @@
             "title": "Spec",
             "description": "The version of the card format: v1, v2 or v3."
           },
-          "format": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Format",
-            "description": "The file the card came in: png or charx; null without a file."
-          },
           "avatar": {
             "anyOf": [
               {
@@ -9483,39 +9617,6 @@
                 "type": "null"
               }
             ]
-          },
-          "images": {
-            "items": {
-              "$ref": "#/components/schemas/CardFileImage"
-            },
-            "type": "array",
-            "title": "Images"
-          },
-          "imagesRead": {
-            "type": "boolean",
-            "title": "Imagesread"
-          },
-          "links": {
-            "items": {
-              "$ref": "#/components/schemas/ArchivedLink"
-            },
-            "type": "array",
-            "title": "Links"
-          },
-          "references": {
-            "items": {
-              "$ref": "#/components/schemas/ImageReference"
-            },
-            "type": "array",
-            "title": "References"
-          },
-          "archiveQueued": {
-            "type": "boolean",
-            "title": "Archivequeued"
-          },
-          "untrackedLinks": {
-            "type": "integer",
-            "title": "Untrackedlinks"
           },
           "name": {
             "type": "string",
@@ -9592,6 +9693,51 @@
               }
             ],
             "description": "`null` for a card without one."
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format",
+            "description": "The file the card came in: png or charx; null without a file."
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/CardFileImage"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "imagesRead": {
+            "type": "boolean",
+            "title": "Imagesread"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedLink"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/ImageReference"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "archiveQueued": {
+            "type": "boolean",
+            "title": "Archivequeued"
+          },
+          "untrackedLinks": {
+            "type": "integer",
+            "title": "Untrackedlinks"
           }
         },
         "additionalProperties": false,
@@ -9667,6 +9813,19 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CardDataCreated"
+      },
+      "CardDocumentVersion": {
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/DocumentVersion"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardVersion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CardDocumentVersion"
       },
       "CardFileComparison": {
         "properties": {
@@ -9859,6 +10018,108 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CardImagePost"
+      },
+      "CardVersion": {
+        "properties": {
+          "postId": {
+            "type": "integer",
+            "title": "Postid"
+          },
+          "spec": {
+            "type": "string",
+            "title": "Spec",
+            "description": "The version of the card format: v1, v2 or v3."
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardAvatar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "personality": {
+            "type": "string",
+            "title": "Personality"
+          },
+          "scenario": {
+            "type": "string",
+            "title": "Scenario"
+          },
+          "firstMessage": {
+            "type": "string",
+            "title": "Firstmessage"
+          },
+          "alternateGreetings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alternategreetings"
+          },
+          "exampleMessages": {
+            "type": "string",
+            "title": "Examplemessages"
+          },
+          "creatorNotes": {
+            "type": "string",
+            "title": "Creatornotes"
+          },
+          "systemPrompt": {
+            "type": "string",
+            "title": "Systemprompt"
+          },
+          "postHistoryInstructions": {
+            "type": "string",
+            "title": "Posthistoryinstructions"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "creator": {
+            "type": "string",
+            "title": "Creator"
+          },
+          "characterVersion": {
+            "type": "string",
+            "title": "Characterversion"
+          },
+          "lorebooks": {
+            "items": {
+              "$ref": "#/components/schemas/LorebookLink"
+            },
+            "type": "array",
+            "title": "Lorebooks"
+          },
+          "lorebook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lorebook"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` for a card without one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CardVersion"
       },
       "Comment": {
         "properties": {
@@ -10694,6 +10955,19 @@
         "type": "object",
         "title": "LorebookAnswer"
       },
+      "LorebookDocumentVersion": {
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/DocumentVersion"
+          },
+          "lorebook": {
+            "$ref": "#/components/schemas/LorebookVersion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LorebookDocumentVersion"
+      },
       "LorebookEntry": {
         "properties": {
           "keys": {
@@ -10853,6 +11127,32 @@
         "additionalProperties": false,
         "type": "object",
         "title": "LorebookLink"
+      },
+      "LorebookVersion": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entryCount": {
+            "type": "integer",
+            "title": "Entrycount"
+          },
+          "spec": {
+            "type": "string",
+            "title": "Spec"
+          },
+          "lorebook": {
+            "$ref": "#/components/schemas/Lorebook"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LorebookVersion"
       },
       "MicroPool": {
         "properties": {
