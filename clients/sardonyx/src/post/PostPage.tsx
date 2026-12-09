@@ -25,6 +25,8 @@ import { writeFilter } from "@/search/cardFilters";
 import { escapeValue } from "@/search/query";
 import { inOrder, swatch } from "@/tags/categories";
 import { isWebUrl } from "@/text/rehype";
+import { CardCompare } from "@/versions/CardCompare";
+import { LorebookCompare } from "@/versions/LorebookCompare";
 import { useDocumentVersions } from "@/versions/useDocumentVersions";
 import { VersionBar } from "@/versions/VersionBar";
 import { VersionList } from "@/versions/VersionList";
@@ -41,7 +43,7 @@ import {
   postQuery,
 } from "./queries";
 import { ShareLinks } from "./ShareLinks";
-import { formatCompare, fromLibrary, type PostSearch } from "./search";
+import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
 
 // The URLs of the API, which may be relative to the site: resolved against
 // where the app is, never against the page.
@@ -540,10 +542,11 @@ function CardParts({
   const { hidden, reveal } = useNsfwHidden(post);
   const namesHidden = useNsfwNamesHidden(post);
   const viewingVersion = search.version;
+  const comparePair = parseCompare(search.compare);
 
   const versionQuery = useQuery({
     ...cardDocumentVersionQuery(id, viewingVersion ?? 0),
-    enabled: !hidden && viewingVersion !== undefined,
+    enabled: !hidden && comparePair === null && viewingVersion !== undefined,
   });
 
   const onViewVersion = (number: number) =>
@@ -582,6 +585,7 @@ function CardParts({
       state={versions}
       viewing={viewingVersion}
       onView={onViewVersion}
+      onCompare={onCompare}
       onCompareWithCurrent={
         versions.currentNumber !== undefined
           ? (number) => onCompare(number, versions.currentNumber as number)
@@ -607,6 +611,16 @@ function CardParts({
           </section>
         ) : null}
       </div>
+    );
+  } else if (comparePair !== null) {
+    mainContent = (
+      <CardCompare
+        key={`${id}-cmp-${comparePair[0]}-${comparePair[1]}`}
+        postId={id}
+        a={comparePair[0]}
+        b={comparePair[1]}
+        onBack={onBackToCurrent}
+      />
     );
   } else if (viewingVersion !== undefined) {
     if (versionQuery.isError) {
@@ -710,12 +724,22 @@ function LorebookLayout({
   const param = String(id);
   const navigate = useNavigate();
   const versions = useDocumentVersions(id);
+  const { hidden, reveal } = useNsfwHidden(post);
+  const comparePair = parseCompare(search.compare);
 
   const onViewVersion = (number: number) =>
     navigate({
       to: "/posts/$id",
       params: { id: param },
       search: { ...search, version: number, compare: undefined },
+      resetScroll: false,
+    });
+
+  const onBackToCurrent = () =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: undefined },
       resetScroll: false,
     });
 
@@ -755,6 +779,7 @@ function LorebookLayout({
               viewing={search.version}
               compact
               onView={onViewVersion}
+              onCompare={onCompare}
               onCompareWithCurrent={
                 versions.currentNumber !== undefined
                   ? (number) => onCompare(number, versions.currentNumber as number)
@@ -765,13 +790,27 @@ function LorebookLayout({
         ) : null}
       </aside>
       <div className="min-w-0 flex-1">
-        <LorebookParts
-          key={`${id}-v${search.version ?? "current"}`}
-          post={post}
-          search={search}
-          from={from}
-          versions={versions}
-        />
+        {comparePair !== null ? (
+          hidden ? (
+            <HiddenText onReveal={reveal} />
+          ) : (
+            <LorebookCompare
+              key={`${id}-cmp-${comparePair[0]}-${comparePair[1]}`}
+              postId={id}
+              a={comparePair[0]}
+              b={comparePair[1]}
+              onBack={onBackToCurrent}
+            />
+          )
+        ) : (
+          <LorebookParts
+            key={`${id}-v${search.version ?? "current"}`}
+            post={post}
+            search={search}
+            from={from}
+            versions={versions}
+          />
+        )}
       </div>
     </div>
   );
