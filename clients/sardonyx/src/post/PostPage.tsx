@@ -693,6 +693,90 @@ function CardParts({
   );
 }
 
+function LorebookLayout({
+  post,
+  fields,
+  search,
+  from,
+  namesHidden,
+}: {
+  post: Post;
+  fields: string;
+  search: PostSearch;
+  from: LibrarySearch;
+  namesHidden: boolean;
+}) {
+  const id = post.id ?? 0;
+  const param = String(id);
+  const navigate = useNavigate();
+  const versions = useDocumentVersions(id);
+
+  const onViewVersion = (number: number) =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: number, compare: undefined },
+      resetScroll: false,
+    });
+
+  const onCompare = (a: number, b: number) =>
+    navigate({
+      to: "/posts/$id",
+      params: { id: param },
+      search: { ...search, version: undefined, compare: formatCompare(a, b) },
+      resetScroll: false,
+    });
+
+  return (
+    <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+      <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+        <PostActions
+          post={post}
+          name={namesHidden ? null : post.lorebook?.name || null}
+          postFields={fields}
+          from={from}
+        />
+        <PostDetails post={post} hideCreators={namesHidden} />
+        {versions.sourceNote ? (
+          <p className="break-words text-muted-foreground text-sm">
+            Source: {versions.sourceNote}
+          </p>
+        ) : null}
+        {versions.total > 0 ? (
+          <section
+            aria-label="Versions"
+            className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+          >
+            <h2 className="font-semibold font-serif text-xl">
+              Versions ({versions.total})
+            </h2>
+            <VersionList
+              state={versions}
+              viewing={search.version}
+              compact
+              onView={onViewVersion}
+              onCompareWithCurrent={
+                versions.currentNumber !== undefined
+                  ? (number) => onCompare(number, versions.currentNumber as number)
+                  : undefined
+              }
+            />
+          </section>
+        ) : null}
+      </aside>
+      <div className="min-w-0 flex-1">
+        <LorebookParts
+          key={`${id}-v${search.version ?? "current"}`}
+          post={post}
+          search={search}
+          from={from}
+          versions={versions}
+        />
+      </div>
+    </div>
+  );
+}
+
 function PostDetails({ post, hideCreators }: { post: Post; hideCreators: boolean }) {
   return (
     <>
@@ -797,20 +881,13 @@ export function PostPage() {
       <Breadcrumb title={title} id={id} from={from} />
       {isLorebook ? (
         <CardsOnly>
-          <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-            <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
-              <PostActions
-                post={data}
-                name={namesHidden ? null : data.lorebook?.name || null}
-                postFields={fields}
-                from={from}
-              />
-              <PostDetails post={data} hideCreators={namesHidden} />
-            </aside>
-            <div className="min-w-0 flex-1">
-              <LorebookParts key={id} post={data} search={search} from={from} />
-            </div>
-          </div>
+          <LorebookLayout
+            post={data}
+            fields={fields}
+            search={search}
+            from={from}
+            namesHidden={namesHidden}
+          />
         </CardsOnly>
       ) : hasCard ? (
         <CardsOnly>
