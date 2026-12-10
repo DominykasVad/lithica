@@ -406,64 +406,22 @@ are not in Sardonyx.
 
 ## Phase 6 — done (PRs #48, #50, #51, #53–#61, #63; fix #62; release `v0.4.0`)
 
-Goal: tokens fit for other apps, the asset model, share links, site
-settings and background jobs that the later phases and the plugins build
-on. Ends in release `v0.4.0`. Design:
-[doc/design/decisions](doc/design/decisions/) 0001–0004, 0008 and 0011.
+Server foundations for plugins and card data: hashed login tokens and scoped
+app tokens (`read`, `write`, `upload`); post kinds (`media`, `card`) with
+`posts:edit:kind` and `lithica-admin backfill kinds`; directed typed relations
+with labels and external IDs with exact lookup; the `listed` flag on posts;
+revocable share links delivered through the client image's `/share/`;
+database-backed site settings with per-feature switches (comments and scores
+defaulting to off) and Sardonyx's administrator settings page; a durable
+database job queue with worker threads and `lithica-admin jobs`; and the
+removal of the legacy client.
 
-The API keeps its resource names: an asset is a post (`/posts`), so
-existing integrations keep working. "Asset" is the
-concept, "post" the resource.
-
-### 6.1 Tokens
-- [x] Login tokens stored as a hash, not in plain text; the token value is shown once, when it's created, and never returned again (intentional API change: listing tokens no longer shows their values). Existing tokens are hashed by a migration and keep working.
-- [x] App tokens: named, with a set of rights that is a subset of the owner's privileges and never includes admin, users or tokens; revocable; stored hashed and shown once. Created, listed and revoked by the owner (API, and in Sardonyx's account page). Requests made with one can do only what its rights allow.
-- [x] The rights an app token can carry are listed in `GET /info`, at least: read posts, cards and lorebooks; create and edit posts, cards and lorebooks; upload.
-- [x] Contract: authenticated API routes never answer with a redirect (Lumiverse drops credentials on redirects). In doc/API.md, with a test over every route.
-
-### 6.2 Kinds
-- [x] A post's `kind` field (`media`, and kinds registered by modules: `card` from the cards module), derived from its content on upload and by `reextract`; `lithica-admin backfill kinds` fills it for existing posts.
-- [x] Modules register kinds through the registry, with the rule for which content can be which kind.
-- [x] Changing a post's kind: its own endpoint and privilege (`posts:edit:kind`), only to a kind its content supports (a PNG card may be made `media`, a plain picture can't become `card`).
-- [x] Search token `kind:`; `GET /info` lists the kinds of the site.
-
-### 6.3 Typed relations and external IDs
-- [x] Typed, directed relations between posts (from, to, type), types registered by modules (e.g. `avatar-of`, `archived-from`, `embedded-in`, `gallery-of`, `expression-of`), each with an optional label (an expression's name). Separate from the engine's existing untyped relations, which stay as they are.
-- [x] API to list a post's typed relations, by type, with each related post's file URLs; deleting a post removes its typed relations.
-- [x] External IDs: (host, the host's ID) per post, several allowed, unique per host; set and removed through the API under a privilege; lookup endpoint to find a post by one; search token `external-host:`.
-- [x] The visibility filter (`nsfw-login`) covers both: a hidden post appears in no typed relation and no external-ID lookup.
-
-### 6.4 Listed
-- [x] A post's `listed` flag, default true. Searches leave unlisted posts out unless the query says `listed:no` or `listed:any`.
-- [x] Changing it: its own privilege.
-- [x] Sardonyx's library respects it; the post page shows that a post is unlisted.
-
-### 6.5 Share links
-- [x] A share link per post: created under a privilege, optional expiry, revocable; listed per post and per user. The token is derived from the site's `secret` and a random salt per link, so its owner can see the link again; the database holds the salt and a hash for lookup, never the token. Changing `secret` ends every share link.
-- [x] `/share/<token>`: the server checks it and lets nginx deliver the file (an internal location in the client image); revoked or expired gives 404.
-- [x] Site setting: may NSFW posts get share links (default: no).
-- [x] Tests: valid, revoked, expired and wrong token; a share link works on a `login` site without login; the post's own file links are unchanged.
-- [x] Share-link operation IDs name their resource; every API operation ID is unique and contains an underscore.
-
-### 6.5b Share links in Sardonyx
-- [x] The post page lists the viewer's share links of the post (all of them for who may list any), with copy, revoke, and creating one with an optional note and expiry; shown only to ranks that may create or list share links.
-- [x] The account page lists the user's share links, paged, each with its post, note, expiry, copy and revoke.
-
-### 6.6 Site settings and feature switches
-- [x] A settings API (`GET`/`PUT /site-settings`, administrator only): settings declared in one registry with type, default and whether they can change at runtime. `config.yaml` gives the starting values; a value changed through the API is stored in the database and wins; settings that need a restart are read-only through the API.
-- [x] The existing runtime-safe settings move onto it (`visibility`, `nsfw_tag`, `nsfw_hide_names`, `password_reset_mail_interval`, and others found safe); `GET /info` reports the effective values.
-- [x] Feature switches: pools, favourites, scores, notes, comments. A feature that is off: its API answers as a missing feature, `GET /info` lists it as off, clients hide it. Comments and scores (the engine's up/down votes) default to off; star ratings come later (decision 0009).
-- [x] Sardonyx: an admin page for the settings and switches (administrator only).
-
-### 6.7 Background jobs
-- [x] A small job queue in the database, worked by the server process (a thread per process, jobs claimed so several processes don't run the same one), with retries and a record of failures. For work that must not run inside a request: archiving, conversions, and later others.
-- [x] `lithica-admin jobs` lists and retries jobs; an administrator API to see them.
-- [x] Tests: a job runs once with several workers, retries on failure, survives a restart.
-
-### 6.8 Release `v0.4.0`
-- [x] `doc/UPGRADING.md` 0.3.0 → 0.4.0: hashed login tokens (values can't be listed any more) and app tokens, kinds, relations and external IDs, listed, share links and their nginx route in the client image, settings in the database and their precedence over `config.yaml`, feature switches with comments and scores off, jobs; the legacy client removed (its image, profile, LEGACY_PORT, BASE_URL). Version, images and release as for 0.3.0.
-
-**Done when:** an app token with read-only rights can read cards and is refused an upload and the admin settings; a login token can't be read back; a card post is `card` and a picture `media`; a related, unlisted post doesn't show in the library but shows on its relation, with its label; a post is found by its external ID; a share link opens a post's file without login and stops on revoke; an administrator changes visibility and switches pools off in Sardonyx without a restart; a job runs once across two server processes.
+- Migration head after phase 6 (`v0.4.0`): `f2a7b8c9d0e1`.
+- `lithica-admin backfill kinds` runs once after upgrading to `v0.4.0` with
+  `cards` enabled (derives `card` from stored `post_content` rows without
+  reading files).
+- The decisions of the phase are in the sections above: Server foundations,
+  Intentional API changes (phase 6).
 
 ## Phase 7 — Cards as data
 
