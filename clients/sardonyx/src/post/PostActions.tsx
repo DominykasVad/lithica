@@ -41,13 +41,13 @@ function escapeCancels(onCancel: () => void) {
 }
 
 /** An edit or a delete refused because the post changed since it was read. */
-const isConflict = (error: unknown) => asApiError(error).status === 409;
+export const isConflict = (error: unknown) => asApiError(error).status === 409;
 
 /**
  * The post was changed by someone else since it was read: what the site
  * said, and a way to read it again.
  */
-function Conflict({
+export function Conflict({
   error,
   onReload,
   reloading,

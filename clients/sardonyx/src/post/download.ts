@@ -58,15 +58,30 @@ export function isOwnSite(url: string): boolean {
 /**
  * Fetches the file at `url` and has the browser save it. The token goes
  * only to this site: a file elsewhere (a site may serve its files from
- * another host) is asked for without it.
+ * another host) is asked for without it. Returns the response headers so
+ * callers can inspect metadata such as `X-Lithica-Export-Skipped`.
  */
-export async function download(url: string, fallback: string): Promise<void> {
+export async function download(
+  url: string,
+  fallback: string,
+  options?: { method?: string; body?: unknown },
+): Promise<Headers> {
   const credentials = isOwnSite(url) ? getCredentials() : null;
+  const headers: Record<string, string> = {};
+  if (credentials) {
+    headers.Authorization = authorization(credentials);
+  }
+  const hasBody = options?.body !== undefined;
+  if (hasBody) {
+    headers["Content-Type"] = "application/json";
+  }
   let response: Response;
   try {
     response = await fetch(
       new Request(new URL(url, window.location.href), {
-        headers: credentials ? { Authorization: authorization(credentials) } : {},
+        method: options?.method ?? "GET",
+        headers,
+        body: hasBody ? JSON.stringify(options.body) : undefined,
       }),
     );
   } catch (cause) {
@@ -86,4 +101,5 @@ export async function download(url: string, fallback: string): Promise<void> {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), BLOB_URL_LIFETIME);
+  return response.headers;
 }

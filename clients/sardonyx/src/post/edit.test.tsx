@@ -1,11 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { CARD } from "@/card/fixtures";
 import { MAX_FIELD_HEIGHT } from "@/search/CompletionInput";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
 import { changes, draftOf, listed, parseTags } from "./edit";
 import { CATEGORIES, POST } from "./fixtures";
+
+// The post page is a lazy route: load it here, so that its first import is
+// not counted against the first test's wait for the page.
+beforeAll(() => import("./PostPage"));
 
 const TOKEN = "f5a2c0de-0000-4000-8000-000000000001";
 

@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/CardImageLinksTab";
+import { DELETE_FILE_PRIVILEGE } from "@/post/CardFileDelete";
+import { REPLACE_FILE_PRIVILEGES } from "@/post/CardFileReplaceDialog";
 import { DELETE_PRIVILEGE, EDIT_PRIVILEGES } from "@/post/edit";
 import { SHARE_LINK_PRIVILEGES } from "@/post/ShareLinks";
 import { CREATE_CATEGORY_PRIVILEGE, LIST_PRIVILEGE } from "@/tags/TagsPage";
@@ -34,6 +36,8 @@ describe("the privileges the app asks about", () => {
     const used = [
       ...UPLOAD_PRIVILEGES,
       ...ARCHIVE_IMAGES_PRIVILEGES,
+      ...REPLACE_FILE_PRIVILEGES,
+      DELETE_FILE_PRIVILEGE,
       ...SHARE_LINK_PRIVILEGES,
       ...Object.values(EDIT_PRIVILEGES),
       DOCUMENT_EDIT_PRIVILEGE,

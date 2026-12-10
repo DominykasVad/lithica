@@ -290,6 +290,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-12-08 — 7.6a — A lorebook's page is its post's page (/posts/<id>); the card-scoped /posts/<id>/lorebook route is removed.
 - 2026-12-09 — 7.6b — Card and lorebook versions are read through cards routes in their answers' shape; a card version's books show their current content.
 - 2026-12-09 — 7.6c — Archived card images load from this site's /data/posts/ only, swapped in by the frame's own script from a map the page sends; outside hosts still need Load images.
+- 2026-12-10 — 7.6d — Export and file replacement open in modal dialogs; deleting the original stays an inline confirmation in the card page's aside. The original is offered for download only while the post has a file.
 
 ---
 
@@ -529,9 +530,9 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 - [x] The styled-text frame shows archived images from this site (its image policy gains this site's file paths; outside hosts stay behind "Load images").
 
 ### 7.6d Sardonyx: export, replacing and deleting the file
-- [ ] Download choices: the original while there is one, and an export with format, spec (CHARX only v3) and images (links or embedded).
-- [ ] Replacing a card's file: the old and new picture side by side with the similarity; no prompt for identical pixels; "keep the old picture" checked by default.
-- [ ] Deleting the original from the card page: what is lost, the blockers, confirmation by the card's name.
+- [x] Download choices: the original while there is one, and an export with format, spec (CHARX only v3) and images (links or embedded).
+- [x] Replacing a card's file: the old and new picture side by side with the similarity; no prompt for identical pixels; "keep the old picture" checked by default.
+- [x] Deleting the original from the card page: what is lost, the blockers, confirmation by the card's name.
 
 ### 7.7 Release `v0.5.0`
 - [ ] `doc/UPGRADING.md` 0.4.0 → 0.5.0: the conversion and its duration, lorebooks as their own kind, cards from data and JSON uploads, versions and retention, archiving and its settings, export forms. Version, images, release.
