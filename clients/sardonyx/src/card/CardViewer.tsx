@@ -7,7 +7,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { LibrarySearch } from "@/library/search";
 import { type Card, type CardVersion, typedRelationsQuery } from "@/post/queries";
 import {
+  type CardImageMap,
+  CardImageMapProvider,
   CardText,
+  EMPTY_IMAGE_MAP,
   examples,
   TextModeProvider,
   TextModeSwitch,
@@ -15,6 +18,7 @@ import {
 } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
+import { CardImageLinksTab } from "./CardImageLinksTab";
 import { CardImagesTab, groupImages } from "./CardImagesTab";
 import { EntryRow } from "./EntryRow";
 import { cardTexts, countsOf, formatNumber } from "./lorebook";
@@ -42,15 +46,74 @@ export interface Tab {
   label: string;
 }
 
+/**
+ * Resolve a site-relative `contentUrl` (such as `data/posts/...` when the
+ * server's `data_url` has no leading slash) to a root-relative path so it
+ * loads from `/posts/<id>` as well as inside the styled frame.
+ */
+function normalizeContentUrl(contentUrl: string): string {
+  const trimmed = contentUrl.trim();
+  if (trimmed.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `/${trimmed}`;
+}
+
+/**
+ * Per-card map from card-text URL to the site's `contentUrl`, covering
+ * archived image links and visible `lithica:post/<id>` image references.
+ * Version views get an empty map.
+ */
+export function buildCardImageMap(
+  card: Card | CardVersion,
+  isVersion = false,
+): CardImageMap {
+  if (isVersion) {
+    return EMPTY_IMAGE_MAP;
+  }
+  const map = new Map<string, string>();
+  if ("links" in card) {
+    for (const link of card.links ?? []) {
+      if (
+        link.status === "archived" &&
+        link.url &&
+        link.post?.contentUrl &&
+        link.post.mimeType?.startsWith("image/")
+      ) {
+        map.set(link.url, normalizeContentUrl(link.post.contentUrl));
+      }
+    }
+  }
+  if ("references" in card) {
+    for (const ref of card.references ?? []) {
+      if (
+        ref.id != null &&
+        ref.post?.contentUrl &&
+        ref.post.mimeType?.startsWith("image/")
+      ) {
+        map.set(`lithica:post/${ref.id}`, normalizeContentUrl(ref.post.contentUrl));
+      }
+    }
+  }
+  return map;
+}
+
 /** The tabs this card has something for, in their order. */
 export function tabsOf(
   card: Card | CardVersion,
   imageCount = 0,
   versionCount = 0,
+  isVersion = false,
 ): Tab[] {
   const greetings = greetingsOf(card).length;
   const entries = card.lorebook?.entries?.length ?? 0;
   const books = card.lorebooks?.length ?? 0;
+  const linkCount = isVersion
+    ? 0
+    : ("links" in card ? (card.links?.length ?? 0) : 0) +
+      ("references" in card ? (card.references?.length ?? 0) : 0);
+  const untrackedLinks =
+    !isVersion && "untrackedLinks" in card ? (card.untrackedLinks ?? 0) : 0;
   const tabs: [Tab, boolean][] = [
     [
       { id: "overview", label: "Overview" },
@@ -65,6 +128,10 @@ export function tabsOf(
     ],
     [{ id: "lorebook", label: `Lorebook (${entries})` }, entries > 0 || books > 0],
     [{ id: "images", label: `Images (${imageCount})` }, imageCount > 0],
+    [
+      { id: "image-links", label: `Image links (${linkCount})` },
+      !isVersion && (linkCount > 0 || untrackedLinks > 0),
+    ],
     [{ id: "versions", label: `Versions (${versionCount})` }, versionCount > 0],
   ];
   return tabs.filter(([, shown]) => shown).map(([tab]) => tab);
@@ -257,6 +324,8 @@ export function CardViewer({
   isVersion = false,
   versionCount = 0,
   versionsPanel,
+  currentVersionNumber,
+  onReloadVersions,
 }: {
   card: Card | CardVersion;
   tab: string | undefined;
@@ -265,12 +334,15 @@ export function CardViewer({
   isVersion?: boolean;
   versionCount?: number;
   versionsPanel?: ReactNode;
+  currentVersionNumber?: number;
+  onReloadVersions?(): void;
 }) {
   const [mode, setMode] = useTextMode();
   // the card's pictures load in Styled only when asked, for this card only
   // (the viewer is made anew for another card)
   const [images, setImages] = useState(false);
-  const hosts = useMemo(() => imageHosts(cardTexts(card)), [card]);
+  const imageMap = useMemo(() => buildCardImageMap(card, isVersion), [card, isVersion]);
+  const hosts = useMemo(() => imageHosts(cardTexts(card), imageMap), [card, imageMap]);
   const relations = useQuery({
     ...typedRelationsQuery(card.postId ?? 0),
     enabled: !isVersion && card.postId != null,
@@ -282,81 +354,94 @@ export function CardViewer({
         : groupImages(relations.data?.results ?? [], card.avatar?.id),
     [isVersion, relations.data, card.avatar?.id],
   );
-  const tabs = tabsOf(card, imageCount, versionCount);
+  const tabs = tabsOf(card, imageCount, versionCount, isVersion);
   const current = tabs.find((one) => one.id === tab) ?? tabs[0];
   if (!current) {
     return <p className="p-6 text-muted-foreground">This card has no text to show.</p>;
   }
   return (
     <TextModeProvider mode={mode}>
-      <CardImages allowed={images}>
-        <Tabs
-          value={current.id}
-          onValueChange={onTab}
-          className="min-w-0 rounded-2xl border bg-card"
-        >
-          <div className="flex flex-wrap items-end justify-between gap-2 border-b">
-            <TabsList aria-label="Card sections" className="border-b-0">
-              {tabs.map((one) => (
-                <TabsTrigger key={one.id} value={one.id}>
-                  {one.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <div className="px-3 py-2">
-              <TextModeSwitch mode={mode} onChange={setMode} />
+      <CardImageMapProvider images={imageMap}>
+        <CardImages allowed={images}>
+          <Tabs
+            value={current.id}
+            onValueChange={onTab}
+            className="min-w-0 rounded-2xl border bg-card"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-2 border-b">
+              <TabsList aria-label="Card sections" className="border-b-0">
+                {tabs.map((one) => (
+                  <TabsTrigger key={one.id} value={one.id}>
+                    {one.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <div className="px-3 py-2">
+                <TextModeSwitch mode={mode} onChange={setMode} />
+              </div>
             </div>
-          </div>
-          {mode === "styled" ? (
-            <div className="border-b px-5 py-3 sm:px-9">
-              <ImagesBar
-                hosts={hosts}
-                allowed={images}
-                onAllow={() => setImages(true)}
-              />
+            {mode === "styled" && hosts.length > 0 ? (
+              <div className="border-b px-5 py-3 sm:px-9">
+                <ImagesBar
+                  hosts={hosts}
+                  allowed={images}
+                  onAllow={() => setImages(true)}
+                />
+              </div>
+            ) : null}
+            <div className="px-5 pt-7 pb-10 sm:px-9">
+              <TabsContent value="overview">
+                <Fields
+                  fields={[
+                    ["Description", card.description],
+                    ["Personality", card.personality],
+                    ["Scenario", card.scenario],
+                  ]}
+                />
+                <p className="mt-7 text-muted-foreground text-sm">
+                  Placeholders such as <span className="font-mono">{"{{user}}"}</span>{" "}
+                  are shown as the card writes them; the chat program fills them in.
+                </p>
+              </TabsContent>
+              <TabsContent value="greetings">
+                <Greetings card={card} />
+              </TabsContent>
+              <TabsContent value="examples">
+                <Examples text={card.exampleMessages ?? ""} />
+              </TabsContent>
+              <TabsContent value="notes">
+                <Fields fields={[["Creator notes", card.creatorNotes]]} />
+              </TabsContent>
+              <TabsContent value="prompts">
+                <Fields
+                  fields={[
+                    ["System prompt", card.systemPrompt],
+                    ["Post-history instructions", card.postHistoryInstructions],
+                  ]}
+                />
+              </TabsContent>
+              <TabsContent value="lorebook">
+                <LorebookTab card={card} from={from} />
+              </TabsContent>
+              <TabsContent value="images">
+                <CardImagesTab groups={imageGroups} from={from} />
+              </TabsContent>
+              {!isVersion ? (
+                <TabsContent value="image-links">
+                  <CardImageLinksTab
+                    postId={card.postId ?? 0}
+                    card={card as Card}
+                    currentVersionNumber={currentVersionNumber}
+                    onReloadVersions={onReloadVersions ?? (() => {})}
+                    from={from}
+                  />
+                </TabsContent>
+              ) : null}
+              <TabsContent value="versions">{versionsPanel}</TabsContent>
             </div>
-          ) : null}
-          <div className="px-5 pt-7 pb-10 sm:px-9">
-            <TabsContent value="overview">
-              <Fields
-                fields={[
-                  ["Description", card.description],
-                  ["Personality", card.personality],
-                  ["Scenario", card.scenario],
-                ]}
-              />
-              <p className="mt-7 text-muted-foreground text-sm">
-                Placeholders such as <span className="font-mono">{"{{user}}"}</span> are
-                shown as the card writes them; the chat program fills them in.
-              </p>
-            </TabsContent>
-            <TabsContent value="greetings">
-              <Greetings card={card} />
-            </TabsContent>
-            <TabsContent value="examples">
-              <Examples text={card.exampleMessages ?? ""} />
-            </TabsContent>
-            <TabsContent value="notes">
-              <Fields fields={[["Creator notes", card.creatorNotes]]} />
-            </TabsContent>
-            <TabsContent value="prompts">
-              <Fields
-                fields={[
-                  ["System prompt", card.systemPrompt],
-                  ["Post-history instructions", card.postHistoryInstructions],
-                ]}
-              />
-            </TabsContent>
-            <TabsContent value="lorebook">
-              <LorebookTab card={card} from={from} />
-            </TabsContent>
-            <TabsContent value="images">
-              <CardImagesTab groups={imageGroups} from={from} />
-            </TabsContent>
-            <TabsContent value="versions">{versionsPanel}</TabsContent>
-          </div>
-        </Tabs>
-      </CardImages>
+          </Tabs>
+        </CardImages>
+      </CardImageMapProvider>
     </TextModeProvider>
   );
 }

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CardText, examples, TextModeProvider } from "./CardText";
+import { CardImageMapProvider, CardText, examples, TextModeProvider } from "./CardText";
 import { decodeEntities, htmlToText } from "./htmlText";
 
 function readable(text: string) {
@@ -72,6 +72,52 @@ describe("card text, readable", () => {
     expect(shown.querySelector("img")).toBeNull();
     expect(shown).toHaveTextContent("[image: a red door] and [image]");
     expect(shown.innerHTML).not.toContain("example.com");
+  });
+
+  it("shows archived images and lithica:post references from the map with safe attributes only", () => {
+    const map = new Map([
+      [
+        "https://cdn.example/door.png",
+        "/data/posts/41_abc.png?e=1799999999&s=signed_token",
+      ],
+      ["lithica:post/42", "/data/posts/42_def.webp?e=1799999999&s=other_token"],
+    ]);
+    const shown = render(
+      <CardImageMapProvider images={map}>
+        <CardText
+          text={
+            '![a red door](https://cdn.example/door.png "extra title") ' +
+            "![ref pic](lithica:post/42) " +
+            "![unmapped](https://cdn.example/other.png) " +
+            "![missing ref](lithica:post/99)"
+          }
+        />
+      </CardImageMapProvider>,
+    ).container;
+
+    const imgs = [...shown.querySelectorAll("img")];
+    expect(imgs).toHaveLength(2);
+    expect(imgs[0]).toHaveAttribute(
+      "src",
+      "/data/posts/41_abc.png?e=1799999999&s=signed_token",
+    );
+    expect(imgs[0]).toHaveAttribute("alt", "a red door");
+    expect(imgs[0]).toHaveAttribute("loading", "lazy");
+    expect(imgs[0]).toHaveAttribute("decoding", "async");
+    expect(imgs[0]).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(imgs[0]?.hasAttribute("title")).toBe(false);
+    expect(imgs[0]?.hasAttribute("data-archived")).toBe(false);
+    expect(imgs[0]?.hasAttribute("width")).toBe(false);
+    expect(imgs[0]?.hasAttribute("srcset")).toBe(false);
+
+    expect(imgs[1]).toHaveAttribute(
+      "src",
+      "/data/posts/42_def.webp?e=1799999999&s=other_token",
+    );
+    expect(imgs[1]).toHaveAttribute("alt", "ref pic");
+    expect(shown).toHaveTextContent("[image: unmapped]");
+    expect(shown).toHaveTextContent("[image: missing ref]");
+    expect(shown.innerHTML).not.toContain("cdn.example");
   });
 
   it("links only to http(s), opening apart, and shows where a link goes", () => {

@@ -49,6 +49,7 @@ domain: http://localhost:$E2E_PORT
 secret: $secret
 data_dir: /data/
 data_url: data/
+allow_private_downloads: true
 smtp:
   host: mailpit
   port: 1025

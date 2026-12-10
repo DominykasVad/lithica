@@ -1,14 +1,16 @@
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import { cn } from "@/lib/utils";
 import {
+  archivedImages,
   htmlAsText,
   imagesAsText,
   isWebUrl,
   linksWithUrl,
   MACRO_CLASS,
   macros,
+  SANITIZE_SCHEMA,
   splitMacros,
 } from "./rehype";
 import { StyledFrame } from "./StyledFrame";
@@ -78,9 +80,41 @@ export function TextModeProvider({
   return <TextModeContext value={mode}>{children}</TextModeContext>;
 }
 
+export type CardImageMap = ReadonlyMap<string, string>;
+
+export const EMPTY_IMAGE_MAP: CardImageMap = new Map();
+
+const CardImageMapContext = createContext<CardImageMap>(EMPTY_IMAGE_MAP);
+
+/** Archived and referenced images of the current card, keyed by card-text URL. */
+export function CardImageMapProvider({
+  images,
+  children,
+}: {
+  images: CardImageMap;
+  children: ReactNode;
+}) {
+  return <CardImageMapContext value={images}>{children}</CardImageMapContext>;
+}
+
+/** The current card's archived-image map (empty on version views and lorebooks). */
+export function useCardImageMap(): CardImageMap {
+  return useContext(CardImageMapContext);
+}
+
 // the order matters: what the sanitiser would drop is made text first,
-// and the macros' spans come after it, which would take their classes
-const REHYPE = [htmlAsText, imagesAsText, linksWithUrl, rehypeSanitize, macros];
+// mapped images are rewritten before imagesAsText turns the rest to text,
+// and the macros' spans come after sanitize, which would take their classes
+function rehypePluginsFor(images: CardImageMap) {
+  return [
+    htmlAsText,
+    [archivedImages, images] as const,
+    imagesAsText,
+    linksWithUrl,
+    [rehypeSanitize, SANITIZE_SCHEMA] as const,
+    macros,
+  ];
+}
 
 const COMPONENTS: Components = {
   a({ href, children }) {
@@ -109,6 +143,7 @@ const MARKDOWN_CLASS = cn(
   "[&_h2]:font-semibold [&_h2]:font-serif [&_h2]:text-lg",
   "[&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold",
   "[&_hr]:border-border",
+  "[&_img]:h-auto [&_img]:max-w-full",
 );
 
 /** Text with its macros styled, every character as it is. */
@@ -125,44 +160,49 @@ export function WithMacros({ text }: { text: string }) {
   );
 }
 
-const RENDERERS: Record<
-  TextMode,
-  (props: { text: string; className?: string }) => ReactNode
-> = {
-  readable: ({ text, className }) => (
+function ReadableText({
+  text,
+  className,
+  images,
+}: {
+  text: string;
+  className?: string;
+  images: CardImageMap;
+}) {
+  const plugins = useMemo(() => rehypePluginsFor(images), [images]);
+  return (
     <div
       data-text="readable"
       className={cn("max-w-[75ch] break-words", MARKDOWN_CLASS, className)}
     >
-      <Markdown rehypePlugins={REHYPE} components={COMPONENTS}>
+      <Markdown rehypePlugins={plugins as never} components={COMPONENTS}>
         {text}
       </Markdown>
     </div>
-  ),
-  // HTML or pictures go to the frame; text without them reads as Readable
-  styled: ({ text, className }) =>
-    needsFrame(text) ? (
-      <StyledFrame text={text} className={className} />
-    ) : (
-      RENDERERS.readable({ text, className })
-    ),
-  source: ({ text, className }) => (
-    <div
-      data-text="source"
-      className={cn("max-w-[75ch] whitespace-pre-wrap break-words", className)}
-    >
-      <WithMacros text={text} />
-    </div>
-  ),
-};
+  );
+}
 
 /**
  * Text of a card, as the browser's choice says, at a reading width:
  * readable (Markdown, sanitised, HTML as its text) or its source.
  */
 export function CardText({ text, className }: { text: string; className?: string }) {
-  const Render = RENDERERS[useContext(TextModeContext)];
-  return <Render text={text} className={className} />;
+  const mode = useContext(TextModeContext);
+  const images = useCardImageMap();
+  if (mode === "source") {
+    return (
+      <div
+        data-text="source"
+        className={cn("max-w-[75ch] whitespace-pre-wrap break-words", className)}
+      >
+        <WithMacros text={text} />
+      </div>
+    );
+  }
+  if (mode === "styled" && needsFrame(text)) {
+    return <StyledFrame text={text} className={className} />;
+  }
+  return <ReadableText text={text} className={className} images={images} />;
 }
 
 /** The switch between the modes of card text. */

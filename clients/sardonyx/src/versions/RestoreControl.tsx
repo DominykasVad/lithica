@@ -14,12 +14,14 @@ export const DOCUMENT_EDIT_PRIVILEGE = "posts:edit:document";
  */
 export function RestoreControl({
   postId,
+  kind,
   number,
   currentNumber,
   onRestored,
   onReloadVersions,
 }: {
   postId: number;
+  kind: "card" | "lorebook";
   number: number;
   currentNumber: number | undefined;
   onRestored(): void;
@@ -54,7 +56,9 @@ export function RestoreControl({
       setNotice(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["post", postId] }),
-        queryClient.invalidateQueries({ queryKey: ["card", postId] }),
+        queryClient.invalidateQueries({
+          queryKey: kind === "lorebook" ? ["card"] : ["card", postId],
+        }),
         queryClient.invalidateQueries({ queryKey: ["lorebook", postId] }),
         queryClient.invalidateQueries({ queryKey: ["posts"] }),
       ]);
@@ -136,7 +140,9 @@ export function RestoreControl({
       ) : null}
       {conflict ? (
         <p role="alert" className="text-destructive text-xs">
-          This card changed meanwhile.
+          {kind === "lorebook"
+            ? "This lorebook changed meanwhile."
+            : "This card changed meanwhile."}
         </p>
       ) : restore.isError ? (
         <ApiErrorMessage error={restore.error} />

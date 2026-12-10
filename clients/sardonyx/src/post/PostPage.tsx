@@ -603,6 +603,7 @@ function CardParts({
       renderRestore={(version) => (
         <RestoreControl
           postId={id}
+          kind="card"
           number={version.number ?? 0}
           currentNumber={versions.currentNumber}
           onRestored={onRestored}
@@ -673,6 +674,7 @@ function CardParts({
             restore={
               <RestoreControl
                 postId={id}
+                kind="card"
                 number={viewingVersion}
                 currentNumber={versions.currentNumber}
                 onRestored={onRestored}
@@ -703,6 +705,10 @@ function CardParts({
         card={card.data}
         versionCount={versions.total}
         versionsPanel={versionsPanel}
+        currentVersionNumber={versions.currentNumber}
+        onReloadVersions={() => {
+          void versions.refetch();
+        }}
         tab={search.tab}
         onTab={onTab}
         from={from}
@@ -819,6 +825,7 @@ function LorebookLayout({
               renderRestore={(version) => (
                 <RestoreControl
                   postId={id}
+                  kind="lorebook"
                   number={version.number ?? 0}
                   currentNumber={versions.currentNumber}
                   onRestored={onBackToCurrent}
@@ -854,6 +861,7 @@ function LorebookLayout({
             renderRestore={(number) => (
               <RestoreControl
                 postId={id}
+                kind="lorebook"
                 number={number}
                 currentNumber={versions.currentNumber}
                 onRestored={onBackToCurrent}

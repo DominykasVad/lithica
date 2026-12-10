@@ -289,6 +289,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-11-30 — 7.5b — Deleting a card's original file is refused until its images are read from the file.
 - 2026-12-08 — 7.6a — A lorebook's page is its post's page (/posts/<id>); the card-scoped /posts/<id>/lorebook route is removed.
 - 2026-12-09 — 7.6b — Card and lorebook versions are read through cards routes in their answers' shape; a card version's books show their current content.
+- 2026-12-09 — 7.6c — Archived card images load from this site's /data/posts/ only, swapped in by the frame's own script from a map the page sends; outside hosts still need Load images.
 
 ---
 
@@ -523,9 +524,9 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 - [x] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; cards routes give a card or lorebook version in the answers' shape.
 
 ### 7.6c Sardonyx: images in card text
-- [ ] The archiving state of each image link, the "Archive images" action (retrying failed links), and a button for the replace action.
-- [ ] Card text shows archived images from this site in Markdown mode (the map and `lithica:` references resolved).
-- [ ] The styled-text frame shows archived images from this site (its image policy gains this site's file paths; outside hosts stay behind "Load images").
+- [x] The archiving state of each image link, the "Archive images" action (retrying failed links), and a button for the replace action.
+- [x] Card text shows archived images from this site in Markdown mode (the map and `lithica:` references resolved).
+- [x] The styled-text frame shows archived images from this site (its image policy gains this site's file paths; outside hosts stay behind "Load images").
 
 ### 7.6d Sardonyx: export, replacing and deleting the file
 - [ ] Download choices: the original while there is one, and an export with format, spec (CHARX only v3) and images (links or embedded).
