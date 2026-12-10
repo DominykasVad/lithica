@@ -453,8 +453,7 @@ and Styled modes, and export/replace/delete UI.
 - `lithica-admin cards convert` runs once after upgrading to `v0.5.0` with
   `cards` enabled (enqueues background jobs to convert pre-0.5.0 cards to
   documents, split lorebooks and extract file images).
-- The phase-7 exit check and upgrade measurement results are in the `v0.5.0`
-  release PR.
+- The phase-7 exit check and upgrade measurement results are in PR #80.
 - The decisions of the phase are in the sections above: Cards as data,
   Intentional API changes (phase 7).
 

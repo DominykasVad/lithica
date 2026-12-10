@@ -55,6 +55,13 @@ data, and adds card export, file replacement and original-file deletion.
     - **Background processing:** the server's job worker (`jobs.worker: true`,
       the default) processes cards in batches of 100 per job. Check progress
       with `lithica-admin cards convert --count` or `lithica-admin jobs`.
+    - **If a card fails to convert:** it is skipped and logged by the server
+      as `Card <id> conversion failed: <error type>`; the job still ends as
+      done. When the jobs have finished, run `lithica-admin cards convert
+      --count`: if it is still above 0, check the server log for those lines,
+      fix what you can (for example a missing file), and run
+      `lithica-admin cards convert` again; only the remaining cards are
+      processed.
     - **While conversion is running:** existing card posts remain visible in
       the library with their thumbnails, but their card captions are blank,
       `card-*` search tokens do not match them, and opening a card's details
