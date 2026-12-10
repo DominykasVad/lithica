@@ -550,6 +550,7 @@ account. Ends in release `v0.6.0`. Design: decision 0009 (which supersedes
 - [ ] Navigation with two sections, Library and Cards, plus what they share (upload, tags, admin). A section shows only when its module and feature switches are on (`GET /info`).
 - [ ] Library lists `media` posts, Cards lists `card` posts (6.2 kinds). The current `/posts` addresses keep working (redirect to the section the post or search belongs to), so saved links and the browser tests' paths survive.
 - [ ] The card filters belong to Cards only; search, completion, paging/auto load and the tile code are shared, not copied.
+- [ ] Left over from the 7.6d review (#79), in this sub-phase's first commit: `formatSize` moves out of `PostPage.tsx` into a shared helper (circular import with `CardFileDelete.tsx`); the replace dialog shows a video picture as a video (or its poster) under the NSFW cover, not as an `<img>`; the delete-original panel gets `aria-describedby` like Delete post's.
 
 ### 8.2 Library section
 - [ ] A picture-first grid (denser tiles, no card captions) and a media post page focused on the picture: fit and full size, keyboard previous/next within the search, the facts and tags beside it.
