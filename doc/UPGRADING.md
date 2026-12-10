@@ -1,9 +1,170 @@
 # Upgrading
 
+- [From 0.4.0 to 0.5.0](#from-040-to-050)
 - [From 0.3.0 to 0.4.0](#from-030-to-040)
 - [From 0.2.0 to 0.3.0](#from-020-to-030)
 - [From 0.1.0 to 0.2.0](#from-010-to-020)
 - [From szurubooru to Lithica 0.1.0](#from-szurubooru-to-lithica-010)
+
+## From 0.4.0 to 0.5.0
+
+0.5.0 stores character cards and lorebooks as versioned documents, splits
+embedded lorebooks into their own posts, extracts a card file's own images,
+adds archiving for images linked in card text, supports creating cards from
+data, and adds card export, file replacement and original-file deletion.
+
+### Steps
+
+1. **Back up** uploads (`MOUNT_DATA`), the database, `server/config.yaml`
+   and `.env` before changing anything.
+2. **Get the release:**
+
+    ```console
+    user@host:lithica$ git fetch --tags && git checkout v0.5.0
+    ```
+
+    Reapply any local customisations to `docker-compose.yml` and compare
+    `.env` with `doc/example.env`.
+3. **Build or pull, and start:**
+
+    ```console
+    user@host:lithica$ docker compose build     # or: docker compose pull
+    user@host:lithica$ docker compose up -d
+    ```
+
+    For published images, set the `image` tags to `v0.5.0` for both server
+    and client first ([instructions](INSTALL.md#using-published-images)).
+    Server startup runs `alembic upgrade head` automatically, applying 8 new
+    migrations before serving.
+
+    **To go back to 0.4.0, restore the backup from step 1 (database and
+    configuration).** The 0.4.0 server does not run on the 0.5.0 schema.
+4. **With `cards` enabled, convert existing cards once after upgrading:**
+
+    ```console
+    user@host:lithica$ docker compose run --rm server ./lithica-admin cards convert
+    ```
+
+    This command enqueues a background job (and follow-up image jobs for
+    cards with embedded assets) that converts every pre-0.5.0 card into a
+    versioned document (version 0), splits off and deduplicates embedded
+    lorebooks into `lorebook` posts, records card data hashes for duplicate
+    detection, and extracts each card file's own images into unlisted media
+    posts.
+
+    - **Background processing:** the server's job worker (`jobs.worker: true`,
+      the default) processes cards in batches of 100 per job. Check progress
+      with `lithica-admin cards convert --count` or `lithica-admin jobs`.
+    - **While conversion is running:** existing card posts remain visible in
+      the library with their thumbnails, but their card captions are blank,
+      `card-*` search tokens do not match them, and opening a card's details
+      reports that it has not been converted yet until its batch finishes.
+    - **Needed once:** run it once after upgrading from 0.4.0. It is safe to
+      re-run if interrupted; already-converted cards are skipped.
+    - **Duration and scaling:** in testing with 76 cards (66 real PNG cards
+      plus 10 PNG and CHARX samples including 2,500-entry lorebooks),
+      conversion took ~50 seconds of worker time (~0.66 s per card on
+      average; 0.57 s for the 2,500-entry CHARX card and 0.17 s for its PNG
+      counterpart, with large PNG stripping and thumbnail generation up to
+      ~1.6 s per card). Total time scales linearly with the number of cards
+      (roughly 10–25 minutes per 1,000 cards on one worker, depending on
+      image sizes).
+
+### What is new
+
+- **Lorebooks as their own kind (`lorebook`)**, linked to cards: uploading
+  or converting a card splits off its embedded lorebook; identical books
+  (same content and same side of the NSFW line) are shared instead of
+  copied. Lorebooks can also stand alone.
+- **Cards created from data and JSON uploads:** create and update cards and
+  lorebooks directly from JSON data with uploaded assets and external IDs,
+  with content-hash duplicate detection. Temporary uploads also accept
+  base64-encoded JSON bodies up to `max_base64_upload_size`. See
+  [JSON temporary uploads](API.md#json-temporary-uploads) and
+  [Cards and lorebooks from data](API.md#cards-and-lorebooks-from-data).
+- **Versions and retention:** cards and lorebooks keep full versioned
+  history starting at version 0, with viewing, comparing and restoring an
+  older version as a new one. Retention is controlled by
+  `document_versions_kept`.
+- **A card's own images as related posts:** a card file's main picture
+  (a PNG stripped of card and asset chunks, or a CHARX's main icon) becomes
+  its avatar (`avatar-of`), other icons become alternate avatars, emotions
+  become labelled expressions (`expression-of`), and remaining embedded
+  images become `embedded-in` unlisted media posts inheriting the card's
+  safety and NSFW tag.
+- **Archiving images in card text:** external image URLs found in card text
+  can be archived into unlisted media posts (`archived-from`) via a
+  background job, either manually per card or automatically according to
+  creator or tag rules (`cards.archive_mode`, `cards.archive_creators`,
+  `cards.archive_tags`). Automatic mode with empty rules archives nothing.
+  Archived URLs can optionally be replaced in the card text with
+  `lithica:post/<id>` references as a new version.
+- **Export forms:** export a card from its current version as PNG
+  (`v3+v2`, `v3`, `v2`), CHARX (`v3`) or JSON (`v3`, `v2`), with linked
+  lorebooks merged in order and images either embedded or linked via share
+  links. Share-link export requires `domain` to be configured and is
+  refused for NSFW cards or NSFW linked images while `share_links_nsfw` is
+  off.
+- **Replacing a card's file and deleting the original:** replace a card's
+  file to create a new version while optionally keeping the old picture as
+  an unlisted avatar and gallery post, or delete a card's original file
+  (`posts:delete:file`, default `moderator`) while keeping its document,
+  versions, lorebooks and images. Checksums of replaced and deleted files
+  are retired so re-uploading the same file is refused as a duplicate until
+  the post is deleted.
+- **Sardonyx:** card avatars on library tiles and card pages (including
+  cards without a file), standalone lorebook pages and a kind filter,
+  Versions tab (list, view, diff and restore), Images tab and archiving
+  controls with archived images shown in Readable and Styled modes without
+  outside requests, and export, file-replacement and delete-original UI.
+
+### New and changed settings
+
+Defaults below apply when not overridden in `server/config.yaml` or the
+database. Privileges are minimum ranks, set under `privileges:` in
+`config.yaml`.
+
+| Setting | Default | Effect after upgrading |
+|---|---|---|
+| `document_versions_kept` | `0` | Runtime setting. `0` keeps every version; `N` keeps version 0 and the last `N` (pruned on the next write). |
+| `max_base64_upload_size` | `67108864` (64 MiB) | Restart required (read-only on settings page). Maximum decoded size in bytes for JSON base64 uploads. |
+| `cards.archive_mode` | `manual` | Runtime setting (with `cards` enabled). `manual` or `automatic` archiving for image URLs in card text. |
+| `cards.archive_creators` | `[]` | Runtime setting (with `cards` enabled). Creator names eligible for automatic archiving. |
+| `cards.archive_tags` | `[]` | Runtime setting (with `cards` enabled). Tag names eligible for automatic archiving. |
+| `user_agent` | *(empty)* | Restart required (file-only). When empty, downloads now send a `Lithica/<version>` User-Agent instead of Python's default. |
+| `posts:edit:document` | `regular` | Edit documents, restore versions, archive and replace card text image links; included in app-token `write`. |
+| `posts:delete:file` | `moderator` | Delete a post's original file while keeping its document and metadata; unavailable to app tokens. |
+
+Runtime changes: `document_versions_kept`, and with `cards` enabled,
+`cards.archive_mode`, `cards.archive_creators` and `cards.archive_tags`.
+Restart required: `max_base64_upload_size`, `user_agent` and privileges.
+
+### API changes for scripts and other clients
+
+Paths below are server paths; through the client image prefix API routes
+with `/api`. See the generated [contract](openapi.json) for request and
+response schemas.
+
+1. **Posts without a file:** `Post` fields `type`, `mimeType`, `checksum`,
+   `checksumMD5`, `fileSize`, `canvasWidth`, `canvasHeight`, `contentUrl`
+   and `thumbnailUrl` may be `null`. `MicroPost.thumbnailUrl`,
+   `TypedRelationPost` (`type`, `mimeType`, `contentUrl`, `thumbnailUrl`)
+   and `Card.format` may likewise be `null`.
+2. **Documents and versions:** new engine routes `get_post_document`,
+   `get_post_document_versions`, `get_post_document_version` and
+   `restore_post_document_version` expose current documents, version
+   history and restore under `posts:edit:document`.
+3. **Additions to existing responses and requests:** `POST /uploads`
+   accepts `contentBase64`; `GET /info` adds `maxBase64UploadSize`; `Post`
+   adds `lorebook`; `CardSummary` adds `avatar`; `Card` adds `avatar`,
+   `lorebooks`, `images`, `imagesRead`, `links`, `references`,
+   `untrackedLinks` and `archiveQueued`.
+4. **New `cards` routes** (by operation ID; see [openapi.json](openapi.json)):
+   `create_card_from_data`, `create_lorebook_from_data`, `get_lorebook`,
+   `get_card_document_version`, `get_lorebook_document_version`,
+   `replace_card_file`, `compare_card_file`, `get_card_file_picture`,
+   `get_card_file_deletion`, `delete_card_file`, `archive_card_images`,
+   `replace_archived_links` and `export_card`.
 
 ## From 0.3.0 to 0.4.0
 
