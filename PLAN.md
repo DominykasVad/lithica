@@ -156,6 +156,40 @@ Settled in phase 6.
 | 6.7 | Match attempt and lease on completion/failure so expired workers cannot overwrite a new claim. |
 | 6.7 | Use whole-second claim leases so ownership checks survive database timestamp precision loss. |
 
+### Cards as data
+
+Settled in phase 7.
+
+| Topic | Decision |
+|---|---|
+| 7.1a | Post kinds may name no content kinds when they have a document kind (document-only kinds; never derived). |
+| 7.1b | Document creation and file/kind/merge guards lock post rows to serialize conversion with edits. |
+| 7.1c | Replacing a card's file keeps the old picture unless pixels are identical or the client says no (similarity is advice only). |
+| 7.1c | Retired checksums: a file a post gave up stays a duplicate until that post is deleted. |
+| 7.1c | Skip keeping an icon that matches a hidden post; return no kept post ID. |
+| 7.2 | Non-multipart request bodies are limited by `max_base64_upload_size` (encoded), not `max_upload_size`. |
+| 7.2 | Card duplicates by data: SHA-256 of `{spec, card}` without books at every creation/file door; document edits are not checked. |
+| 7.2 | A card's main avatar is named in its document (`avatar`); its other `avatar-of` images are alternates. |
+| 7.2 | A data duplicate sent with an unknown external ID gains the ID instead of being refused. |
+| 7.2 | The card file replace route may give a file-less card its first file (no picture kept, nothing retired). |
+| 7.2 | Imports keep existing posts by default (`onExisting: keep`); updating them is explicit. |
+| 7.3 | A PNG card's picture is a media post of its own: the file with its card and asset chunks removed, every other chunk byte-identical. |
+| 7.3 | Images from a card file by asset type: main icon → avatar, other icons → alternate avatars, emotion → expression (asset name as label), the rest → `embedded-in`. |
+| 7.3 | The main picture is taken in the upload request (version 0 names it); the other images by a background job. |
+| 7.3 | A file replace makes the new file's picture the avatar; identical pixels keep the old avatar post. |
+| 7.3 | Image jobs resolve existing media as the card uploader; a missing uploader is anonymous. |
+| 7.3 | A card's picture is its declared main icon; a PNG's stripped carrier only for `ccdefault:`, no assets list or an unreadable icon. |
+| 7.3 | The engine removes new posts' files on rollback (savepoints included) and can delete files after commit (`posts.delete(defer_files=True)`). |
+| 7.5a | PNG export picture is the card's visible avatar; export is refused without one. |
+| 7.5a | Export with links is refused when the card or any linked image is NSFW while `share_links_nsfw` is off. |
+| 7.5a | Export reuses the exporting user's non-expiring share link noted "Card export" per post. |
+| 7.5b | Removing a post's file keeps extracted content and drops its notes, signature and share links. |
+| 7.5b | Deleting a card's original file is refused until its images are read from the file. |
+| 7.6a | A lorebook's page is its post's page (`/posts/<id>`); the card-scoped `/posts/<id>/lorebook` route is removed. |
+| 7.6b | Card and lorebook versions are read through cards routes in their answers' shape; a card version's books show their current content. |
+| 7.6c | Archived card images load from this site's `/data/posts/` only, swapped in by the frame's own script from a map the page sends; outside hosts still need Load images. |
+| 7.6d | Export and file replacement open in modal dialogs; deleting the original stays an inline confirmation in the card page's aside. The original is offered for download only while the post has a file. |
+
 ### Later
 
 Not phase tasks; for a future phase to take up. The order of the coming
@@ -244,8 +278,11 @@ Additions only; nothing existing changes shape.
 
 ### Intentional API changes (phase 7)
 
-1. Posts may have no file: `type`, `mimeType`, `checksum`, `checksumMD5`,
-   `fileSize`, canvas sizes, `contentUrl` and `thumbnailUrl` are null for them.
+1. Posts may have no file: on `Post`, `type`, `mimeType`, `checksum`,
+   `checksumMD5`, `fileSize`, canvas sizes, `contentUrl` and `thumbnailUrl`
+   are null for them; `MicroPost.thumbnailUrl`, `TypedRelationPost` (`type`,
+   `mimeType`, `contentUrl`, `thumbnailUrl`) and `Card.format` are likewise
+   nullable.
 2. Document routes expose the current document, paged versions, one version,
    and restoring a version as a new one. `posts:edit:document` permits restore;
    the runtime site setting `document_versions_kept` controls retention.
@@ -263,34 +300,6 @@ Rules: only real decisions (a choice between alternatives that later work must
 respect). One line each, max ~120 characters: `date — task — decision (reason)`.
 No status notes, no "left untouched", no results — those go in commit messages.
 When a whole phase is finished (its last sub-phase merged), its entries are folded into the tables above or deleted.
-
-- 2026-11-11 — 7.1a — Post kinds may name no content kinds when they have a document kind (document-only kinds; never derived).
-- 2026-11-12 — 7.1b — Document creation and file/kind/merge guards lock post rows to serialize conversion with edits.
-- 2026-11-12 — 7.1c — Replacing a card's file keeps the old picture unless pixels are identical or the client says no (similarity is advice only).
-- 2026-11-12 — 7.1c — Retired checksums: a file a post gave up stays a duplicate until that post is deleted.
-- 2026-11-12 — 7.1c — Skip keeping an icon that matches a hidden post; return no kept post ID.
-- 2026-11-13 — 7.2 — Non-multipart request bodies are limited by max_base64_upload_size (encoded), not max_upload_size.
-- 2026-11-13 — 7.2 — Card duplicates by data: SHA-256 of {spec, card} without books, at every door that creates a card or gives one a file; document edits are not checked.
-- 2026-11-13 — 7.2 — A card's main avatar is named in its document (`avatar`); its other `avatar-of` images are alternates.
-- 2026-11-13 — 7.2 — A data duplicate sent with an unknown external ID gains the ID instead of being refused.
-- 2026-11-14 — 7.2 — The card file replace route may give a file-less card its first file (no picture kept, nothing retired).
-- 2026-11-15 — 7.3 — A PNG card's picture is a media post of its own: the file with its card and asset chunks removed, every other chunk byte-identical.
-- 2026-11-15 — 7.3 — Images from a card file by asset type: main icon → avatar, other icons → alternate avatars, emotion → expression (asset name as label), the rest → embedded-in.
-- 2026-11-15 — 7.3 — The main picture is taken in the upload request (version 0 names it); the other images by a background job.
-- 2026-11-15 — 7.3 — A file replace makes the new file's picture the avatar; identical pixels keep the old avatar post.
-- 2026-11-15 — 7.3 — Image jobs resolve existing media as the card uploader; a missing uploader is anonymous.
-- 2026-11-15 — 7.3 — A card's picture is its declared main icon; a PNG's stripped carrier only for `ccdefault:`, no assets list or an unreadable icon.
-- 2026-11-16 — 7.3 — The engine removes the files of new posts on rollback (savepoints included) and can delete a post's files after commit (`posts.delete(defer_files=True)`).
-- 2026-11-18 — 7.2 — Imports keep existing posts by default (`onExisting: keep`); updating them is explicit.
-- 2026-11-27 — 7.5a — PNG export picture is the card's visible avatar; export is refused without one.
-- 2026-11-27 — 7.5a — Export with links is refused when the card or any linked image is NSFW while share_links_nsfw is off.
-- 2026-11-27 — 7.5a — Export reuses the exporting user's non-expiring share link noted "Card export" per post.
-- 2026-11-30 — 7.5b — Removing a post's file keeps extracted content and drops its notes, signature and share links.
-- 2026-11-30 — 7.5b — Deleting a card's original file is refused until its images are read from the file.
-- 2026-12-08 — 7.6a — A lorebook's page is its post's page (/posts/<id>); the card-scoped /posts/<id>/lorebook route is removed.
-- 2026-12-09 — 7.6b — Card and lorebook versions are read through cards routes in their answers' shape; a card version's books show their current content.
-- 2026-12-09 — 7.6c — Archived card images load from this site's /data/posts/ only, swapped in by the frame's own script from a map the page sends; outside hosts still need Load images.
-- 2026-12-10 — 7.6d — Export and file replacement open in modal dialogs; deleting the original stays an inline confirmation in the card page's aside. The original is offered for download only while the post has a file.
 
 ---
 
@@ -406,138 +415,50 @@ are not in Sardonyx.
 
 ## Phase 6 — done (PRs #48, #50, #51, #53–#61, #63; fix #62; release `v0.4.0`)
 
-Goal: tokens fit for other apps, the asset model, share links, site
-settings and background jobs that the later phases and the plugins build
-on. Ends in release `v0.4.0`. Design:
-[doc/design/decisions](doc/design/decisions/) 0001–0004, 0008 and 0011.
+Server foundations for plugins and card data: hashed login tokens and scoped
+app tokens (`read`, `write`, `upload`); post kinds (`media`, `card`) with
+`posts:edit:kind` and `lithica-admin backfill kinds`; directed typed relations
+with labels and external IDs with exact lookup; the `listed` flag on posts;
+revocable share links delivered through the client image's `/share/`;
+database-backed site settings with per-feature switches (comments and scores
+defaulting to off) and Sardonyx's administrator settings page; a durable
+database job queue with worker threads and `lithica-admin jobs`; and the
+removal of the legacy client.
 
-The API keeps its resource names: an asset is a post (`/posts`), so
-existing integrations keep working. "Asset" is the
-concept, "post" the resource.
+- Migration head after phase 6 (`v0.4.0`): `f2a7b8c9d0e1`.
+- `lithica-admin backfill kinds` runs once after upgrading to `v0.4.0` with
+  `cards` enabled (derives `card` from stored `post_content` rows without
+  reading files).
+- The decisions of the phase are in the sections above: Server foundations,
+  Intentional API changes (phase 6).
 
-### 6.1 Tokens
-- [x] Login tokens stored as a hash, not in plain text; the token value is shown once, when it's created, and never returned again (intentional API change: listing tokens no longer shows their values). Existing tokens are hashed by a migration and keep working.
-- [x] App tokens: named, with a set of rights that is a subset of the owner's privileges and never includes admin, users or tokens; revocable; stored hashed and shown once. Created, listed and revoked by the owner (API, and in Sardonyx's account page). Requests made with one can do only what its rights allow.
-- [x] The rights an app token can carry are listed in `GET /info`, at least: read posts, cards and lorebooks; create and edit posts, cards and lorebooks; upload.
-- [x] Contract: authenticated API routes never answer with a redirect (Lumiverse drops credentials on redirects). In doc/API.md, with a test over every route.
+## Phase 7 — done (PRs #64–#66, #68, #71, #73–#79; fixes #67, #69, #70, #72; release `v0.5.0`)
 
-### 6.2 Kinds
-- [x] A post's `kind` field (`media`, and kinds registered by modules: `card` from the cards module), derived from its content on upload and by `reextract`; `lithica-admin backfill kinds` fills it for existing posts.
-- [x] Modules register kinds through the registry, with the rule for which content can be which kind.
-- [x] Changing a post's kind: its own endpoint and privilege (`posts:edit:kind`), only to a kind its content supports (a PNG card may be made `media`, a plain picture can't become `card`).
-- [x] Search token `kind:`; `GET /info` lists the kinds of the site.
+Cards and lorebooks as versioned data: file-less posts and compressed JSON
+documents with versions, restore and `document_versions_kept` retention;
+`lorebook` as its own post kind deduplicated and linked to cards; card file
+replacement with old-picture preservation and retired checksums; base64 JSON
+uploads (`max_base64_upload_size`) and creating/updating cards and lorebooks
+from data with content-hash duplicate detection and related images by role;
+extracting a card file's own images into unlisted media posts; manual and
+rule-based automatic archiving of image URLs in card text with optional
+replacement by `lithica:post/<id>` references; exporting cards as PNG
+(v3+v2/v3/v2), CHARX (v3) or JSON (v3/v2) with images embedded or as share
+links; deleting a card's original file (`posts:delete:file`) while keeping its
+data and retiring its checksum; and Sardonyx support for avatars, standalone
+lorebook pages, versions (view, compare, restore), archived images in Readable
+and Styled modes, and export/replace/delete UI.
 
-### 6.3 Typed relations and external IDs
-- [x] Typed, directed relations between posts (from, to, type), types registered by modules (e.g. `avatar-of`, `archived-from`, `embedded-in`, `gallery-of`, `expression-of`), each with an optional label (an expression's name). Separate from the engine's existing untyped relations, which stay as they are.
-- [x] API to list a post's typed relations, by type, with each related post's file URLs; deleting a post removes its typed relations.
-- [x] External IDs: (host, the host's ID) per post, several allowed, unique per host; set and removed through the API under a privilege; lookup endpoint to find a post by one; search token `external-host:`.
-- [x] The visibility filter (`nsfw-login`) covers both: a hidden post appears in no typed relation and no external-ID lookup.
-
-### 6.4 Listed
-- [x] A post's `listed` flag, default true. Searches leave unlisted posts out unless the query says `listed:no` or `listed:any`.
-- [x] Changing it: its own privilege.
-- [x] Sardonyx's library respects it; the post page shows that a post is unlisted.
-
-### 6.5 Share links
-- [x] A share link per post: created under a privilege, optional expiry, revocable; listed per post and per user. The token is derived from the site's `secret` and a random salt per link, so its owner can see the link again; the database holds the salt and a hash for lookup, never the token. Changing `secret` ends every share link.
-- [x] `/share/<token>`: the server checks it and lets nginx deliver the file (an internal location in the client image); revoked or expired gives 404.
-- [x] Site setting: may NSFW posts get share links (default: no).
-- [x] Tests: valid, revoked, expired and wrong token; a share link works on a `login` site without login; the post's own file links are unchanged.
-- [x] Share-link operation IDs name their resource; every API operation ID is unique and contains an underscore.
-
-### 6.5b Share links in Sardonyx
-- [x] The post page lists the viewer's share links of the post (all of them for who may list any), with copy, revoke, and creating one with an optional note and expiry; shown only to ranks that may create or list share links.
-- [x] The account page lists the user's share links, paged, each with its post, note, expiry, copy and revoke.
-
-### 6.6 Site settings and feature switches
-- [x] A settings API (`GET`/`PUT /site-settings`, administrator only): settings declared in one registry with type, default and whether they can change at runtime. `config.yaml` gives the starting values; a value changed through the API is stored in the database and wins; settings that need a restart are read-only through the API.
-- [x] The existing runtime-safe settings move onto it (`visibility`, `nsfw_tag`, `nsfw_hide_names`, `password_reset_mail_interval`, and others found safe); `GET /info` reports the effective values.
-- [x] Feature switches: pools, favourites, scores, notes, comments. A feature that is off: its API answers as a missing feature, `GET /info` lists it as off, clients hide it. Comments and scores (the engine's up/down votes) default to off; star ratings come later (decision 0009).
-- [x] Sardonyx: an admin page for the settings and switches (administrator only).
-
-### 6.7 Background jobs
-- [x] A small job queue in the database, worked by the server process (a thread per process, jobs claimed so several processes don't run the same one), with retries and a record of failures. For work that must not run inside a request: archiving, conversions, and later others.
-- [x] `lithica-admin jobs` lists and retries jobs; an administrator API to see them.
-- [x] Tests: a job runs once with several workers, retries on failure, survives a restart.
-
-### 6.8 Release `v0.4.0`
-- [x] `doc/UPGRADING.md` 0.3.0 → 0.4.0: hashed login tokens (values can't be listed any more) and app tokens, kinds, relations and external IDs, listed, share links and their nginx route in the client image, settings in the database and their precedence over `config.yaml`, feature switches with comments and scores off, jobs; the legacy client removed (its image, profile, LEGACY_PORT, BASE_URL). Version, images and release as for 0.3.0.
-
-**Done when:** an app token with read-only rights can read cards and is refused an upload and the admin settings; a login token can't be read back; a card post is `card` and a picture `media`; a related, unlisted post doesn't show in the library but shows on its relation, with its label; a post is found by its external ID; a share link opens a post's file without login and stops on revoke; an administrator changes visibility and switches pools off in Sardonyx without a restart; a job runs once across two server processes.
-
-## Phase 7 — Cards as data
-
-**Current phase.**
-
-Goal: cards and lorebooks are data with versions and related assets; cards
-can be created from data, so the Lumiverse plugin can import a whole
-library; card images are archived; cards export in several forms. Ends in
-release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
-[doc/design/decisions](doc/design/decisions/).
-
-### 7.1a Documents with versions, posts without a file (engine)
-- [x] Posts without a file: no type, MIME type or checksum; file fields null in the API; every place that needs a file refuses or skips them.
-- [x] Documents (0013): a post may have one JSON document of a kind a module registers, with versions from 0, each a full compressed copy, a content hash, and a retention setting (all, or version 0 plus the last N).
-- [x] API: a post's current document, its versions (list, read one), restore one (a new version); writes carry the version they were based on and are refused when it's stale.
-- [x] Modules may own tables: models in the module, migrations in the engine's folder, created whether or not the module is on.
-
-### 7.1b Card and lorebook data
-- [x] Cards and lorebooks as document kinds of the cards module; for an uploaded card, version 0 is what was read from its file without its book, and the file is kept untouched.
-- [x] `lorebook` as a kind (0010): each card version links its books by id, in order (no pinned book versions); a book may stand alone; the module's tables mirror the current links and what search needs.
-- [x] Uploads split off their embedded book: an identical book (same content, same side of the NSFW line) is linked instead of copied; a new book gets the card's NSFW tag and safety, no other tags.
-- [x] The card answer, the `card` field and the search tokens read the current version; a lorebook endpoint.
-- [x] Existing cards converted once (a background job started by `lithica-admin cards convert`), the same way uploads are.
-
-### 7.1c Replacing a card's file
-- [x] Replacing a card's file (a cards route) makes a new version ("File replaced.") from the new file, its book found or made as on upload; the old file leaves the disk.
-- [x] The old picture (a PNG card's file, a CHARX's main icon) is kept as an unlisted media post related `avatar-of` and `gallery-of` to the card, unless its pixels equal the new picture's or the client says no; a compare route (identical pixels, similarity) and a picture route (a new file's picture) serve Sardonyx's choice in 7.6.
-- [x] A file a post gave up has its checksum retired: uploading it again is refused as a duplicate, at every door (reused by 7.5).
-
-### 7.2 Cards created from data
-- [x] Uploads with a JSON body (base64) as a second way into the temporary upload, for clients that can't send multipart; the size limit allows for base64's third more.
-- [x] Creating a card from card data (CCv3 JSON) plus references to uploaded assets and to lorebooks, under a privilege an app token can carry; its first version is version 0, with a source note (0011).
-- [x] Creating and updating lorebooks through the API the same way.
-- [x] Duplicates by a hash of the normalised card data, for cards with and without a file; with an external ID (6.3) given, an existing card is updated (a new version) instead of a duplicate made.
-- [x] Related images with roles (6.3): the main avatar (named in the card document), alternate avatars, gallery, expressions with their labels; unlisted, with the card's safety and NSFW tag.
-- [x] Tests that a bulk import works within the limits: hundreds of cards created one after another through the API, a re-run updating instead of duplicating.
-
-### 7.3 A card's own images
-- [x] A card file's own images become unlisted media posts related to the card, inheriting its safety and NSFW tag: the main picture (a PNG's picture with the card chunks removed, a CHARX's main icon) as the avatar named in the document, other icons as alternate avatars (`avatar-of`), emotions as expressions labelled by name (`expression-of`), the rest `embedded-in`; listed by the card with their file URLs.
-
-### 7.4 Archiving card images
-- [x] Card text keeps its URLs: each card maps a URL in its text to its archived post (or the reason it failed); a card may name a post as `lithica:post/<id>`; an action replaces archived URLs with such references as one new version (0014).
-- [x] Finding image links in a card's text (Markdown and HTML images, `srcset`, CSS `url()`).
-- [x] A background job (6.7) fetches them through the SSRF-safe downloader with size and type limits, makes each an unlisted post related `archived-from` the card, with the card's safety and NSFW tag, and records it in the card's map. Links that fail are recorded, and can be retried.
-- [x] Setting: manual or automatic, with rules (automatic only for given creators or tags). An "Archive images" action per card under a privilege. Automatic archiving with no rules archives nothing.
-
-### 7.5a Export
-- [x] Download built from the current version as PNG, CHARX or JSON in a chosen spec, with the linked lorebooks embedded (merged in order when several, said so in the export) and the card's images as share links (6.5) or embedded (CHARX assets, PNG asset chunks, data URIs in JSON and in text). Archived URLs and `lithica:` references in the text are resolved the same way.
-
-### 7.5b Deleting the original
-- [x] Deleting the original: a privilege, a warning listing what is lost, confirmation by typing the card's name; the file's checksum is kept for duplicate detection.
-
-### 7.6a Sardonyx: reading cards and lorebooks
-- [x] A card's avatar as its picture on the card page and on library tiles (cards without a file too); a `lorebook` post field (name, entry count) for lorebook tiles.
-- [x] The card's related images by role: avatar, alternate avatars, gallery, expressions with their labels, embedded, archived.
-- [x] Lorebooks as pages of their own (the existing lorebook view), with the cards that link them; a card shows its linked lorebooks; standalone books findable (a kind filter in the library).
-
-### 7.6b Sardonyx: versions
-- [x] Versions of cards and lorebooks: the list with notes (version 0's note is the source note), viewing one, comparing two (a line diff per field), restoring one; cards routes give a card or lorebook version in the answers' shape.
-
-### 7.6c Sardonyx: images in card text
-- [x] The archiving state of each image link, the "Archive images" action (retrying failed links), and a button for the replace action.
-- [x] Card text shows archived images from this site in Markdown mode (the map and `lithica:` references resolved).
-- [x] The styled-text frame shows archived images from this site (its image policy gains this site's file paths; outside hosts stay behind "Load images").
-
-### 7.6d Sardonyx: export, replacing and deleting the file
-- [x] Download choices: the original while there is one, and an export with format, spec (CHARX only v3) and images (links or embedded).
-- [x] Replacing a card's file: the old and new picture side by side with the similarity; no prompt for identical pixels; "keep the old picture" checked by default.
-- [x] Deleting the original from the card page: what is lost, the blockers, confirmation by the card's name.
+- Migration head after phase 7 (`v0.5.0`): `41a4697f8220`.
+- `lithica-admin cards convert` runs once after upgrading to `v0.5.0` with
+  `cards` enabled (enqueues background jobs to convert pre-0.5.0 cards to
+  documents, split lorebooks and extract file images).
+- The phase-7 exit check and upgrade measurement results are in PR #80.
+- The decisions of the phase are in the sections above: Cards as data,
+  Intentional API changes (phase 7).
 
 ### 7.7 Release `v0.5.0`
-- [ ] `doc/UPGRADING.md` 0.4.0 → 0.5.0: the conversion and its duration, lorebooks as their own kind, cards from data and JSON uploads, versions and retention, archiving and its settings, export forms. Version, images, release.
-
-**Done when:** 100 cards created from data through the API, with gallery images, expressions and one lorebook shared by ten of them, give one lorebook linked to ten cards, and a re-run changes nothing but new versions where data changed; a Chub card with images in its greetings is archived and shows them in Styled with no outside request; a card restores to version 0; a card exports as CHARX with its images and book embedded and as PNG with share links that open without login; deleting an original keeps everything but the file.
+- [x] `doc/UPGRADING.md` 0.4.0 → 0.5.0: the conversion and its duration, lorebooks as their own kind, cards from data and JSON uploads, versions and retention, archiving and its settings, export forms. Version, images, release.
 
 ## Phase 8 — Sardonyx in sections
 
