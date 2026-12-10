@@ -31,6 +31,7 @@ import { RestoreControl } from "@/versions/RestoreControl";
 import { useDocumentVersions } from "@/versions/useDocumentVersions";
 import { VersionBar } from "@/versions/VersionBar";
 import { VersionList } from "@/versions/VersionList";
+import { CardExportDialog } from "./CardExportDialog";
 import { download, fallbackName } from "./download";
 import { PostActions } from "./PostActions";
 import {
@@ -426,10 +427,12 @@ function DownloadButton({
   post,
   card,
   hideName = false,
+  className,
 }: {
   post: Post;
   card: Card | null;
   hideName?: boolean;
+  className?: string;
 }) {
   const id = post.id ?? 0;
   const save = useMutation({
@@ -448,16 +451,66 @@ function DownloadButton({
         ? "Download the card"
         : "Download the original";
   return (
-    <div className="flex flex-col gap-2">
+    <div className={cn("flex flex-col gap-2", className)}>
       <Button
         className="h-11 rounded-xl"
-        disabled={save.isPending || (card ? !card.format : !post.contentUrl)}
+        disabled={save.isPending || !post.contentUrl}
         onClick={() => save.mutate()}
       >
         <Download />
         <span className="truncate">{label}</span>
       </Button>
       {save.isError ? <ApiErrorMessage error={save.error} /> : null}
+    </div>
+  );
+}
+
+function CardDownloadArea({
+  post,
+  card,
+  hideName,
+}: {
+  post: Post;
+  card: Card;
+  hideName: boolean;
+}) {
+  const [exportOpen, setExportOpen] = useState(false);
+  const hasFile = Boolean(post.contentUrl);
+  return (
+    <div className="flex flex-col gap-2">
+      {hasFile ? (
+        <div className="flex items-start gap-2">
+          <DownloadButton
+            post={post}
+            card={card}
+            hideName={hideName}
+            className="min-w-0 flex-1"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 shrink-0 rounded-xl"
+            onClick={() => setExportOpen(true)}
+          >
+            Export…
+          </Button>
+        </div>
+      ) : (
+        <Button
+          type="button"
+          className="h-11 rounded-xl"
+          onClick={() => setExportOpen(true)}
+        >
+          <Download />
+          Export…
+        </Button>
+      )}
+      <CardExportDialog
+        post={post}
+        card={card}
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+      />
     </div>
   );
 }
@@ -729,7 +782,7 @@ function CardParts({
           hideNames={namesHidden}
           sourceNote={versions.sourceNote}
         />
-        <DownloadButton post={post} card={card.data} hideName={namesHidden} />
+        <CardDownloadArea post={post} card={card.data} hideName={namesHidden} />
         <PostActions
           post={post}
           name={namesHidden ? null : card.data.name || null}

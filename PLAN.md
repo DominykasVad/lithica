@@ -529,7 +529,7 @@ release `v0.5.0`. Design: decisions 0003, 0005, 0006, 0010, 0011 and 0013 in
 - [x] The styled-text frame shows archived images from this site (its image policy gains this site's file paths; outside hosts stay behind "Load images").
 
 ### 7.6d Sardonyx: export, replacing and deleting the file
-- [ ] Download choices: the original while there is one, and an export with format, spec (CHARX only v3) and images (links or embedded).
+- [x] Download choices: the original while there is one, and an export with format, spec (CHARX only v3) and images (links or embedded).
 - [ ] Replacing a card's file: the old and new picture side by side with the similarity; no prompt for identical pixels; "keep the old picture" checked by default.
 - [ ] Deleting the original from the card page: what is lost, the blockers, confirmation by the card's name.
 
