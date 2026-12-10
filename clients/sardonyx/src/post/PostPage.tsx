@@ -32,6 +32,7 @@ import { useDocumentVersions } from "@/versions/useDocumentVersions";
 import { VersionBar } from "@/versions/VersionBar";
 import { VersionList } from "@/versions/VersionList";
 import { CardExportDialog } from "./CardExportDialog";
+import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
 import { PostActions } from "./PostActions";
@@ -600,7 +601,11 @@ function CardParts({
     postId: number;
     keptPostId: number;
   } | null>(null);
+  const [deletedOriginalPostId, setDeletedOriginalPostId] = useState<number | null>(
+    null,
+  );
   const keptPostId = keptNotice?.postId === id ? keptNotice.keptPostId : null;
+  const originalDeleted = deletedOriginalPostId === id;
   const viewingVersion = search.version;
   const comparePair = parseCompare(search.compare);
 
@@ -793,9 +798,19 @@ function CardParts({
           post={post}
           card={card.data}
           postFields={fields}
-          onReplaced={(kept) =>
-            setKeptNotice(kept !== null ? { postId: id, keptPostId: kept } : null)
-          }
+          onReplaced={(kept) => {
+            setDeletedOriginalPostId(null);
+            setKeptNotice(kept !== null ? { postId: id, keptPostId: kept } : null);
+          }}
+        />
+        <CardFileDelete
+          post={post}
+          postFields={fields}
+          hideNames={namesHidden}
+          onDeleted={() => {
+            setKeptNotice(null);
+            setDeletedOriginalPostId(id);
+          }}
         />
         {keptPostId !== null ? (
           <p role="status" className="rounded-xl border bg-card px-3 py-2 text-sm">
@@ -807,6 +822,11 @@ function CardParts({
             >
               post #{keptPostId}
             </Link>
+          </p>
+        ) : null}
+        {originalDeleted ? (
+          <p role="status" className="rounded-xl border bg-card px-3 py-2 text-sm">
+            Original deleted
           </p>
         ) : null}
         <PostActions
