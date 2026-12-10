@@ -459,7 +459,7 @@ and Styled modes, and export/replace/delete UI.
   Intentional API changes (phase 7).
 
 ### 7.7 Release `v0.5.0`
-- [ ] `doc/UPGRADING.md` 0.4.0 → 0.5.0: the conversion and its duration, lorebooks as their own kind, cards from data and JSON uploads, versions and retention, archiving and its settings, export forms. Version, images, release.
+- [x] `doc/UPGRADING.md` 0.4.0 → 0.5.0: the conversion and its duration, lorebooks as their own kind, cards from data and JSON uploads, versions and retention, archiving and its settings, export forms. Version, images, release.
 
 ## Phase 8 — Sardonyx in sections
 

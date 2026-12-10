@@ -17,7 +17,10 @@ PNG pictures and CHARX files. `v0.3.0` adds Sardonyx, a new web client and
 the default one, which is a card library when `cards` is on; the bulk
 import of a folder; and settings for what visitors see without logging in.
 `v0.4.0` adds scoped app tokens, post kinds and metadata, share links, runtime
-site settings with feature switches, and durable background jobs.
+site settings with feature switches, and durable background jobs. `v0.5.0`
+stores cards and lorebooks as versioned data with standalone deduplicated
+lorebooks, related card images, card-text image archiving, data imports, and
+PNG/CHARX/JSON export with file replacement and original-file deletion.
 Versions are `v0.x` until the project is called stable; [PLAN.md](PLAN.md)
 has the roadmap.
 
