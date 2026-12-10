@@ -32,6 +32,7 @@ import { useDocumentVersions } from "@/versions/useDocumentVersions";
 import { VersionBar } from "@/versions/VersionBar";
 import { VersionList } from "@/versions/VersionList";
 import { CardExportDialog } from "./CardExportDialog";
+import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
 import { PostActions } from "./PostActions";
 import {
@@ -595,6 +596,11 @@ function CardParts({
   const versions = useDocumentVersions(id);
   const { hidden, reveal } = useNsfwHidden(post);
   const namesHidden = useNsfwNamesHidden(post);
+  const [keptNotice, setKeptNotice] = useState<{
+    postId: number;
+    keptPostId: number;
+  } | null>(null);
+  const keptPostId = keptNotice?.postId === id ? keptNotice.keptPostId : null;
   const viewingVersion = search.version;
   const comparePair = parseCompare(search.compare);
 
@@ -783,6 +789,26 @@ function CardParts({
           sourceNote={versions.sourceNote}
         />
         <CardDownloadArea post={post} card={card.data} hideName={namesHidden} />
+        <CardFileReplace
+          post={post}
+          card={card.data}
+          postFields={fields}
+          onReplaced={(kept) =>
+            setKeptNotice(kept !== null ? { postId: id, keptPostId: kept } : null)
+          }
+        />
+        {keptPostId !== null ? (
+          <p role="status" className="rounded-xl border bg-card px-3 py-2 text-sm">
+            Old picture kept as{" "}
+            <Link
+              to="/posts/$id"
+              params={{ id: String(keptPostId) }}
+              className="text-link underline-offset-4 hover:underline"
+            >
+              post #{keptPostId}
+            </Link>
+          </p>
+        ) : null}
         <PostActions
           post={post}
           name={namesHidden ? null : card.data.name || null}

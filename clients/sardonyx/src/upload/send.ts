@@ -46,7 +46,7 @@ function body(text: string): unknown {
 }
 
 /** POST /uploads: the file put up for a while; its token, or how it ended. */
-function putUp(
+export function putUp(
   file: File,
   onProgress: (sent: number) => void,
   signal: AbortSignal,
