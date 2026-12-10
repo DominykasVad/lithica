@@ -10,9 +10,71 @@
  * - No request leaves the browser for the card's original image URLs
  * - After "Use Lithica references", images still load via `references`
  */
+import http from "node:http";
 import { expect, test } from "@playwright/test";
 import { picture, pngCard, v3Card } from "./cards.ts";
-import { ADMIN, api, logIn, upload } from "./support.ts";
+import { ADMIN, api, logIn, SITE, upload } from "./support.ts";
+
+/** Send a raw HTTP GET with an explicit Host header and return its status and CSP. */
+function fetchFrameCsp(
+  framePath: string,
+  hostHeader: string,
+): Promise<{ status: number; csp: string }> {
+  const target = new URL(SITE);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: target.hostname,
+        port: target.port || 80,
+        path: framePath,
+        method: "GET",
+        headers: { Host: hostHeader },
+      },
+      (res) => {
+        res.resume();
+        const raw = res.headers["content-security-policy"];
+        resolve({
+          status: res.statusCode ?? 0,
+          csp: Array.isArray(raw) ? raw.join("; ") : (raw ?? ""),
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+function imgSrcOf(csp: string): string | undefined {
+  for (const part of csp.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith("img-src ")) {
+      return trimmed.slice("img-src ".length).trim();
+    }
+  }
+  return undefined;
+}
+
+test("frame CSP validates Host header before putting it in img-src", async () => {
+  const normalHost = new URL(SITE).host;
+
+  const normalPlain = await fetchFrameCsp("/frame/card-text.html", normalHost);
+  expect(normalPlain.status).toBe(200);
+  expect(imgSrcOf(normalPlain.csp)).toBe(`${normalHost}/data/posts/ data:`);
+
+  const normalImages = await fetchFrameCsp("/frame/card-text-images.html", normalHost);
+  expect(normalImages.status).toBe(200);
+  expect(imgSrcOf(normalImages.csp)).toBe(`${normalHost}/data/posts/ https: data:`);
+
+  for (const badHost of ["*", "evil;img-src"]) {
+    const plain = await fetchFrameCsp("/frame/card-text.html", badHost);
+    expect(plain.status).toBe(200);
+    expect(imgSrcOf(plain.csp)).toBe("data:");
+
+    const withImages = await fetchFrameCsp("/frame/card-text-images.html", badHost);
+    expect(withImages.status).toBe(200);
+    expect(imgSrcOf(withImages.csp)).toBe("https: data:");
+  }
+});
 
 test("archived card images load from /data/posts/ in Readable and Styled, blocking other paths", async ({
   page,

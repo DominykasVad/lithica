@@ -19,6 +19,20 @@ map "" $app_csp {
     default "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 }
 
+# Validate the Host header before putting it into the frame's CSP: the raw
+# Host header goes into a security header, and a shared cache could serve one
+# client's value to others. Only a hostname (with optional port) or bracketed
+# IPv6 literal (with optional port) is accepted; anything else becomes empty.
+map $http_host $frame_image_host {
+    "~^[A-Za-z0-9.-]+(:[0-9]{1,5})?$" $http_host;
+    "~^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$" $http_host;
+    default "";
+}
+map $frame_image_host $frame_image_source {
+    "" "";
+    default "$frame_image_host/data/posts/ ";
+}
+
 # The policies of the frame styled card text is shown in (5.4b, 7.6c,
 # public/frame/card-text.html). The frame is sandboxed by the page that
 # embeds it (scripts, no same origin), and its policy lets run its one
@@ -27,16 +41,18 @@ map "" $app_csp {
 # and only this site may frame it. Without images (the default) a card may
 # show archived post images from this site and data: pictures and fonts only;
 # with images, after the viewer asked for that card, https ones too.
-# The host comes from $http_host (the request's Host header, since the image
-# doesn't know its public host) with no scheme (so it follows the page's),
-# and the /data/posts/ path limits it to post files so the frame cannot load
-# thumbnails, avatars or API endpoints. The sandbox directive keeps the page
-# sandboxed when it is opened by itself.
+# The host comes from $frame_image_host (validated from the request's Host
+# header, since the image doesn't know its public host) with no scheme (so it
+# follows the page's), and the /data/posts/ path limits it to post files so
+# the frame cannot load thumbnails, avatars or API endpoints. When the Host
+# header is rejected, $frame_image_source is empty and img-src falls back to
+# `data:` (or `https: data:`). The sandbox directive keeps the page sandboxed
+# when it is opened by itself.
 map "" $frame_csp {
-    default "default-src 'none'; script-src 'sha256-P/NIZ7dAb+VuY8V3tdu4MvXThDXC9jb93IPKHy93zlg='; style-src 'unsafe-inline'; img-src $http_host/data/posts/ data:; font-src data:; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox";
+    default "default-src 'none'; script-src 'sha256-P/NIZ7dAb+VuY8V3tdu4MvXThDXC9jb93IPKHy93zlg='; style-src 'unsafe-inline'; img-src ${frame_image_source}data:; font-src data:; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox";
 }
 map "" $frame_images_csp {
-    default "default-src 'none'; script-src 'sha256-P/NIZ7dAb+VuY8V3tdu4MvXThDXC9jb93IPKHy93zlg='; style-src 'unsafe-inline'; img-src $http_host/data/posts/ https: data:; font-src https: data:; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox";
+    default "default-src 'none'; script-src 'sha256-P/NIZ7dAb+VuY8V3tdu4MvXThDXC9jb93IPKHy93zlg='; style-src 'unsafe-inline'; img-src ${frame_image_source}https: data:; font-src https: data:; frame-ancestors 'self'; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox";
 }
 
 # The policy of an uploaded file opened by itself: it may run nothing and

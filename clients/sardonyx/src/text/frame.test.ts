@@ -67,11 +67,18 @@ describe("the frame's policy", () => {
         "allow-scripts allow-popups allow-popups-to-escape-sandbox",
       );
       const images = name === "frame_images_csp";
+      const hostPrefix = "$\u007bframe_image_source}";
       expect(directives["img-src"]).toBe(
-        images ? "$http_host/data/posts/ https: data:" : "$http_host/data/posts/ data:",
+        images ? `${hostPrefix}https: data:` : `${hostPrefix}data:`,
       );
       expect(directives["font-src"]).toBe(images ? "https: data:" : "data:");
     }
+    expect(nginx).toMatch(
+      /map \$http_host \$frame_image_host \{[\s\S]*?"~\^\[A-Za-z0-9\.-]\+\(:?\[0-9]\{1,5\}\)\?\$" \$http_host;[\s\S]*?"~\^\\\[\[0-9A-Fa-f:\.]\+\\]\(:?\[0-9]\{1,5\}\)\?\$" \$http_host;[\s\S]*?default "";/,
+    );
+    expect(nginx).toMatch(
+      /map \$frame_image_host \$frame_image_source \{\s*"" "";\s*default "\$frame_image_host\/data\/posts\/ ";/,
+    );
   });
 
   it("is sent with each of the frame's two paths, and the app's own is no weaker", () => {
