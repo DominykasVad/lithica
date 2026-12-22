@@ -99,8 +99,16 @@ function PreviewTile({
       <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border bg-muted text-center text-muted-foreground text-xs">
         {src ? (
           <>
-            {isVideo && !hidden ? (
-              <video src={src} muted playsInline className="size-full object-contain" />
+            {isVideo ? (
+              <video
+                src={src}
+                muted
+                playsInline
+                className={cn(
+                  "size-full object-contain",
+                  hidden && cn("object-cover", BLURRED),
+                )}
+              />
             ) : (
               <img
                 src={src}

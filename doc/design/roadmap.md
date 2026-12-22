@@ -13,8 +13,8 @@ cards created from data, extracted card images, card-text image archiving,
 export, file replacement and original-file deletion).
 
 1. **Phase 8, Sardonyx in sections** (`v0.6.0`) ([0009](decisions/0009-single-user-one-client.md))
-   - Library (media, picture-first) and Cards sections in one client,
-     sharing login, upload, tags, settings and admin.
+   - Library (media, picture-first), Cards and Lorebooks sections in one
+     client, sharing login, upload, tags, settings and admin.
    - Settings per account (per page, theme, Show NSFW).
    - Site settings page polish (from the 6.6 review): Save sticky at the
      bottom of the view while there are unsaved changes, and a warning

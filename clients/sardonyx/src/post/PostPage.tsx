@@ -19,6 +19,7 @@ import { LorebookParts } from "@/card/LorebookPage";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { CardsOnly } from "@/components/CardsOnly";
 import { Button } from "@/components/ui/button";
+import { formatSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { LibrarySearch } from "@/library/search";
 import { writeFilter } from "@/search/cardFilters";
@@ -65,19 +66,6 @@ function formatDate(iso: string | null | undefined): string | null {
   }
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : DATE.format(date);
-}
-
-export function formatSize(bytes: number): string {
-  const units = ["bytes", "KB", "MB", "GB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return unit === 0
-    ? `${bytes} bytes`
-    : `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
 /** A NSFW post kept out of sight: its thumbnail, blurred, under the cover. */
