@@ -1,8 +1,9 @@
 # AGENTS.md
 
 Rules and facts for any coding agent working in this repository. Read this file
-and `PLAN.md` before starting any task. `PLAN.md` says *what* to do next; this
-file says *how* to work. If they conflict, stop and ask.
+and `PLAN.md` before starting any task. Your ticket says *what* to do (see
+"Tickets"), `PLAN.md` holds the goal of the phase and the decisions to respect,
+and this file says *how* to work. If they conflict, stop and ask.
 
 ## Project
 
@@ -27,10 +28,40 @@ Never relicense, never strip headers or credits.
 
 ## Current phase
 
-Phases 0–6 of PLAN.md are finished (phase 6 ends in `v0.4.0`). Phase 7
-(cards as data) is current; its sub-phases are done in order, one
-branch and PR each. Work only on the phase PLAN.md marks as current.
-Anything not in PLAN.md is **out of scope**.
+PLAN.md marks the current phase; the phases before it are finished. A
+sub-phase is one ticket, one branch and one PR. Anything not in your ticket is
+**out of scope**.
+
+## Tickets
+
+Tasks live as tickets on a private Epiq board, reached through the `epiq` MCP
+tools. You are given one ticket's reference (like `DHRG3C6`); its description
+is your brief. If you were given no ticket, or the `epiq` tools are missing,
+stop and ask.
+
+- The board's folder is the path printed by `git config lithica.planning`, run
+  in this repository. Pass it as `repoRoot` in every Epiq call.
+- This repository is public, the board is not. Never write the board's path,
+  or anything from the board that isn't part of your change, into code, a
+  commit or a PR. Security problems you find go in a comment on your ticket,
+  never in the PR.
+- Epiq doesn't sync by itself: call `epiq_sync` before reading and after
+  writing.
+- Read the comments as well as the description. A later comment by
+  `DominykasVad` or `claude/planner` wins over the description.
+- Start: assign yourself (`self: true`), move the ticket to "In progress",
+  sync.
+- Question, or something can't be done as written: add a comment, sync, and
+  stop until it is answered.
+- Every commit body has the line `Epiq-Ref: <reference>`. Check that it is
+  still there after a rebase.
+- PR open, or review fixes pushed: add a comment that starts with
+  "Solution:", with the PR link and two or three lines, and any deviation from
+  the brief. Move the ticket to "Review" and sync. Keep comments short: no
+  logs, no tables. The full report goes in the PR description.
+- Work only with your own ticket. Don't list boards, open, create or close
+  other tickets, change a description, or move anything to "Done". Never edit
+  Epiq's files or its branch by hand.
 
 ## Layout
 
@@ -134,12 +165,13 @@ TypeScript's compiler API, which TypeScript 7 does not have.
 2. New or changed behaviour has tests. Do not delete, skip or weaken an
    existing test to make the suite pass; if a test is genuinely wrong, say so
    in the report and explain.
-3. The matching checkbox in `PLAN.md` is ticked **in the same commit** as the
-   change (never a separate "tick" commit). If you made a real decision —
-   a choice between alternatives that later work must respect — add one line
-   to the **Decision log** (see the rules there). Everything else (what you
-   did, what you left alone, observations) goes in the commit message body.
-4. Report: what changed, what you verified and how, what you did not verify.
+3. If you made a real decision — a choice between alternatives that later
+   work must respect — add one line to the **Decision log** in `PLAN.md` (see
+   the rules there), in the same commit as the change. Everything else (what
+   you did, what you left alone, observations) goes in the commit message
+   body.
+4. Report, in the PR description: what changed, what you verified and how,
+   what you did not verify.
 5. Each commit passes the checks on its own. Run the fast checks (lint,
    format, types, the tests the commit touches) before every commit, and
    never commit while a test run is going. Before the first push, run the
@@ -151,8 +183,8 @@ TypeScript's compiler API, which TypeScript 7 does not have.
 
 Points 1 to 5 are written for the server. For the client the same holds with
 the client's tools: lint, format check, typecheck, tests, the API types
-check and the build pass, and the PLAN.md tick is in the same commit. CI runs
-them in `.github/workflows/ci-sardonyx.yml`.
+check and the build pass. CI runs them in
+`.github/workflows/ci-sardonyx.yml`.
 
 ## Hard rules
 
@@ -178,14 +210,14 @@ them in `.github/workflows/ci-sardonyx.yml`.
   only when the change touches its paths
   (`.github/workflows/ci-server.yml` for the server,
   `.github/workflows/ci-sardonyx.yml` for the client).
-- Do one PLAN.md task per change set. No drive-by refactors, renames or
-  reformatting outside the task.
-- If a task needs a decision PLAN.md does not cover (a new dependency, a
-  schema change not described, an API change, a security trade-off), stop and
-  ask. Do not pick silently.
+- Do only what your ticket asks. No drive-by refactors, renames or
+  reformatting outside it.
+- If a task needs a decision that neither the ticket nor PLAN.md covers (a new
+  dependency, a schema change not described, an API change, a security
+  trade-off), stop and ask. Do not pick silently.
 - Mechanical changes (renames, reformatting) go in their own commits, never
   mixed with behaviour changes.
-- Fix branches (`fix-*`) add no sections or checkboxes to PLAN.md; a fix
+- Fix branches (`fix-*`) add no sections to PLAN.md; a fix
   may add a decision-log line when it makes a real decision.
 
 ### API compatibility
@@ -342,7 +374,7 @@ The design is a direction, not a spec:
 
 ## Reference
 
-- `PLAN.md` — phases, tasks, decisions, open questions.
+- `PLAN.md` — phases, their goals and done-when criteria, decisions.
 - `ANALYSIS.md` — snapshot analysis of the codebase at the fork point. Local only (git-ignored); may be absent in a fresh clone.
 - `doc/openapi.json` — the API contract (generated; see "API compatibility").
 - `doc/API.md` — how the API works: authentication, uploads, errors, resources, search syntax.

@@ -4,9 +4,11 @@ Roadmap for turning this szurubooru fork into **Lithica**, a booru engine
 with support for optional modules.
 How to work is in `AGENTS.md`. Background is in `ANALYSIS.md` (local only, may be absent).
 
-Scope: **server modernisation, phases 0–3**, ending in release tag `v0.1.0`.
+**Current phase: 8, Sardonyx in sections.**
 
-Tick a box only when the task meets the definition of done in AGENTS.md.
+This file holds the decisions, and each phase's goal, sub-phases and done-when
+criteria. The tasks of a sub-phase are in its ticket on a private board
+(AGENTS.md, "Tickets").
 
 ---
 
@@ -457,52 +459,29 @@ and Styled modes, and export/replace/delete UI.
 - The decisions of the phase are in the sections above: Cards as data,
   Intentional API changes (phase 7).
 
-### 7.7 Release `v0.5.0`
-- [x] `doc/UPGRADING.md` 0.4.0 → 0.5.0: the conversion and its duration, lorebooks as their own kind, cards from data and JSON uploads, versions and retention, archiving and its settings, export forms. Version, images, release.
+## Phase 8 — Sardonyx in sections (current)
 
-## Phase 8 — Sardonyx in sections
+Goal: one client with a Library section (media, picture-first), a Cards
+section and a Lorebooks section, sharing login, upload, tags, settings and
+admin; settings per account. Design: decision 0009 (which supersedes 0007) in
+[doc/design/decisions](doc/design/decisions/).
 
-Goal: one client with a Library section (media, picture-first) and a Cards
-section, sharing login, upload, tags, settings and admin; settings per
-account. Ends in release `v0.6.0`. Design: decision 0009 (which supersedes
-0007) in [doc/design/decisions](doc/design/decisions/).
+- **8.1 Shell with sections:** navigation, and a list per section. A post
+  keeps `/posts/<id>` whatever its kind.
+- **8.2 Library section:** a picture-first grid and media page.
+- **8.3 Settings per account:** per page, theme and Show NSFW, kept on the
+  server.
+- **8.4 Release `v0.6.0`.**
 
-### 8.1 Shell with sections
-- [ ] Navigation with two sections, Library and Cards, plus what they share (upload, tags, admin). A section shows only when its module and feature switches are on (`GET /info`).
-- [ ] Library lists `media` posts, Cards lists `card` posts (6.2 kinds). The current `/posts` addresses keep working (redirect to the section the post or search belongs to), so saved links and the browser tests' paths survive.
-- [ ] The card filters belong to Cards only; search, completion, paging/auto load and the tile code are shared, not copied.
-- [ ] Left over from the 7.6d review (#79), in this sub-phase's first commit: `formatSize` moves out of `PostPage.tsx` into a shared helper (circular import with `CardFileDelete.tsx`); the replace dialog shows a video picture as a video (or its poster) under the NSFW cover, not as an `<img>`; the delete-original panel gets `aria-describedby` like Delete post's.
-
-### 8.2 Library section
-- [ ] A picture-first grid (denser tiles, no card captions) and a media post page focused on the picture: fit and full size, keyboard previous/next within the search, the facts and tags beside it.
-- [ ] The same privileges, NSFW blur, editing and delete as the card side, from the same components.
-
-### 8.3 Settings per account
-- [ ] Server: a small per-account preferences API (the account's own values only; multi-user-ready by design, no sharing or management screens).
-- [ ] Per page, theme and Show NSFW stored per account when logged in; the browser keeps them when logged out, as now.
-
-### 8.4 Release `v0.6.0`
-- [ ] `doc/UPGRADING.md` 0.5.0 → 0.6.0: sections, the redirects from `/posts`, preferences per account. Version, images, release.
-
-**Done when:** with cards on, Library shows only pictures and videos and Cards only cards; with cards off, Cards isn't offered and Library works alone; an old `/posts?q=…` link lands in the right section; per page, theme and Show NSFW follow the account to another browser after login.
+**Done when:** with cards on, Library shows only pictures and videos, Cards only cards and Lorebooks only lorebooks; with cards off, Cards and Lorebooks aren't offered and Library works alone; an old `/posts?q=…` link lands in the right section; per page, theme and Show NSFW follow the account to another browser after login.
 
 ## Phase 9 — Card editor
 
-Goal: editing cards and lorebooks in Sardonyx. Ends in release `v0.7.0`.
+Goal: editing cards and lorebooks in Sardonyx.
 Design: decisions 0005, 0010 and 0011 in [doc/design/decisions](doc/design/decisions/).
 
-### 9.1 Sardonyx editor
-- [ ] Making a card from nothing and editing every card field, greetings (add, remove, order) and linked lorebooks, with Readable/Styled preview of what is written; editing lorebooks and their entries on their own pages.
-- [ ] An image picker that searches the library and inserts the image as Markdown with its Lithica reference, relating it to the card on save.
-- [ ] Unsaved changes are kept on leaving the page by mistake; a conflict with another edit (version) is shown as in 5.6.
-
-### 9.2 Release `v0.7.0`
-- [ ] `doc/UPGRADING.md` 0.6.0 → 0.7.0. Version, images, release.
+- **9.1 Sardonyx editor:** making and editing cards and lorebooks, with an
+  image picker that searches the library.
+- **9.2 Release `v0.7.0`.**
 
 **Done when:** a new card is made in Sardonyx from nothing, with a greeting holding a picture chosen from the library and a linked lorebook, and exports as a CHARX that SillyTavern and Lumiverse open with the picture and the book.
-
----
-
-## Open questions
-
-- None.
