@@ -7,7 +7,7 @@ import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
 import { fetchPosts } from "./posts";
 import { Failed, NoResults, PastTheEnd, ResultsBar } from "./ResultsBar";
-import { librarySearch } from "./search";
+import { type ListSection, librarySearch } from "./search";
 
 // how many placeholder tiles stand in for a page while it loads
 const PLACEHOLDERS = 12;
@@ -18,12 +18,14 @@ const PLACEHOLDERS = 12;
  * page.
  */
 export function PagedResults({
+  section,
   q,
   at,
   size,
   fields,
   onPerPage,
 }: {
+  section: ListSection;
   q: string;
   at: number;
   size: 50 | 100;
@@ -39,13 +41,13 @@ export function PagedResults({
   useEffect(() => {
     if (offset !== at) {
       navigate({
-        to: "/posts",
+        to: section.to,
         search: librarySearch(q, offset),
         replace: true,
         resetScroll: false,
       });
     }
-  }, [navigate, q, at, offset]);
+  }, [navigate, section.to, q, at, offset]);
 
   const page = useQuery({
     queryKey: ["posts", "page", q, offset, size, fields],
@@ -89,14 +91,14 @@ export function PagedResults({
       </div>
       {page.isSuccess && results.length === 0 ? (
         total ? (
-          <PastTheEnd q={q} />
+          <PastTheEnd to={section.to} q={q} />
         ) : (
           <NoResults q={q} />
         )
       ) : null}
       {total ? (
         <Paging
-          list={{ to: "/posts", searchAt: (at) => librarySearch(q, at) }}
+          list={{ to: section.to, searchAt: (at) => librarySearch(q, at) }}
           page={offset / size}
           size={size}
           total={total}

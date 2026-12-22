@@ -81,7 +81,10 @@ export const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/posts",
   validateSearch: validateLibrarySearch,
-  component: Library,
+  component: function LibraryPage() {
+    const search = libraryRoute.useSearch();
+    return <Library section={{ name: "Library", to: "/posts" }} search={search} />;
+  },
 });
 
 export const postRoute = createRoute({

@@ -9,7 +9,7 @@ import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
 import { BATCH, fetchPosts, type Post } from "./posts";
 import { Failed, NoResults, ResultsBar } from "./ResultsBar";
-import { librarySearch } from "./search";
+import { type ListSection, librarySearch } from "./search";
 
 const PLACEHOLDERS = 12;
 // how long scrolling rests before the position is written into the URL
@@ -35,11 +35,13 @@ const AHEAD = 1;
  * before, not to where this one was scrolled.
  */
 export function AutoResults({
+  section,
   q,
   at,
   fields,
   onPerPage,
 }: {
+  section: ListSection;
   q: string;
   at: number;
   fields: string;
@@ -213,14 +215,14 @@ export function AutoResults({
     const timer = setTimeout(() => {
       written.current = firstVisible;
       navigate({
-        to: "/posts",
+        to: section.to,
         search: librarySearch(q, firstVisible),
         replace: true,
         resetScroll: false,
       });
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [firstVisible, total, q, navigate]);
+  }, [firstVisible, total, section.to, q, navigate]);
 
   // a batch in view that could not be loaded; the rows of the others stay
   const failed = batches.filter(

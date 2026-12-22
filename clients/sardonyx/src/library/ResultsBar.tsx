@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
+import type { ListRoute } from "./search";
 
 const LABELS: Record<string, string> = { 50: "50", 100: "100", auto: "Auto load" };
 
@@ -62,12 +63,12 @@ export function NoResults({ q }: { q: string }) {
   );
 }
 
-export function PastTheEnd({ q }: { q: string }) {
+export function PastTheEnd({ to, q }: { to: ListRoute; q: string }) {
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
       <p>This page is past the end of the results.</p>
       <Link
-        to="/posts"
+        to={to}
         search={{ q: q || undefined }}
         className="text-link underline-offset-4 hover:underline"
       >

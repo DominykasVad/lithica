@@ -1,3 +1,10 @@
+export type ListRoute = "/posts";
+
+export interface ListSection {
+  readonly name: string;
+  readonly to: ListRoute;
+}
+
 /**
  * Where the library is, in its URL: `q`, the query text (none: every
  * post), and `at`, the offset of the first result shown (none: 0). The URL

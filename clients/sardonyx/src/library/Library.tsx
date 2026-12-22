@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { infoQuery } from "@/app/info";
 import { CardsOnly } from "@/components/CardsOnly";
@@ -11,7 +11,7 @@ import { PagedResults } from "./PagedResults";
 import { type PerPage, usePerPage } from "./perPage";
 import { tileFields } from "./posts";
 import { SearchBox } from "./SearchBox";
-import { librarySearch } from "./search";
+import { type LibrarySearch, type ListSection, librarySearch } from "./search";
 
 function filterCount(count: number): string {
   return count ? `Filters (${count})` : "Filters";
@@ -21,8 +21,14 @@ function filterCount(count: number): string {
  * The library: the search line, the card filters on a site with cards, and
  * the results, a page at a time or loaded as they are scrolled to.
  */
-export function Library() {
-  const { q = "", at = 0 } = useSearch({ from: "/posts" });
+export function Library({
+  section,
+  search: urlSearch,
+}: {
+  section: ListSection;
+  search: LibrarySearch;
+}) {
+  const { q = "", at = 0 } = urlSearch;
   const navigate = useNavigate();
   const [perPage, setPerPage] = usePerPage();
   const info = useQuery(infoQuery);
@@ -40,7 +46,7 @@ export function Library() {
 
   // a new search is a new page of history, from the start
   const search = (query: string) => {
-    navigate({ to: "/posts", search: librarySearch(query) });
+    navigate({ to: section.to, search: librarySearch(query) });
   };
 
   // a change of mode keeps the place: page mode moves it to its page start
@@ -52,7 +58,7 @@ export function Library() {
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-4 py-6 sm:px-8">
-      <h1 className="sr-only">Library</h1>
+      <h1 className="sr-only">{section.name}</h1>
       <SearchBox value={draft} onChange={setDraft} onSubmit={() => search(draft)}>
         <CardsOnly>
           <Button
@@ -81,6 +87,7 @@ export function Library() {
             perPage === "auto" ? (
               <AutoResults
                 key={`${q}\n${fields}`}
+                section={section}
                 q={q}
                 at={at}
                 fields={fields}
@@ -88,6 +95,7 @@ export function Library() {
               />
             ) : (
               <PagedResults
+                section={section}
                 q={q}
                 at={at}
                 size={perPage}

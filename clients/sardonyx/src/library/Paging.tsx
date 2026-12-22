@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import type { ListRoute } from "./search";
 
 // pages either side of the current one that get a number
 const AROUND = 2;
@@ -11,7 +12,7 @@ const step =
 
 /** The list a pager moves in: its page, and its search at an offset. */
 export interface PagedList {
-  to: "/posts" | "/tags" | "/posts/$id";
+  to: ListRoute | "/tags" | "/posts/$id";
   params?: Record<string, string>;
   searchAt(offset: number): object;
 }
