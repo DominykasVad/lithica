@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { Section } from "@/app/sections";
 import { Button } from "@/components/ui/button";
 import { type Captions, GAP, useTileLayout, withCaptions } from "./layout";
 import { PostTile, TilePlaceholder } from "./PostTile";
@@ -37,12 +38,16 @@ const AHEAD = 1;
 export function AutoResults({
   section,
   q,
+  apiQuery,
+  others,
   at,
   fields,
   onPerPage,
 }: {
   section: ListSection;
   q: string;
+  apiQuery: string;
+  others: readonly Section[];
   at: number;
   fields: string;
   onPerPage(next: PerPage): void;
@@ -61,9 +66,9 @@ export function AutoResults({
 
   const batches = useQueries({
     queries: asked.map((batch) => ({
-      queryKey: ["posts", "auto", q, fields, batch * BATCH],
+      queryKey: ["posts", "auto", section.to, apiQuery, fields, batch * BATCH],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        fetchPosts(q, batch * BATCH, BATCH, fields, signal),
+        fetchPosts(apiQuery, batch * BATCH, BATCH, fields, signal),
       // scrolling back to a batch shows it as it was, without asking again
       staleTime: 60_000,
     })),
@@ -234,7 +239,13 @@ export function AutoResults({
   const pending = total === null && batches.every((batch) => batch.isPending);
   return (
     <>
-      <ResultsBar total={total} perPage="auto" onPerPage={onPerPage} />
+      <ResultsBar
+        total={total}
+        perPage="auto"
+        onPerPage={onPerPage}
+        q={q}
+        others={others}
+      />
       {pending ? (
         <div className="flex flex-wrap" style={{ gap: GAP }}>
           {Array.from({ length: PLACEHOLDERS }, (_, i) => (

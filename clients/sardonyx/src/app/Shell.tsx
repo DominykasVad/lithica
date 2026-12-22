@@ -4,6 +4,7 @@ import {
   Navigate,
   Outlet,
   useLocation,
+  useMatch,
   useNavigate,
 } from "@tanstack/react-router";
 import {
@@ -21,7 +22,6 @@ import { useState } from "react";
 import { ApiError } from "@/api/errors";
 import { useAuth } from "@/auth/AuthProvider";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
-import { CardsOnly } from "@/components/CardsOnly";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,10 +35,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { infoQuery } from "./info";
+import { postFields, postQuery } from "@/post/queries";
+import { infoQuery, useModules } from "./info";
 import { Login } from "./Login";
 import { useShowNsfw } from "./nsfw";
 import { useCanUpload, usePrivileges } from "./privileges";
+import {
+  availableSections,
+  type Section,
+  type SectionPath,
+  sectionOfPost,
+} from "./sections";
 import { type Theme, useTheme } from "./theme";
 
 /** How this browser shows the site: the theme, and whether NSFW posts are shown. */
@@ -151,7 +158,7 @@ function UserMenu() {
 /** Upload, for those who may: the link is not there for anyone else. */
 function UploadLink() {
   return useCanUpload() ? (
-    <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
+    <Button asChild variant="ghost" size="sm" className="max-md:hidden">
       <Link to="/upload" activeProps={{ "aria-current": "page" }}>
         Upload
       </Link>
@@ -166,7 +173,7 @@ function useCanListTags(): boolean {
 
 function TagsLink() {
   return useCanListTags() ? (
-    <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
+    <Button asChild variant="ghost" size="sm" className="max-md:hidden">
       <Link to="/tags" activeProps={{ "aria-current": "page" }}>
         Tags
       </Link>
@@ -174,8 +181,41 @@ function TagsLink() {
   ) : null;
 }
 
-/** The pages of the navigation, folded into one button on a phone. */
-function NavMenu() {
+/**
+ * The current section for `aria-current="page"`: the section whose list is
+ * open, or on `/posts/$id` the section of the loaded post's kind.
+ */
+function useActiveSection(sections: readonly Section[]): SectionPath | null {
+  const location = useLocation();
+  const modules = useModules();
+  const hasCards = modules.includes("cards");
+  const postMatch = useMatch({ from: "/posts/$id", shouldThrow: false });
+  const postId = postMatch ? Number(postMatch.params.id) : Number.NaN;
+  const validPostId = Number.isSafeInteger(postId) && postId > 0;
+  // reads the post cached by PostPage without firing a request of its own
+  const post = useQuery({
+    ...postQuery(validPostId ? postId : 0, postFields(hasCards)),
+    enabled: false,
+  });
+
+  const direct = sections.find((section) => section.to === location.pathname);
+  if (direct) {
+    return direct.to;
+  }
+  if (validPostId && post.data) {
+    return sectionOfPost(post.data, modules).to;
+  }
+  return null;
+}
+
+/** The pages of the navigation, folded into one button below md. */
+function NavMenu({
+  sections,
+  activeSection,
+}: {
+  sections: readonly Section[];
+  activeSection: SectionPath | null;
+}) {
   const canUpload = useCanUpload();
   const canListTags = useCanListTags();
   return (
@@ -185,28 +225,43 @@ function NavMenu() {
           variant="ghost"
           size="icon"
           aria-label="Menu"
-          className="shrink-0 sm:hidden"
+          className="shrink-0 md:hidden"
         >
           <Menu />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuItem asChild>
-          <Link to="/" activeOptions={{ exact: true }}>
+          <Link
+            to="/"
+            activeOptions={{ exact: true }}
+            activeProps={{ "aria-current": "page" }}
+          >
             Home
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link to="/posts">Library</Link>
-        </DropdownMenuItem>
+        {sections.map((section) => (
+          <DropdownMenuItem key={section.to} asChild>
+            <Link
+              to={section.to}
+              aria-current={activeSection === section.to ? "page" : undefined}
+            >
+              {section.name}
+            </Link>
+          </DropdownMenuItem>
+        ))}
         {canListTags ? (
           <DropdownMenuItem asChild>
-            <Link to="/tags">Tags</Link>
+            <Link to="/tags" activeProps={{ "aria-current": "page" }}>
+              Tags
+            </Link>
           </DropdownMenuItem>
         ) : null}
         {canUpload ? (
           <DropdownMenuItem asChild>
-            <Link to="/upload">Upload</Link>
+            <Link to="/upload" activeProps={{ "aria-current": "page" }}>
+              Upload
+            </Link>
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
@@ -261,6 +316,9 @@ function LockedOut() {
 /** Every page: the header with the name, the navigation and the user, then the page. */
 export function Shell() {
   const auth = useAuth();
+  const modules = useModules();
+  const sections = availableSections(modules);
+  const activeSection = useActiveSection(sections);
   const lockedOut = useLockedOut();
   // nothing of a page is drawn (or asked for) before the site has said
   // whether it is closed
@@ -268,7 +326,7 @@ export function Shell() {
   return (
     <div className="min-h-svh bg-background text-foreground">
       <header className="border-b">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2 sm:gap-4">
+        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2 md:gap-3">
           <Link to="/" className="flex shrink-0 items-center gap-2 font-semibold">
             <Logo className="size-7" />
             Sardonyx
@@ -277,8 +335,8 @@ export function Shell() {
             <span className="flex-1" />
           ) : (
             <nav aria-label="Main" className="flex flex-1 items-center gap-1 text-sm">
-              <NavMenu />
-              <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
+              <NavMenu sections={sections} activeSection={activeSection} />
+              <Button asChild variant="ghost" size="sm" className="max-md:hidden">
                 <Link
                   to="/"
                   activeOptions={{ exact: true }}
@@ -287,18 +345,24 @@ export function Shell() {
                   Home
                 </Link>
               </Button>
-              <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
-                <Link to="/posts" activeProps={{ "aria-current": "page" }}>
-                  Library
-                </Link>
-              </Button>
+              {sections.map((section) => (
+                <Button
+                  key={section.to}
+                  asChild
+                  variant="ghost"
+                  size="sm"
+                  className="max-md:hidden"
+                >
+                  <Link
+                    to={section.to}
+                    aria-current={activeSection === section.to ? "page" : undefined}
+                  >
+                    {section.name}
+                  </Link>
+                </Button>
+              ))}
               <TagsLink />
               <UploadLink />
-              <CardsOnly>
-                <span className="rounded-full bg-accent px-2 max-sm:hidden py-0.5 text-accent-foreground text-xs">
-                  Character cards
-                </span>
-              </CardsOnly>
             </nav>
           )}
           <DisplayMenu />

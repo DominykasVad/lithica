@@ -1,20 +1,25 @@
 import { Link } from "@tanstack/react-router";
+import type { Section } from "@/app/sections";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
-import type { ListRoute } from "./search";
+import { type ListRoute, librarySearch } from "./search";
 
 const LABELS: Record<string, string> = { 50: "50", 100: "100", auto: "Auto load" };
 
-/** How many results there are, and the choice of how to list them. */
+/** How many results there are, links to the other sections, and the list mode. */
 export function ResultsBar({
   total,
   perPage,
   onPerPage,
+  q = "",
+  others = [],
 }: {
   total: number | null;
   perPage: PerPage;
   onPerPage(next: PerPage): void;
+  q?: string;
+  others?: readonly Section[];
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -28,6 +33,24 @@ export function ResultsBar({
           </>
         )}
       </p>
+      {q.trim() && others.length > 0 ? (
+        <nav
+          aria-label="Same search in"
+          className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
+        >
+          <span>Same search in</span>
+          {others.map((other) => (
+            <Link
+              key={other.to}
+              to={other.to}
+              search={librarySearch(q)}
+              className="text-link underline-offset-4 hover:underline"
+            >
+              {other.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
       <label className="ml-auto flex items-center gap-2 text-sm">
         Per page
         <select
