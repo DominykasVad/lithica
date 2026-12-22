@@ -128,3 +128,26 @@ export function kindRedirect(
   }
   return { section, query: replaceToken(query, only, null).trim() };
 }
+
+const CARD_TOKEN_KEYS = new Set([
+  "card-creator",
+  "card-spec",
+  "card-format",
+  "card-lorebook",
+  "card-greetings",
+]);
+
+/**
+ * Rule 3 for `/posts` redirects: true when `query` has any non-negated
+ * card-* search token (including `-min` or `-max` range forms).
+ */
+export function hasCardToken(query: string): boolean {
+  return tokens(query).some((token) => {
+    const { negated, key } = parts(token.text);
+    if (negated || key === null) {
+      return false;
+    }
+    const base = key.replace(/-(?:min|max)$/, "");
+    return CARD_TOKEN_KEYS.has(base);
+  });
+}

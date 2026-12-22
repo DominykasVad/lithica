@@ -121,7 +121,7 @@ describe("app tokens on the account page", () => {
     expect(view.router.state.location.href).not.toContain(VALUE);
 
     // leaving the view forgets it
-    await view.router.navigate({ to: "/posts" });
+    await view.router.navigate({ to: "/library" });
     await view.router.navigate({ to: "/account" });
     expect(
       await screen.findByRole("button", { name: "Make the token" }),

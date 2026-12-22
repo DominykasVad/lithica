@@ -11,6 +11,7 @@ import { Login } from "./app/Login";
 import { NotFound, Shell } from "./app/Shell";
 import { CARDS_SECTION, LIBRARY_SECTION, LOREBOOKS_SECTION } from "./app/sections";
 import { Library } from "./library/Library";
+import { PostsRedirect } from "./library/PostsRedirect";
 import { validateLibrarySearch } from "./library/search";
 import { validatePostSearch } from "./post/search";
 import { validateTagsSearch } from "./tags/search";
@@ -116,15 +117,9 @@ export const postsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/posts",
   validateSearch: validateLibrarySearch,
-  component: function LegacyPostsPage() {
+  component: function PostsRedirectPage() {
     const search = postsRoute.useSearch();
-    return (
-      <Library
-        key="/posts"
-        section={{ name: "Library", to: "/posts", kind: "media", module: null }}
-        search={search}
-      />
-    );
+    return <PostsRedirect search={search} />;
   },
 });
 

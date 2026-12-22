@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   availableSections,
   CARDS_SECTION,
+  hasCardToken,
   kindRedirect,
   LIBRARY_SECTION,
   LOREBOOKS_SECTION,
@@ -68,5 +69,42 @@ describe("kindRedirect (rule 2)", () => {
     expect(kindRedirect("kind:card*", SECTIONS)).toBeNull();
     expect(kindRedirect("sea", SECTIONS)).toBeNull();
     expect(kindRedirect("kind:card", [LIBRARY_SECTION])).toBeNull();
+  });
+});
+
+describe("hasCardToken (rule 3)", () => {
+  it("matches any non-negated card-* filter token including -min and -max forms", () => {
+    for (const query of [
+      "card-creator:ashwyn",
+      "sea card-spec:v2",
+      "card-format:png,charx",
+      "card-lorebook:yes",
+      "card-greetings:2..",
+      "card-greetings-min:2",
+      "card-greetings-max:5",
+      "CARD-SPEC:V3",
+      "-card-spec:v1 card-format:charx",
+    ]) {
+      expect(hasCardToken(query), query).toBe(true);
+    }
+  });
+
+  it("ignores negated tokens, plain tags and unrelated keys", () => {
+    for (const query of [
+      "",
+      "sea -nsfw",
+      "-card-creator:ashwyn",
+      "-card-spec:v2",
+      "-card-format:png",
+      "-card-lorebook:yes",
+      "-card-greetings:2..",
+      "-card-greetings-min:2",
+      "-card-greetings-max:5",
+      "card-spec",
+      "card-other:1",
+      "kind:card",
+    ]) {
+      expect(hasCardToken(query), query).toBe(false);
+    }
   });
 });

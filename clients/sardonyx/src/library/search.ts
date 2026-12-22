@@ -1,6 +1,6 @@
 import type { SectionKind, SectionPath } from "@/app/sections";
 
-export type ListRoute = SectionPath | "/posts";
+export type ListRoute = SectionPath;
 
 export interface ListSection {
   readonly name: string;
