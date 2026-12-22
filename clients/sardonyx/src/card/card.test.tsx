@@ -26,7 +26,7 @@ describe("the card viewer", () => {
     const side = within(aside as HTMLElement);
     expect(side.getByRole("link", { name: "Ann Marie" })).toHaveAttribute(
       "href",
-      `/posts?q=${encodeURIComponent("card-creator:Ann*Marie")}`,
+      `/cards?q=${encodeURIComponent("card-creator:Ann*Marie")}`,
     );
     expect(aside).toHaveTextContent("version 1.4");
     const fact = (label: string) =>
@@ -187,12 +187,12 @@ describe("the card viewer", () => {
     expect(panel).toHaveTextContent("Content of entry 2.");
     expect(
       within(panel).getByRole("link", { name: "The Gullrock Ledger" }),
-    ).toHaveAttribute("href", "/posts/12?q=sea");
+    ).toHaveAttribute("href", "/posts/12");
     expect(
       within(panel).getByRole("link", {
         name: "Open the full lorebook (25 entries) →",
       }),
-    ).toHaveAttribute("href", "/posts/12?q=sea");
+    ).toHaveAttribute("href", "/posts/12");
   });
 
   it("lists multiple linked lorebooks in order and omits the single-book link", async () => {
@@ -212,8 +212,8 @@ describe("the card viewer", () => {
     ).toBeInTheDocument();
     const links = within(panel).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["The Gullrock Ledger", "/posts/12?q=sea"],
-      ["Harbour Notes", "/posts/13?q=sea"],
+      ["The Gullrock Ledger", "/posts/12"],
+      ["Harbour Notes", "/posts/13"],
     ]);
     expect(
       within(panel).queryByRole("link", { name: /Open the full lorebook/ }),
@@ -401,19 +401,19 @@ describe("the card viewer", () => {
     const expressions = within(panel).getByRole("region", { name: "Expressions" });
     expect(within(expressions).getByText("happy")).toBeInTheDocument();
     const exprLink = within(expressions).getByRole("link", { name: "happy" });
-    expect(exprLink).toHaveAttribute("href", "/posts/203?q=sea");
+    expect(exprLink).toHaveAttribute("href", "/posts/203");
     expect(exprLink.querySelector("img")).toHaveAttribute("loading", "lazy");
 
     // Post 202 appears in both Alternate avatars and Gallery
     const alts = within(panel).getByRole("region", { name: "Alternate avatars" });
     expect(within(alts).getByRole("link", { name: "Post 202" })).toHaveAttribute(
       "href",
-      "/posts/202?q=sea",
+      "/posts/202",
     );
     const gallery = within(panel).getByRole("region", { name: "Gallery" });
     expect(within(gallery).getByRole("link", { name: "Post 202" })).toHaveAttribute(
       "href",
-      "/posts/202?q=sea",
+      "/posts/202",
     );
 
     // NSFW image in Archived from the text is blurred until revealed

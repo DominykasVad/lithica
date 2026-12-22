@@ -4,7 +4,6 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { LibrarySearch } from "@/library/search";
 import { type Card, type CardVersion, typedRelationsQuery } from "@/post/queries";
 import {
   type CardImageMap,
@@ -227,13 +226,7 @@ function Examples({ text }: { text: string }) {
   );
 }
 
-function LorebookTab({
-  card,
-  from,
-}: {
-  card: Card | CardVersion;
-  from: LibrarySearch;
-}) {
+function LorebookTab({ card }: { card: Card | CardVersion }) {
   const lorebook = card.lorebook;
   const books = card.lorebooks ?? [];
   const entries = lorebook?.entries ?? [];
@@ -270,7 +263,6 @@ function LorebookTab({
                 <Link
                   to="/posts/$id"
                   params={{ id: String(book.id) }}
-                  search={from}
                   className="font-medium text-link underline-offset-4 hover:underline"
                 >
                   {book.name || "Unnamed lorebook"}
@@ -302,7 +294,6 @@ function LorebookTab({
         <Link
           to="/posts/$id"
           params={{ id: String(singleBook.id) }}
-          search={from}
           className="font-medium text-link underline-offset-4 hover:underline"
         >
           Open the full lorebook ({formatNumber(entries.length)} entries) →
@@ -320,7 +311,6 @@ export function CardViewer({
   card,
   tab,
   onTab,
-  from,
   isVersion = false,
   versionCount = 0,
   versionsPanel,
@@ -330,7 +320,6 @@ export function CardViewer({
   card: Card | CardVersion;
   tab: string | undefined;
   onTab(tab: string): void;
-  from: LibrarySearch;
   isVersion?: boolean;
   versionCount?: number;
   versionsPanel?: ReactNode;
@@ -421,10 +410,10 @@ export function CardViewer({
                 />
               </TabsContent>
               <TabsContent value="lorebook">
-                <LorebookTab card={card} from={from} />
+                <LorebookTab card={card} />
               </TabsContent>
               <TabsContent value="images">
-                <CardImagesTab groups={imageGroups} from={from} />
+                <CardImagesTab groups={imageGroups} />
               </TabsContent>
               {!isVersion ? (
                 <TabsContent value="image-links">
@@ -433,7 +422,6 @@ export function CardViewer({
                     card={card as Card}
                     currentVersionNumber={currentVersionNumber}
                     onReloadVersions={onReloadVersions ?? (() => {})}
-                    from={from}
                   />
                 </TabsContent>
               ) : null}

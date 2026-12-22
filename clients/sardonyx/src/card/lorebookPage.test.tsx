@@ -81,12 +81,12 @@ describe("the lorebook page", () => {
     expect(screen.getByTestId("lorebook-entries").style.height).toBe(
       `${2500 * CLOSED}px`,
     );
-    // the way back: to the library, keeping the search
+    // the way back: to Lorebooks, keeping the search
     const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
     expect(crumbs.getByText("The Gullrock Ledger")).toBeInTheDocument();
-    expect(crumbs.getByRole("link", { name: "Back to library" })).toHaveAttribute(
+    expect(crumbs.getByRole("link", { name: "Back to Lorebooks" })).toHaveAttribute(
       "href",
-      "/posts?q=sea",
+      "/lorebooks?q=sea",
     );
   });
 
@@ -241,12 +241,13 @@ describe("the lorebook page", () => {
       lorebook: null,
     }));
     const sent = lorebookSite({ lorebook: bigBook(5), cardIds: ids, cards });
-    renderApp("/posts/12");
+    renderApp("/posts/12?q=sea&at=50");
     const section = await screen.findByRole("region", { name: "Linked cards" });
     expect(
       within(section).getByRole("heading", { name: "Linked cards (55)" }),
     ).toBeInTheDocument();
-    expect(await within(section).findByText("Card 101")).toBeInTheDocument();
+    const firstCard = await within(section).findByRole("link", { name: /Card 101/ });
+    expect(firstCard).toHaveAttribute("href", "/posts/101");
     expect(within(section).queryByText("Card 151")).toBeNull();
     const firstQuery = sent.find((one) => one.path.startsWith("/posts?"))?.path ?? "";
     expect(decodeURIComponent(firstQuery)).toContain("listed:any");

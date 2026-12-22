@@ -6,7 +6,6 @@ import { asApiError, unwrap } from "@/api/errors";
 import { usePrivileges } from "@/app/privileges";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
-import type { LibrarySearch } from "@/library/search";
 import type { ArchivedLink, Card, CardImagePost, ImageReference } from "@/post/queries";
 import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
 import { formatVersionDate } from "@/versions/VersionList";
@@ -50,7 +49,7 @@ export function linkStatusText(link: ArchivedLink): string {
   return "Not archived yet";
 }
 
-function PostThumbnail({ post, from }: { post: CardImagePost; from: LibrarySearch }) {
+function PostThumbnail({ post }: { post: CardImagePost }) {
   if (post.id == null) {
     return null;
   }
@@ -58,7 +57,6 @@ function PostThumbnail({ post, from }: { post: CardImagePost; from: LibrarySearc
     <Link
       to="/posts/$id"
       params={{ id: String(post.id) }}
-      search={from}
       aria-label={`Post ${post.id}`}
       className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -76,7 +74,7 @@ function PostThumbnail({ post, from }: { post: CardImagePost; from: LibrarySearc
   );
 }
 
-function LinkRow({ link, from }: { link: ArchivedLink; from: LibrarySearch }) {
+function LinkRow({ link }: { link: ArchivedLink }) {
   const url = link.url ?? "";
   const attempts = link.attempts ?? 0;
   const lastAttempt = formatVersionDate(link.lastAttemptTime);
@@ -108,19 +106,13 @@ function LinkRow({ link, from }: { link: ArchivedLink; from: LibrarySearch }) {
         </div>
       </div>
       {link.status === "archived" && link.post ? (
-        <PostThumbnail post={link.post} from={from} />
+        <PostThumbnail post={link.post} />
       ) : null}
     </li>
   );
 }
 
-function ReferenceRow({
-  reference,
-  from,
-}: {
-  reference: ImageReference;
-  from: LibrarySearch;
-}) {
+function ReferenceRow({ reference }: { reference: ImageReference }) {
   const id = reference.id;
   return (
     <li className="flex items-center justify-between gap-4 px-4 py-3">
@@ -133,7 +125,7 @@ function ReferenceRow({
           <span className="text-muted-foreground text-xs">Post not available</span>
         ) : null}
       </div>
-      {reference.post ? <PostThumbnail post={reference.post} from={from} /> : null}
+      {reference.post ? <PostThumbnail post={reference.post} /> : null}
     </li>
   );
 }
@@ -147,13 +139,11 @@ export function CardImageLinksTab({
   card,
   currentVersionNumber,
   onReloadVersions,
-  from,
 }: {
   postId: number;
   card: Card;
   currentVersionNumber: number | undefined;
   onReloadVersions(): void;
-  from: LibrarySearch;
 }) {
   const can = usePrivileges();
   const queryClient = useQueryClient();
@@ -381,14 +371,10 @@ export function CardImageLinksTab({
       {links.length > 0 || references.length > 0 ? (
         <ul className="flex flex-col divide-y rounded-xl border bg-background">
           {links.map((link) => (
-            <LinkRow key={link.url} link={link} from={from} />
+            <LinkRow key={link.url} link={link} />
           ))}
           {references.map((reference, index) => (
-            <ReferenceRow
-              key={reference.id ?? `ref-${index}`}
-              reference={reference}
-              from={from}
-            />
+            <ReferenceRow key={reference.id ?? `ref-${index}`} reference={reference} />
           ))}
         </ul>
       ) : null}

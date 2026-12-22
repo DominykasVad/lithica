@@ -78,6 +78,18 @@ function library({
         body: { query: asked.get("query") ?? "", offset, limit, total, results },
       };
     },
+    "GET /post/251": {
+      body: {
+        id: 251,
+        kind: "media",
+        type: "image",
+        safety: "safe",
+        tags: [],
+        card: null,
+      },
+    },
+    "GET /post/251/around": { body: { prev: null, next: null } },
+    "GET /tag-categories": { body: { results: [] } },
     "GET /tags": async (sent: Sent) => {
       const query = params(sent).get("query") ?? "";
       const names = (await tags?.(query)) ?? [];
@@ -582,7 +594,8 @@ describe("auto load", () => {
     expect(
       await screen.findByRole("heading", { name: "Post 251" }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Back to library" }));
+    await user.click(screen.getByRole("link", { name: "Back to Library" }));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
     await waitFor(() => expect(search(view).at).toBe(250));
     await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * ROW));
   });

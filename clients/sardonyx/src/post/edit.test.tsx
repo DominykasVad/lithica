@@ -353,7 +353,7 @@ describe("deleting", () => {
         name: "Delete post 5 (Mira Vell)",
       }),
     );
-    await waitFor(() => expect(router.state.location.pathname).toBe("/posts"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/cards"));
     expect(router.state.location.searchStr).toBe("?q=sea&at=100");
     const deleted = sent.filter((one) => one.method === "DELETE");
     expect(deleted).toHaveLength(1);
@@ -399,7 +399,7 @@ describe("deleting", () => {
     // still asked: the post may be another now
     expect(router.state.location.pathname).toBe("/posts/5");
     await user.click(within(confirm).getByRole("button", { name: "Delete post 5" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/posts"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
     const deleted = sent.filter((one) => one.method === "DELETE");
     expect(deleted.map((one) => one.body)).toEqual([{ version: 3 }, { version: 4 }]);
   });

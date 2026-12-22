@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { BLURRED, NsfwCover, useNsfwHidden } from "@/app/nsfw";
 import { cn } from "@/lib/utils";
-import type { LibrarySearch } from "@/library/search";
 import type { TypedRelation } from "@/post/queries";
 
 const SITE = new URL(import.meta.env.BASE_URL, document.baseURI);
@@ -95,11 +94,9 @@ export function groupImages(
 function ImageTile({
   relation,
   showLabel,
-  from,
 }: {
   relation: TypedRelation;
   showLabel: boolean;
-  from: LibrarySearch;
 }) {
   const post = relation.post;
   const { hidden, reveal } = useNsfwHidden(post);
@@ -112,7 +109,6 @@ function ImageTile({
         <Link
           to="/posts/$id"
           params={{ id: String(post.id) }}
-          search={from}
           aria-label={relation.label || `Post ${post.id}`}
           className="block size-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -137,13 +133,7 @@ function ImageTile({
 }
 
 /** Related images of a card, grouped by role. */
-export function CardImagesTab({
-  groups,
-  from,
-}: {
-  groups: readonly ImageGroup[];
-  from: LibrarySearch;
-}) {
+export function CardImagesTab({ groups }: { groups: readonly ImageGroup[] }) {
   return (
     <div className="flex flex-col gap-7">
       {groups.map((group) => (
@@ -162,7 +152,6 @@ export function CardImagesTab({
                 }
                 relation={relation}
                 showLabel={group.showLabel}
-                from={from}
               />
             ))}
           </div>
