@@ -216,12 +216,34 @@ def test_unsupported_scheme(client):
 def test_malformed_header(client, header):
     response = client.get("/whoami", headers={"Authorization": header})
     assert response.status_code == 400
-    body = response.json()
-    assert body["name"] == "ValidationError"
-    assert body["title"] == "Bad Request"
-    assert body["description"].startswith(
-        "Authorization header values are not properly formed."
-    )
+    assert response.json() == {
+        "name": "ValidationError",
+        "title": "Bad Request",
+        "description": "Authorization header values are not properly formed.",
+    }
+
+
+@pytest.mark.parametrize(
+    "make_header",
+    [
+        lambda secret, encoded: f"Basic {encoded}",
+        lambda secret, encoded: f"Token {encoded}",
+        lambda secret, encoded: f"Basic {secret}!",
+        lambda secret, encoded: (
+            "Basic " + base64.b64encode(b"\xff\xfe\xfd" + secret.encode()).decode()
+        ),
+    ],
+    ids=["basic-no-colon", "token-no-colon", "invalid-base64", "invalid-utf8"],
+)
+def test_malformed_header_does_not_leak_credentials(client, make_header):
+    secret = "super-secret-credential"
+    encoded = base64.b64encode(secret.encode()).decode()
+    header = make_header(secret, encoded)
+    response = client.get("/whoami", headers={"Authorization": header})
+    assert response.status_code == 400
+    assert secret not in response.text
+    assert encoded not in response.text
+    assert header not in response.text
 
 
 def test_login_time_is_not_bumped_by_default(client, user):

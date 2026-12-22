@@ -114,8 +114,7 @@ def _authenticate(header: str, bump_login: bool) -> model.User:
         raise HttpError(
             400,
             "ValidationError",
-            "Authorization header values are not properly formed. "
-            "Supplied header %s. Got error: %s" % (header, err),
+            "Authorization header values are not properly formed.",
         ) from err
 
     is_app_token = (
