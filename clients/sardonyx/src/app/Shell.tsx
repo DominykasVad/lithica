@@ -155,10 +155,16 @@ function UserMenu() {
   );
 }
 
+const NAV_LINK =
+  "max-md:hidden aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground aria-[current=page]:hover:bg-accent dark:aria-[current=page]:hover:bg-accent";
+
+const NAV_MENU_ITEM =
+  "aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground focus:bg-secondary focus:text-secondary-foreground focus:ring-2 focus:ring-ring focus:ring-inset aria-[current=page]:focus:bg-accent aria-[current=page]:focus:text-accent-foreground";
+
 /** Upload, for those who may: the link is not there for anyone else. */
 function UploadLink() {
   return useCanUpload() ? (
-    <Button asChild variant="ghost" size="sm" className="max-md:hidden">
+    <Button asChild variant="ghost" size="sm" className={NAV_LINK}>
       <Link to="/upload" activeProps={{ "aria-current": "page" }}>
         Upload
       </Link>
@@ -173,7 +179,7 @@ function useCanListTags(): boolean {
 
 function TagsLink() {
   return useCanListTags() ? (
-    <Button asChild variant="ghost" size="sm" className="max-md:hidden">
+    <Button asChild variant="ghost" size="sm" className={NAV_LINK}>
       <Link to="/tags" activeProps={{ "aria-current": "page" }}>
         Tags
       </Link>
@@ -230,8 +236,8 @@ function NavMenu({
           <Menu />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuItem asChild>
+      <DropdownMenuContent align="start" className="flex flex-col gap-0.5">
+        <DropdownMenuItem asChild className={NAV_MENU_ITEM}>
           <Link
             to="/"
             activeOptions={{ exact: true }}
@@ -241,7 +247,7 @@ function NavMenu({
           </Link>
         </DropdownMenuItem>
         {sections.map((section) => (
-          <DropdownMenuItem key={section.to} asChild>
+          <DropdownMenuItem key={section.to} asChild className={NAV_MENU_ITEM}>
             <Link
               to={section.to}
               aria-current={activeSection === section.to ? "page" : undefined}
@@ -251,14 +257,14 @@ function NavMenu({
           </DropdownMenuItem>
         ))}
         {canListTags ? (
-          <DropdownMenuItem asChild>
+          <DropdownMenuItem asChild className={NAV_MENU_ITEM}>
             <Link to="/tags" activeProps={{ "aria-current": "page" }}>
               Tags
             </Link>
           </DropdownMenuItem>
         ) : null}
         {canUpload ? (
-          <DropdownMenuItem asChild>
+          <DropdownMenuItem asChild className={NAV_MENU_ITEM}>
             <Link to="/upload" activeProps={{ "aria-current": "page" }}>
               Upload
             </Link>
@@ -336,7 +342,7 @@ export function Shell() {
           ) : (
             <nav aria-label="Main" className="flex flex-1 items-center gap-1 text-sm">
               <NavMenu sections={sections} activeSection={activeSection} />
-              <Button asChild variant="ghost" size="sm" className="max-md:hidden">
+              <Button asChild variant="ghost" size="sm" className={NAV_LINK}>
                 <Link
                   to="/"
                   activeOptions={{ exact: true }}
@@ -351,7 +357,7 @@ export function Shell() {
                   asChild
                   variant="ghost"
                   size="sm"
-                  className="max-md:hidden"
+                  className={NAV_LINK}
                 >
                   <Link
                     to={section.to}

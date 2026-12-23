@@ -153,7 +153,12 @@ describe("the app shell", () => {
       ).toEqual(expected),
     );
     for (const name of expected) {
-      expect(within(links).getByRole("link", { name })).toHaveClass("max-md:hidden");
+      const link = within(links).getByRole("link", { name });
+      expect(link).toHaveClass(
+        "max-md:hidden",
+        "aria-[current=page]:bg-accent",
+        "aria-[current=page]:text-accent-foreground",
+      );
     }
     for (const kept of [
       within(banner).getByRole("link", { name: "Sardonyx" }),
@@ -166,6 +171,18 @@ describe("the app shell", () => {
     await user.click(menu);
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((one) => one.textContent)).toEqual(expected);
+    for (const item of items) {
+      expect(item).toHaveClass(
+        "aria-[current=page]:bg-accent",
+        "aria-[current=page]:text-accent-foreground",
+        "focus:bg-secondary",
+        "focus:ring-ring",
+      );
+    }
+    expect(screen.getByRole("menuitem", { name: "Home" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await user.click(screen.getByRole("menuitem", { name: "Library" }));
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
   });
