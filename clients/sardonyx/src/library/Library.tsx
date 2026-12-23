@@ -46,21 +46,23 @@ export function Library({
     setDraft(q);
   }
 
-  const modules = info.isSuccess ? (info.data.modules ?? []) : [];
+  const hasInfo = info.data !== undefined;
+  const infoFailed = !hasInfo && info.isError;
+  const modules = info.data?.modules ?? [];
   const hasCards = modules.includes("cards");
   const available = availableSections(modules);
 
-  // sections behind a module wait for GET /info, show its error on failure,
-  // and render Not found when the module is switched off
+  // sections behind a module wait for GET /info, show its error on failure
+  // when there is no cached info, and render Not found when switched off
   if (section.module !== null) {
-    if (info.isError) {
+    if (infoFailed) {
       return (
         <main className="mx-auto max-w-5xl p-6">
           <Failed error={info.error} onRetry={() => void info.refetch()} />
         </main>
       );
     }
-    if (!info.isSuccess) {
+    if (!hasInfo) {
       return null;
     }
     if (!modules.includes(section.module)) {
@@ -88,7 +90,7 @@ export function Library({
   const choose = (next: PerPage) => setPerPage(next);
 
   // the fields and kind filter depend on the modules: wait for the site to say
-  const known = info.isSuccess || info.isError;
+  const known = hasInfo || infoFailed;
   const fields = tileFields(hasCards);
   const apiQuery = scopedQuery(q, section, hasCards);
   const showCardFilters = section.kind === "card" && hasCards;

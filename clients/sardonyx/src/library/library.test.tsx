@@ -983,6 +983,88 @@ describe("sections", () => {
       "false",
     );
   });
+
+  it("keeps /cards and /library intact with their kind: filter when a background GET /info refresh fails", async () => {
+    for (const [path, expectedKind, hasFilters] of [
+      ["/cards?q=sea", "card", true],
+      ["/library?q=sea", "media", false],
+    ] as const) {
+      let infoFailing = false;
+      const sent = fakeSite({
+        "GET /info": () =>
+          infoFailing
+            ? {
+                status: 503,
+                body: { name: "HttpError", title: "Busy", description: "Restarting." },
+              }
+            : { body: INFO },
+        "GET /posts": (req: Sent) => ({
+          body: {
+            query: params(req).get("query") ?? "",
+            offset: 0,
+            limit: 100,
+            total: 2,
+            results: [
+              {
+                id: 1,
+                kind: expectedKind,
+                type: "image",
+                thumbnailUrl: "data/generated-thumbnails/1.jpg",
+                nsfw: false,
+                card:
+                  expectedKind === "card"
+                    ? {
+                        name: "Card 1",
+                        creator: "ashwyn",
+                        spec: "v2",
+                        format: "png",
+                        greetingCount: 1,
+                        lorebookEntryCount: 0,
+                      }
+                    : null,
+                lorebook: null,
+              },
+              {
+                id: 2,
+                kind: expectedKind,
+                type: "image",
+                thumbnailUrl: "data/generated-thumbnails/2.jpg",
+                nsfw: false,
+                card: null,
+                lorebook: null,
+              },
+            ],
+          },
+        }),
+      });
+
+      const view = renderApp(path);
+      await waitFor(() => expect(tiles()).toHaveLength(2));
+      expect(postRequests(sent).map((one) => params(one).get("query"))).toEqual([
+        `sea kind:${expectedKind}`,
+      ]);
+
+      infoFailing = true;
+      await act(async () => {
+        await view.queryClient.refetchQueries({ queryKey: ["info"] });
+      });
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("combobox", { name: "Search query" })).toHaveValue("sea");
+      expect(tiles()).toHaveLength(2);
+      if (hasFilters) {
+        expect(
+          screen.getByRole("complementary", { name: "Card filters" }),
+        ).toBeInTheDocument();
+      }
+      expect(
+        postRequests(sent).every(
+          (one) => params(one).get("query") === `sea kind:${expectedKind}`,
+        ),
+      ).toBe(true);
+      view.unmount();
+    }
+  });
 });
 
 describe("the height of rows", () => {

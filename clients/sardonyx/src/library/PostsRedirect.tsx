@@ -26,15 +26,19 @@ export function PostsRedirect({ search }: { search: LibrarySearch }) {
   const info = useQuery(infoQuery);
   const navigate = useNavigate();
 
+  const hasInfo = info.data !== undefined;
+  const infoFailed = !hasInfo && info.isError;
+  const modules = info.data?.modules;
+
   useEffect(() => {
-    if (!info.isSuccess && !info.isError) {
+    if (!hasInfo && !infoFailed) {
       return;
     }
-    const modules = info.isSuccess ? (info.data.modules ?? []) : [];
-    const hasCards = modules.includes("cards");
-    const available = availableSections(modules);
+    const enabled = modules ?? [];
+    const hasCards = enabled.includes("cards");
+    const available = availableSections(enabled);
 
-    // 1. Cards off, or GET /info failed: /library, q unchanged.
+    // 1. Cards off, or GET /info failed with no cached data: /library, q unchanged.
     if (!hasCards) {
       void navigate({
         to: "/library",
@@ -115,7 +119,7 @@ export function PostsRedirect({ search }: { search: LibrarySearch }) {
         controller.abort();
       }
     };
-  }, [info.isSuccess, info.isError, info.data, q, at, navigate]);
+  }, [hasInfo, infoFailed, modules, q, at, navigate]);
 
   return (
     <main className="mx-auto max-w-[1360px] px-4 py-6 sm:px-8">

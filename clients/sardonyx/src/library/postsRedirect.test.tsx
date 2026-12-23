@@ -222,4 +222,42 @@ describe("/posts redirect", () => {
     act(() => view.router.history.back());
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/"));
   });
+
+  it("still applies the rules when cached GET /info data exists and a background refresh failed", async () => {
+    let infoFailing = false;
+    fakeSite({
+      "GET /info": () =>
+        infoFailing
+          ? {
+              status: 503,
+              body: { name: "HttpError", title: "Busy", description: "Restarting." },
+            }
+          : { body: INFO },
+      "GET /posts": (req: Sent) => {
+        const query = params(req).get("query") ?? "";
+        return {
+          body: {
+            query,
+            offset: 0,
+            limit: 100,
+            total: query.includes("kind:card") ? 1 : 0,
+            results: [],
+          },
+        };
+      },
+    });
+    const view = renderApp("/");
+    await screen.findByRole("heading", { name: "My cards" });
+
+    infoFailing = true;
+    await act(async () => {
+      await view.queryClient.refetchQueries({ queryKey: ["info"] });
+    });
+
+    await act(async () => {
+      await view.router.navigate({ to: "/posts", search: { q: "sea" } });
+    });
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/cards"));
+    expect(searchOf(view)).toEqual({ q: "sea" });
+  });
 });
