@@ -20,7 +20,6 @@ import { Paging } from "@/library/Paging";
 import { PostTile, TilePlaceholder } from "@/library/PostTile";
 import { usePerPage } from "@/library/perPage";
 import { BATCH, fetchPosts, tileFields } from "@/library/posts";
-import type { LibrarySearch } from "@/library/search";
 import { lorebookDocumentVersionQuery, lorebookQuery, type Post } from "@/post/queries";
 import { formatCompare, KINDS, type Kind, type PostSearch } from "@/post/search";
 import { TextModeProvider, TextModeSwitch, useTextMode } from "@/text/CardText";
@@ -103,12 +102,10 @@ function LinkedCards({
   postId,
   cardIds,
   search,
-  from,
 }: {
   postId: number;
   cardIds: number[];
   search: PostSearch;
-  from: LibrarySearch;
 }) {
   const [perPage] = usePerPage();
   const pageSize = perPage === "auto" ? BATCH : perPage;
@@ -158,7 +155,6 @@ function LinkedCards({
                     key={cardPost.id}
                     post={cardPost}
                     layout={withCaptions(layout, "card")}
-                    from={from}
                   />
                 ))}
           </div>
@@ -189,13 +185,11 @@ function LinkedCards({
 export function LorebookParts({
   post,
   search,
-  from,
   versions,
   renderRestore,
 }: {
   post: Post;
   search: PostSearch;
-  from: LibrarySearch;
   versions?: DocumentVersionsState;
   renderRestore?(number: number): ReactNode;
 }) {
@@ -469,12 +463,7 @@ export function LorebookParts({
           </div>
         </CardImages>
       </TextModeProvider>
-      <LinkedCards
-        postId={id}
-        cardIds={answer.data?.cardIds ?? []}
-        search={search}
-        from={from}
-      />
+      <LinkedCards postId={id} cardIds={answer.data?.cardIds ?? []} search={search} />
     </div>
   );
 }

@@ -296,4 +296,45 @@ describe("deleting a card's original file", () => {
     expect(alert).toHaveTextContent("Changed meanwhile by someone else");
     expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
   });
+
+  it("points aria-describedby at what is lost and what stays once loaded", async () => {
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    setup({
+      routes: {
+        "GET /modules/cards/post/5/file/deletion": async () => {
+          await pending;
+          return {
+            body: {
+              format: "png",
+              fileSize: 1024,
+              version: 4,
+              confirmName: "Mira Vell",
+              blockers: [],
+              lost: { cardData: 0, files: 0 },
+            },
+          };
+        },
+      },
+    });
+    renderApp("/posts/5");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Delete the original…" }),
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete the original file?",
+    });
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+
+    release();
+    await waitFor(() => expect(dialog).toHaveAttribute("aria-describedby"));
+    const describedId = dialog.getAttribute("aria-describedby") ?? "";
+    const description = document.getElementById(describedId);
+    expect(description).not.toBeNull();
+    expect(description).toHaveTextContent(/What is lost:/);
+    expect(description).toHaveTextContent(/What stays:/);
+  });
 });

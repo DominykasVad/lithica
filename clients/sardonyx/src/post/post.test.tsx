@@ -98,22 +98,22 @@ describe("the post page", () => {
     expect(general.querySelector("[data-color]")).toBeNull();
     expect(within(character).getByRole("link", { name: /mira_vell/ })).toHaveAttribute(
       "href",
-      "/posts?q=mira_vell",
+      "/library?q=mira_vell",
     );
     // the tag written as a query: what the engine reads specially is escaped
     expect(within(general).getByRole("link", { name: /a:b/ })).toHaveAttribute(
       "href",
-      `/posts?q=${encodeURIComponent("a\\:b")}`,
+      `/library?q=${encodeURIComponent("a\\:b")}`,
     );
   });
 
   it("goes back to the library at the search and place it came from", async () => {
     site();
     const view = renderApp("/posts/5?q=sea&at=100");
-    const back = await screen.findByRole("link", { name: "Back to library" });
-    expect(back).toHaveAttribute("href", "/posts?q=sea&at=100");
+    const back = await screen.findByRole("link", { name: "Back to Library" });
+    expect(back).toHaveAttribute("href", "/library?q=sea&at=100");
     await userEvent.setup().click(back);
-    await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts"));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
   });
 
   it("links the previous and next post of the search, and the arrow keys go there", async () => {
@@ -125,7 +125,10 @@ describe("the post page", () => {
       "href",
       "/posts/4?q=sea&at=100",
     );
-    expect(sent.map((one) => one.path)).toContain("/post/5/around?query=sea&fields=id");
+    const around = sent.find((one) => one.path.startsWith("/post/5/around?"));
+    expect(new URLSearchParams(around?.path.split("?")[1]).get("query")).toBe(
+      "sea kind:media",
+    );
 
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts/4"));
@@ -133,6 +136,100 @@ describe("the post page", () => {
     await screen.findByRole("link", { name: "Previous" });
     fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts/5"));
+  });
+
+  it("scopes previous/next, breadcrumb and tag links by the post's kind (and omits kind: when cards is off)", async () => {
+    // Card post -> Cards
+    const cardSent = site({
+      "GET /post/5": {
+        body: {
+          ...POST,
+          kind: "card",
+          card: {
+            name: "Mira Vell",
+            creator: "Ann Marie",
+            spec: "v3",
+            format: "charx",
+            greetingCount: 1,
+            lorebookEntryCount: 0,
+          },
+        },
+      },
+      "GET /modules/cards/post/5": {
+        body: {
+          postId: 5,
+          spec: "v3",
+          format: "charx",
+          name: "Mira Vell",
+          creator: "Ann Marie",
+          description: "Keeper.",
+        },
+      },
+      "GET /post/5/typed-relations": { body: { results: [] } },
+      "GET /post/5/document-versions": { body: { total: 0, results: [] } },
+    });
+    const cardView = renderApp("/posts/5?q=sea&at=50");
+    expect(await screen.findByRole("link", { name: "Back to Cards" })).toHaveAttribute(
+      "href",
+      "/cards?q=sea&at=50",
+    );
+    expect(await screen.findByRole("link", { name: /coastal/ })).toHaveAttribute(
+      "href",
+      "/cards?q=coastal",
+    );
+    const cardAround = cardSent.find((one) => one.path.startsWith("/post/5/around?"));
+    expect(new URLSearchParams(cardAround?.path.split("?")[1]).get("query")).toBe(
+      "sea kind:card",
+    );
+    cardView.unmount();
+
+    // Lorebook post -> Lorebooks
+    const bookSent = site({
+      "GET /post/12": {
+        body: {
+          ...POST,
+          id: 12,
+          kind: "lorebook",
+          type: null,
+          contentUrl: null,
+          thumbnailUrl: null,
+          lorebook: { name: "Atlas", entryCount: 1 },
+        },
+      },
+      "GET /post/12/around": { body: { prev: null, next: null } },
+      "GET /post/12/document-versions": { body: { total: 0, results: [] } },
+      "GET /modules/cards/lorebook/12": {
+        body: {
+          id: 12,
+          spec: "v3",
+          name: "Atlas",
+          lorebook: { name: "Atlas", entries: [] },
+          cardIds: [],
+        },
+      },
+    });
+    const bookView = renderApp("/posts/12?q=sea&at=50");
+    expect(
+      await screen.findByRole("link", { name: "Back to Lorebooks" }),
+    ).toHaveAttribute("href", "/lorebooks?q=sea&at=50");
+    expect(await screen.findByRole("link", { name: /coastal/ })).toHaveAttribute(
+      "href",
+      "/lorebooks?q=coastal",
+    );
+    const bookAround = bookSent.find((one) => one.path.startsWith("/post/12/around?"));
+    expect(new URLSearchParams(bookAround?.path.split("?")[1]).get("query")).toBe(
+      "sea kind:lorebook",
+    );
+    bookView.unmount();
+
+    // Cards module off -> Library, no kind: added
+    const offSent = site({ "GET /post/5": { body: { ...POST, kind: "card" } } }, []);
+    renderApp("/posts/5?q=sea");
+    expect(
+      await screen.findByRole("link", { name: "Back to Library" }),
+    ).toHaveAttribute("href", "/library?q=sea");
+    const offAround = offSent.find((one) => one.path.startsWith("/post/5/around?"));
+    expect(new URLSearchParams(offAround?.path.split("?")[1]).get("query")).toBe("sea");
   });
 
   it("leaves the arrow keys to a text field, and to keys with a modifier", async () => {
@@ -209,7 +306,7 @@ describe("the post page", () => {
     renderApp("/posts/99?q=sea");
     expect(await screen.findByRole("alert")).toHaveTextContent("Post 99 not found.");
     expect(screen.getByRole("heading", { name: "Post 99" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to library" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
       "href",
       "/posts?q=sea",
     );

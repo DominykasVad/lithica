@@ -9,8 +9,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatSize } from "@/lib/format";
 import { Conflict, isConflict } from "./PostActions";
-import { formatSize } from "./PostPage";
 import { type Post, postQuery } from "./queries";
 
 export const DELETE_FILE_PRIVILEGE = "posts:delete:file";
@@ -116,6 +116,7 @@ function DeleteOriginalPanel({
       role="alertdialog"
       onKeyDown={onKeyDown}
       aria-labelledby={`${id}-title`}
+      aria-describedby={data ? `${id}-description` : undefined}
       className="flex flex-col gap-3 rounded-xl border border-destructive bg-card p-4 text-sm"
     >
       <h3 id={`${id}-title`} className="font-semibold text-base">
@@ -136,27 +137,29 @@ function DeleteOriginalPanel({
             ({formatSize(fileSize)})
           </p>
 
-          <div className="flex flex-col gap-1">
-            <p className="font-medium">What is lost:</p>
-            <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-              <li>The original file ({formatSize(fileSize)})</li>
-              {lostCardData > 0 ? (
-                <li>
-                  {lostCardData} other card data in the file (often an older-format
-                  copy)
-                </li>
-              ) : null}
-              {lostFiles > 0 ? (
-                <li>{lostFiles} embedded files that weren&rsquo;t kept as images</li>
-              ) : null}
-            </ul>
-          </div>
+          <div id={`${id}-description`} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <p className="font-medium">What is lost:</p>
+              <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                <li>The original file ({formatSize(fileSize)})</li>
+                {lostCardData > 0 ? (
+                  <li>
+                    {lostCardData} other card data in the file (often an older-format
+                    copy)
+                  </li>
+                ) : null}
+                {lostFiles > 0 ? (
+                  <li>{lostFiles} embedded files that weren&rsquo;t kept as images</li>
+                ) : null}
+              </ul>
+            </div>
 
-          <p className="text-muted-foreground">
-            What stays: the card&rsquo;s data and versions, its images, tags and
-            relations, and the file&rsquo;s checksum (uploading the file again is
-            refused as a duplicate).
-          </p>
+            <p className="text-muted-foreground">
+              What stays: the card&rsquo;s data and versions, its images, tags and
+              relations, and the file&rsquo;s checksum (uploading the file again is
+              refused as a duplicate).
+            </p>
+          </div>
 
           {blockers.length > 0 ? (
             <Alert>

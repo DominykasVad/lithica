@@ -477,7 +477,7 @@ describe("sending", () => {
     await user.click(
       within(screen.getByRole("banner")).getByRole("link", { name: "Library" }),
     );
-    await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts"));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
     // and what was on its way is stopped
     expect(FakeXhr.all[0]?.aborted).toBe(true);
   });

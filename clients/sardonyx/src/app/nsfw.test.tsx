@@ -49,7 +49,7 @@ async function tilesShown() {
 describe("NSFW posts in the library", () => {
   it("are blurred with a label while Show NSFW is off, as it is by default", async () => {
     library();
-    renderApp("/posts");
+    renderApp("/library");
     await tilesShown();
     for (const id of [2, 3]) {
       expect(blurred(tile(id))).toBe(true);
@@ -63,7 +63,7 @@ describe("NSFW posts in the library", () => {
 
   it("are revealed one at a time by a click, which opens nothing", async () => {
     library();
-    const view = renderApp("/posts");
+    const view = renderApp("/library");
     await tilesShown();
     const user = userEvent.setup();
     await user.click(within(tile(2)).getByRole("button", { name: "Show this post" }));
@@ -71,12 +71,12 @@ describe("NSFW posts in the library", () => {
     expect(within(tile(2)).queryByText("NSFW")).toBeNull();
     // the other stays hidden, and the library stays where it is
     expect(blurred(tile(3))).toBe(true);
-    expect(view.router.state.location.pathname).toBe("/posts");
+    expect(view.router.state.location.pathname).toBe("/library");
   });
 
   it("stay revealed for the tab's session, and only those", async () => {
     library();
-    const first = renderApp("/posts");
+    const first = renderApp("/library");
     await tilesShown();
     await userEvent
       .setup()
@@ -84,7 +84,7 @@ describe("NSFW posts in the library", () => {
     first.unmount();
 
     library();
-    renderApp("/posts");
+    renderApp("/library");
     await tilesShown();
     expect(blurred(tile(3))).toBe(false);
     expect(blurred(tile(2))).toBe(true);
@@ -92,7 +92,7 @@ describe("NSFW posts in the library", () => {
 
   it("are shown as any post with Show NSFW on, kept per browser", async () => {
     library();
-    const first = renderApp("/posts");
+    const first = renderApp("/library");
     await tilesShown();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Display" }));
@@ -105,7 +105,7 @@ describe("NSFW posts in the library", () => {
     first.unmount();
 
     library();
-    renderApp("/posts");
+    renderApp("/library");
     await tilesShown();
     expect(blurred(tile(2))).toBe(false);
 
@@ -124,7 +124,7 @@ describe("NSFW posts in the library", () => {
       throw new DOMException("Blocked", "SecurityError");
     });
     library();
-    renderApp("/posts");
+    renderApp("/library");
     await tilesShown();
     expect(blurred(tile(2))).toBe(true);
   });
@@ -241,7 +241,7 @@ describe("a NSFW card's name and creator", () => {
 
   it("stand behind the click on a site that asks for it", async () => {
     cardLibrary(true);
-    renderApp("/posts");
+    renderApp("/cards");
     const one = await tileOf();
     expect(one).toHaveTextContent("NSFW card");
     expect(one).not.toHaveTextContent("Velvet Name");
@@ -255,7 +255,7 @@ describe("a NSFW card's name and creator", () => {
 
   it("are shown on a site that does not, the picture still blurred", async () => {
     cardLibrary(false);
-    renderApp("/posts");
+    renderApp("/cards");
     const one = await tileOf();
     expect(blurred(one)).toBe(true);
     expect(one).toHaveTextContent("Velvet Name");
@@ -266,7 +266,7 @@ describe("a NSFW card's name and creator", () => {
   it("are shown with Show NSFW on, whatever the site asks", async () => {
     localStorage.setItem("sardonyx.showNsfw", "true");
     cardLibrary(true);
-    renderApp("/posts");
+    renderApp("/cards");
     expect(await tileOf()).toHaveTextContent("Velvet Name");
   });
 

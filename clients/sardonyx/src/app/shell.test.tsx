@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { CARD, cardSite, lorebookSite } from "@/card/fixtures";
+import { CATEGORIES, POST } from "@/post/fixtures";
 import { fakeSite, INFO, renderApp } from "@/test-utils";
 
 describe("the app shell", () => {
@@ -18,13 +20,21 @@ describe("the app shell", () => {
       "GET /posts": { body: { total: 12, results: [] } },
     });
     renderApp("/");
-    expect(
-      await screen.findByText("Character cards", { selector: "span" }),
-    ).toBeInTheDocument();
     expect(await screen.findByText("12 cards on this site")).toBeInTheDocument();
     expect(sent.map((one) => one.path)).toContain(
       "/posts?query=card-spec%3Av1%2Cv2%2Cv3&limit=1&fields=id",
     );
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(nav.getAllByRole("link").map((one) => one.textContent)).toEqual([
+      "Home",
+      "Library",
+      "Cards",
+      "Lorebooks",
+    ]);
+    // the old "Character cards" pill is gone
+    expect(
+      within(screen.getByRole("banner")).queryByText("Character cards"),
+    ).toBeNull();
   });
 
   it("on a site without cards, shows nothing of them and asks nothing about them", async () => {
@@ -33,6 +43,11 @@ describe("the app shell", () => {
     expect(
       await screen.findByRole("heading", { name: "My cards" }),
     ).toBeInTheDocument();
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(nav.getAllByRole("link").map((one) => one.textContent)).toEqual([
+      "Home",
+      "Library",
+    ]);
     expect(
       screen.queryByText(/card/i, { selector: "span, h2, p, [data-slot=card-title]" }),
     ).toBeNull();
@@ -48,9 +63,8 @@ describe("the app shell", () => {
     renderApp("/login");
     await waitFor(() => expect(sent.map((one) => one.path)).toContain("/info"));
     expect(sent.filter((one) => one.path === "/info")).toHaveLength(1);
-    expect(
-      screen.getByText("Character cards", { selector: "span" }),
-    ).toBeInTheDocument();
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(await nav.findByRole("link", { name: "Cards" })).toBeInTheDocument();
   });
 
   it("shows a page that is not there as such", async () => {
@@ -101,30 +115,138 @@ describe("the app shell", () => {
     expect(document.documentElement).not.toHaveClass("dracula");
   });
 
-  it("on a phone, has the pages in a menu, and the rest of the header beside it", async () => {
-    fakeSite({ "GET /info": { body: INFO }, "GET /posts": { body: { total: 0 } } });
+  it("folds the navigation into a menu below md, with the same entries in order", async () => {
+    sessionStorage.setItem(
+      "sardonyx.session",
+      JSON.stringify({ user: "ada", token: "f5a2c0de-0000-4000-8000-000000000001" }),
+    );
+    fakeSite({
+      "GET /info": {
+        body: {
+          ...INFO,
+          config: {
+            ...INFO.config,
+            privileges: {
+              "tags:list": "regular",
+              "uploads:create": "regular",
+              "posts:create:identified": "regular",
+            },
+          },
+        },
+      },
+      "GET /user/ada": { body: { name: "ada", rank: "regular" } },
+      "GET /posts": { body: { total: 0, results: [] } },
+    });
     const view = renderApp("/");
     const user = userEvent.setup();
     const banner = await screen.findByRole("banner");
     const menu = within(banner).getByRole("button", { name: "Menu" });
-    // the stylesheet shows one or the other: the menu below sm, the links from sm on
-    expect(menu).toHaveClass("sm:hidden");
+    // the stylesheet shows one or the other: the menu below md, the links from md on
+    expect(menu).toHaveClass("md:hidden");
     const links = within(banner).getByRole("navigation", { name: "Main" });
-    for (const name of ["Home", "Library"]) {
-      expect(within(links).getByRole("link", { name })).toHaveClass("max-sm:hidden");
+    const expected = ["Home", "Library", "Cards", "Lorebooks", "Tags", "Upload"];
+    await waitFor(() =>
+      expect(
+        within(links)
+          .getAllByRole("link")
+          .map((one) => one.textContent),
+      ).toEqual(expected),
+    );
+    for (const name of expected) {
+      const link = within(links).getByRole("link", { name });
+      expect(link).toHaveClass(
+        "max-md:hidden",
+        "aria-[current=page]:bg-accent",
+        "aria-[current=page]:text-accent-foreground",
+      );
     }
     for (const kept of [
       within(banner).getByRole("link", { name: "Sardonyx" }),
       within(banner).getByRole("button", { name: "Display" }),
-      within(banner).getByRole("link", { name: "Log in" }),
+      within(banner).getByRole("button", { name: "ada" }),
     ]) {
-      expect(kept.className).not.toMatch(/(^|\s)(max-sm:)?hidden/);
+      expect(kept.className).not.toMatch(/(^|\s)(max-md:)?hidden/);
     }
 
     await user.click(menu);
-    expect(await screen.findByRole("menuitem", { name: "Home" })).toBeInTheDocument();
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((one) => one.textContent)).toEqual(expected);
+    for (const item of items) {
+      expect(item).toHaveClass(
+        "aria-[current=page]:bg-accent",
+        "aria-[current=page]:text-accent-foreground",
+        "focus:bg-secondary",
+        "focus:ring-ring",
+      );
+    }
+    expect(screen.getByRole("menuitem", { name: "Home" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await user.click(screen.getByRole("menuitem", { name: "Library" }));
-    await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts"));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
+  });
+
+  it("marks the post's section with aria-current on card, lorebook and media post pages", async () => {
+    // Card post -> Cards
+    cardSite({ post: { kind: "card" }, card: CARD });
+    const cardView = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    const cardNav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(cardNav.getByRole("link", { name: "Cards" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(cardNav.getByRole("link", { name: "Library" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(cardNav.getByRole("link", { name: "Lorebooks" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    cardView.unmount();
+
+    // Lorebook post -> Lorebooks
+    lorebookSite();
+    const bookView = renderApp("/posts/12");
+    await screen.findByRole("heading", { name: "The Gullrock Ledger", level: 1 });
+    const bookNav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(bookNav.getByRole("link", { name: "Lorebooks" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(bookNav.getByRole("link", { name: "Cards" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    bookView.unmount();
+
+    // Media post -> Library
+    fakeSite({
+      "GET /info": { body: INFO },
+      "GET /post/7": { body: { ...POST, id: 7, kind: "media" } },
+      "GET /post/7/around": { body: { prev: null, next: null } },
+      "GET /tag-categories": { body: CATEGORIES },
+    });
+    const mediaView = renderApp("/posts/7");
+    await screen.findByRole("heading", { name: "Post 7" });
+    const mediaNav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(mediaNav.getByRole("link", { name: "Library" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(mediaNav.getByRole("link", { name: "Cards" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    mediaView.unmount();
+
+    // Card post when cards module is off -> Library
+    cardSite({ modules: [], post: { kind: "card" } });
+    renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Post 5" });
+    const offNav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(offNav.getByRole("link", { name: "Library" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("gives way with a long user name, and with nothing else", async () => {

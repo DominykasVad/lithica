@@ -5,6 +5,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { asApiError, unwrap } from "@/api/errors";
 import { usePrivileges } from "@/app/privileges";
+import type { SectionPath } from "@/app/sections";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -326,12 +327,14 @@ function DeleteConfirmation({
   name,
   postFields,
   from,
+  backTo,
   onCancel,
 }: {
   post: Post;
   name: string | null;
   postFields: string;
   from: LibrarySearch;
+  backTo: SectionPath;
   onCancel(): void;
 }) {
   const id = useId();
@@ -353,8 +356,8 @@ function DeleteConfirmation({
         }),
       ),
     onSuccess: async () => {
-      // back to where the library was, then the post out of what is kept
-      await navigate({ to: "/posts", search: from });
+      // back to where the section list was, then the post out of what is kept
+      await navigate({ to: backTo, search: from });
       deletedPost(client, postId);
     },
   });
@@ -416,12 +419,14 @@ export function PostActions({
   name,
   postFields,
   from,
+  backTo,
 }: {
   post: Post;
   /** the card's name, for the confirmation of a delete */
   name: string | null;
   postFields: string;
   from: LibrarySearch;
+  backTo: SectionPath;
 }) {
   const can = usePrivileges();
   const fields = editableFields(can);
@@ -473,6 +478,7 @@ export function PostActions({
           name={name}
           postFields={postFields}
           from={from}
+          backTo={backTo}
           onCancel={() => close("delete")}
         />
       ) : canDelete && open === null ? (

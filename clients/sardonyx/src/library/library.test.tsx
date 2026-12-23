@@ -78,6 +78,18 @@ function library({
         body: { query: asked.get("query") ?? "", offset, limit, total, results },
       };
     },
+    "GET /post/251": {
+      body: {
+        id: 251,
+        kind: "media",
+        type: "image",
+        safety: "safe",
+        tags: [],
+        card: null,
+      },
+    },
+    "GET /post/251/around": { body: { prev: null, next: null } },
+    "GET /tag-categories": { body: { results: [] } },
     "GET /tags": async (sent: Sent) => {
       const query = params(sent).get("query") ?? "";
       const names = (await tags?.(query)) ?? [];
@@ -107,9 +119,11 @@ const postRequests = (sent: Sent[]) =>
 const offsetsAsked = (sent: Sent[]) =>
   postRequests(sent).map((one) => Number(params(one).get("offset")));
 
-/** The library's search as its route reads it from the URL. */
+const LIST_ROUTES = new Set(["/library", "/cards", "/lorebooks", "/posts"]);
+
+/** The list's search as its route reads it from the URL. */
 function search(view: ReturnType<typeof renderApp>) {
-  const match = view.router.state.matches.find((one) => one.routeId === "/posts");
+  const match = view.router.state.matches.find((one) => LIST_ROUTES.has(one.routeId));
   return (match?.search ?? {}) as { q?: string; at?: number };
 }
 
@@ -133,7 +147,7 @@ function pageMode(size: 50 | 100) {
 }
 
 describe("the library", () => {
-  it("is in the header, at /posts", async () => {
+  it("is in the header, at /library", async () => {
     library();
     const view = renderApp("/");
     const user = userEvent.setup();
@@ -145,13 +159,13 @@ describe("the library", () => {
         },
       ),
     );
-    await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts"));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
     expect(await screen.findByRole("search")).toBeInTheDocument();
   });
 
   it("asks only for what a tile shows, the card where there are cards", async () => {
     const sent = library();
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(postRequests(sent)).toHaveLength(1));
     expect(params(postRequests(sent)[0] as Sent).get("fields")).toBe(
       "id,kind,type,thumbnailUrl,nsfw,card,lorebook",
@@ -160,7 +174,7 @@ describe("the library", () => {
 
   it("on a site without cards: no filters and no card field", async () => {
     const sent = library({ cards: false });
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
     expect(params(postRequests(sent)[0] as Sent).get("fields")).toBe(
       "id,kind,type,thumbnailUrl,nsfw",
@@ -174,7 +188,7 @@ describe("the library", () => {
 
   it("shows a card's summary on its tile, and the post without one", async () => {
     library({ total: 4 });
-    renderApp("/posts");
+    renderApp("/cards");
     await waitFor(() => expect(tiles()).toHaveLength(4));
     const [plain, card] = tiles();
     expect(plain).toHaveTextContent("Post 1");
@@ -255,7 +269,7 @@ describe("the library", () => {
         },
       },
     });
-    renderApp("/posts");
+    renderApp("/cards");
     await waitFor(() => expect(tiles()).toHaveLength(4));
     const [fileless, book, unnamed, nsfwBook] = tiles();
     expect(fileless).toHaveTextContent("CARD");
@@ -274,7 +288,7 @@ describe("the library", () => {
 
   it("says so when nothing is found, with the query", async () => {
     library({ total: 0 });
-    renderApp("/posts?q=nothing");
+    renderApp("/library?q=nothing");
     expect(await screen.findByText(/Nothing found for/)).toHaveTextContent(
       "Nothing found for nothing.",
     );
@@ -283,7 +297,7 @@ describe("the library", () => {
   it("reads an at that is not a whole number above 0 as the start", async () => {
     for (const at of ["-5", "abc", "1.5"]) {
       const sent = library();
-      const view = renderApp(`/posts?at=${at}`);
+      const view = renderApp(`/library?at=${at}`);
       await waitFor(() => expect(postRequests(sent)).toHaveLength(1));
       expect(offsetsAsked(sent)).toEqual([0]);
       expect(search(view).at).toBeUndefined();
@@ -294,7 +308,7 @@ describe("the library", () => {
   it("makes a new search a new page of history, and back goes to the one before", async () => {
     pageMode(50);
     library();
-    const view = renderApp("/posts?q=sea&at=100");
+    const view = renderApp("/library?q=sea&at=100");
     const user = userEvent.setup();
     const box = await screen.findByRole("combobox", { name: "Search query" });
     expect(box).toHaveValue("sea");
@@ -310,7 +324,7 @@ describe("the library", () => {
 describe("the per page setting", () => {
   it("is auto load unless this browser chose otherwise", async () => {
     const sent = library();
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(postRequests(sent)).toHaveLength(1));
     expect(params(postRequests(sent)[0] as Sent).get("limit")).toBe("100");
     expect(screen.getByLabelText("Per page")).toHaveValue("auto");
@@ -318,14 +332,14 @@ describe("the per page setting", () => {
 
   it("is kept per browser", async () => {
     library();
-    const view = renderApp("/posts");
+    const view = renderApp("/library");
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByLabelText("Per page"), "50");
     expect(localStorage.getItem("sardonyx.perPage")).toBe("50");
     view.unmount();
 
     const sent = library();
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(postRequests(sent)).toHaveLength(1));
     expect(params(postRequests(sent)[0] as Sent).get("limit")).toBe("50");
   });
@@ -335,7 +349,7 @@ describe("the per page setting", () => {
       throw new DOMException("Blocked", "SecurityError");
     });
     const sent = library();
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(postRequests(sent)).toHaveLength(1));
     expect(params(postRequests(sent)[0] as Sent).get("limit")).toBe("100");
   });
@@ -343,7 +357,7 @@ describe("the per page setting", () => {
   it("keeps the place when the mode changes", async () => {
     pageMode(50);
     const sent = library();
-    const view = renderApp("/posts?at=150");
+    const view = renderApp("/library?at=150");
     const user = userEvent.setup();
     await waitFor(() => expect(tiles().length).toBe(50));
     // to auto load: at stays, and the list opens there
@@ -362,7 +376,7 @@ describe("page mode", () => {
   it("asks for a page of the chosen size, from the page that holds at", async () => {
     pageMode(50);
     const sent = library();
-    const view = renderApp("/posts?at=120");
+    const view = renderApp("/library?at=120");
     await waitFor(() => expect(tiles()).toHaveLength(50));
     const [asked] = postRequests(sent);
     expect(params(asked as Sent).get("offset")).toBe("100");
@@ -376,7 +390,7 @@ describe("page mode", () => {
   it("pages with a history entry each, from the top, and back returns", async () => {
     pageMode(100);
     const sent = library({ total: 1000 });
-    const view = renderApp("/posts?at=300");
+    const view = renderApp("/library?at=300");
     const user = userEvent.setup();
     const pages = await screen.findByRole("navigation", { name: "Pages" });
     // numbered around the current one, and first, previous, next, last
@@ -407,7 +421,7 @@ describe("page mode", () => {
   it("shows a page past the end as such, with a way to the first", async () => {
     pageMode(50);
     library({ total: 120 });
-    const view = renderApp("/posts?q=sea&at=5000");
+    const view = renderApp("/library?q=sea&at=5000");
     const user = userEvent.setup();
     expect(
       await screen.findByText("This page is past the end of the results."),
@@ -421,7 +435,7 @@ describe("page mode", () => {
     pageMode(50);
     let failing = true;
     library({ fails: () => failing });
-    renderApp("/posts");
+    renderApp("/library");
     const user = userEvent.setup();
     expect(await screen.findByRole("alert")).toHaveTextContent("Try later.");
     failing = false;
@@ -433,7 +447,7 @@ describe("page mode", () => {
 describe("auto load", () => {
   it("loads batches of 100 as they are scrolled to, drawing only the rows in view", async () => {
     const sent = library({ total: 1000 });
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
     // the batch in view, then one ahead
     await waitFor(() => expect(offsetsAsked(sent)).toEqual([0, 100]));
@@ -450,7 +464,7 @@ describe("auto load", () => {
 
   it("opens at `at`: that batch first, scrolled to; earlier ones when scrolled up to", async () => {
     const sent = library({ total: 1000 });
-    renderApp("/posts?at=250");
+    renderApp("/library?at=250");
     await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * ROW));
     expect(offsetsAsked(sent)[0]).toBe(200);
     await waitFor(() => expect(paths()).toContain("/posts/251"));
@@ -463,7 +477,7 @@ describe("auto load", () => {
 
   it("jumps: a drag to far down asks for the batches there, not those between", async () => {
     const sent = library({ total: 10_000 });
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(offsetsAsked(sent)).toEqual([0, 100]));
 
     // the row of result 9,001, at once, as a dragged scrollbar does
@@ -480,7 +494,7 @@ describe("auto load", () => {
       release = resolve;
     });
     library({ total: 10_000, hold: (offset) => (offset === 5000 ? held : null) });
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
 
     await scrollTo((5000 / COLUMNS) * ROW);
@@ -496,7 +510,7 @@ describe("auto load", () => {
   it("takes the total of the newest answer, and resizes the list", async () => {
     let total = 1000;
     const sent = library({ total: () => total });
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(screen.getByText("1 of 1000")).toBeInTheDocument());
     await waitFor(() => expect(offsetsAsked(sent)).toEqual([0, 100]));
     // posts were added meanwhile: the next batch says so
@@ -530,7 +544,7 @@ describe("auto load", () => {
   it("keeps the loaded rows when a batch fails, and asks for it again", async () => {
     let failing = true;
     const sent = library({ total: 1000, fails: (offset) => offset === 100 && failing });
-    renderApp("/posts");
+    renderApp("/library");
     const user = userEvent.setup();
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
 
@@ -561,7 +575,7 @@ describe("auto load", () => {
 
   it("goes back to the top", async () => {
     library({ total: 1000 });
-    renderApp("/posts?at=500");
+    renderApp("/library?at=500");
     const user = userEvent.setup();
     await waitFor(() => expect(window.scrollY).toBeGreaterThan(0));
     await user.click(screen.getByRole("button", { name: "Back to top" }));
@@ -570,7 +584,7 @@ describe("auto load", () => {
 
   it("comes back to the same place from a post", async () => {
     library({ total: 1000 });
-    const view = renderApp("/posts?at=250");
+    const view = renderApp("/library?at=250");
     const user = userEvent.setup();
     await waitFor(() => expect(paths()).toContain("/posts/251"));
     const tile = tiles().find(
@@ -580,7 +594,8 @@ describe("auto load", () => {
     expect(
       await screen.findByRole("heading", { name: "Post 251" }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Back to library" }));
+    await user.click(screen.getByRole("link", { name: "Back to Library" }));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
     await waitFor(() => expect(search(view).at).toBe(250));
     await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * ROW));
   });
@@ -600,7 +615,7 @@ describe("tag completion", () => {
 
   it("asks for the most used tags that start with the token, with the fields shown", async () => {
     const sent = library({ tags: tagsFor });
-    renderApp("/posts");
+    renderApp("/library");
     await typeInto("sea co");
     const listbox = await screen.findByRole("listbox", { name: "Tags" });
     expect(
@@ -618,7 +633,7 @@ describe("tag completion", () => {
 
   it("takes a tag with the keys, replacing only that token", async () => {
     library({ tags: tagsFor });
-    const view = renderApp("/posts");
+    const view = renderApp("/library");
     const { user, box } = await typeInto("sea co");
     await screen.findByRole("listbox", { name: "Tags" });
     await user.keyboard("{ArrowDown}{ArrowDown}");
@@ -644,7 +659,7 @@ describe("tag completion", () => {
 
   it("takes a tag with the mouse, and closes with Escape", async () => {
     library({ tags: tagsFor });
-    renderApp("/posts");
+    renderApp("/library");
     const { user, box } = await typeInto("co");
     await user.click(await screen.findByRole("option", { name: /cobalt/ }));
     expect(box).toHaveValue("cobalt ");
@@ -657,7 +672,7 @@ describe("tag completion", () => {
 
   it("leaves named tokens alone", async () => {
     const sent = library({ tags: tagsFor });
-    renderApp("/posts");
+    renderApp("/library");
     await typeInto("sort:co");
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(sent.filter((one) => one.path.startsWith("/tags?"))).toEqual([]);
@@ -673,7 +688,7 @@ describe("tag completion", () => {
             })
           : ["coastal"],
     });
-    renderApp("/posts");
+    renderApp("/library");
     const { user } = await typeInto("co");
     await waitFor(() =>
       expect(
@@ -692,7 +707,7 @@ describe("tag completion", () => {
 describe("card filters", () => {
   it("fold away behind a button below md, which counts them", async () => {
     library();
-    renderApp(`/posts?q=${encodeURIComponent("sea card-spec:v2 card-greetings:2..4")}`);
+    renderApp(`/cards?q=${encodeURIComponent("sea card-spec:v2 card-greetings:2..4")}`);
     const user = userEvent.setup();
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
     // one set and one custom: both filter
@@ -712,7 +727,7 @@ describe("card filters", () => {
 
   it("are counted as typed, and the button says none when there are none", async () => {
     library();
-    renderApp("/posts?q=sea");
+    renderApp("/cards?q=sea");
     const user = userEvent.setup();
     expect(await screen.findByRole("button", { name: "Filters" })).toBeInTheDocument();
     await user.type(
@@ -725,7 +740,7 @@ describe("card filters", () => {
   it("are read from the query text, custom where they cannot show it", async () => {
     library();
     renderApp(
-      `/posts?q=${encodeURIComponent("sea card-spec:v2,v3 card-greetings:2..4 card-lorebook:yes")}`,
+      `/cards?q=${encodeURIComponent("sea card-spec:v2,v3 card-greetings:2..4 card-lorebook:yes")}`,
     );
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
     expect(within(panel).getByRole("checkbox", { name: "V2" })).toBeChecked();
@@ -734,11 +749,13 @@ describe("card filters", () => {
     const greetings = within(panel).getByLabelText(/Greetings, at least/);
     expect(greetings).toHaveValue(null);
     expect(greetings.closest("div")).toHaveTextContent("custom");
+    // the old Kind control is gone
+    expect(within(panel).queryByRole("group", { name: /^Kind/ })).toBeNull();
   });
 
   it("write into the query text, as a new search from the start", async () => {
     library();
-    const view = renderApp(`/posts?q=${encodeURIComponent("sea  -nsfw")}&at=300`);
+    const view = renderApp(`/cards?q=${encodeURIComponent("sea  -nsfw")}&at=300`);
     const user = userEvent.setup();
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
     await user.click(within(panel).getByRole("checkbox", { name: "CHARX" }));
@@ -771,24 +788,282 @@ describe("card filters", () => {
     );
   });
 
-  it("filters by kind (Any, Cards, Lorebooks, Pictures and videos) and shows custom", async () => {
+  it("show in Cards only, not in Library or Lorebooks", async () => {
     library();
-    const view = renderApp("/posts?q=sea");
-    const user = userEvent.setup();
-    const panel = await screen.findByRole("complementary", { name: "Card filters" });
-    const kindGroup = within(panel).getByRole("group", { name: /^Kind/ });
-    expect(within(kindGroup).getByRole("radio", { name: "Any" })).toBeChecked();
+    const lib = renderApp("/library");
+    await screen.findByRole("search");
+    expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
+    lib.unmount();
 
-    await user.click(within(kindGroup).getByRole("radio", { name: "Lorebooks" }));
-    await waitFor(() => expect(search(view).q).toBe("sea kind:lorebook"));
+    library();
+    renderApp("/lorebooks");
+    await screen.findByRole("search");
+    expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
+  });
+});
+
+describe("sections", () => {
+  it("each section sends its own kind: token and hides it from the input, URL and empty message", async () => {
+    for (const [path, heading, expectedKind] of [
+      ["/library", "Library", "media"],
+      ["/cards", "Cards", "card"],
+      ["/lorebooks", "Lorebooks", "lorebook"],
+    ] as const) {
+      const sent = library({ total: 0 });
+      const view = renderApp(`${path}?q=sea`);
+      expect(await screen.findByText(/Nothing found for/)).toHaveTextContent(
+        "Nothing found for sea.",
+      );
+      expect(
+        screen.getByRole("heading", { name: heading, level: 1 }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Search query" })).toHaveValue("sea");
+      expect(search(view)).toEqual({ q: "sea" });
+      expect(params(postRequests(sent)[0] as Sent).get("query")).toBe(
+        `sea kind:${expectedKind}`,
+      );
+      view.unmount();
+    }
+  });
+
+  it("sends no kind: token in Library when cards is off or GET /info fails", async () => {
+    const offSent = library({ cards: false, total: 1 });
+    const offView = renderApp("/library?q=sea");
+    await waitFor(() => expect(postRequests(offSent)).toHaveLength(1));
+    expect(params(postRequests(offSent)[0] as Sent).get("query")).toBe("sea");
+    offView.unmount();
+
+    const failSent = fakeSite({
+      "GET /info": {
+        status: 503,
+        body: { name: "HttpError", title: "Busy", description: "Later." },
+      },
+      "GET /posts": {
+        body: { query: "sea", offset: 0, limit: 100, total: 0, results: [] },
+      },
+    });
+    renderApp("/library?q=sea");
+    await waitFor(() => expect(postRequests(failSent)).toHaveLength(1));
+    expect(params(postRequests(failSent)[0] as Sent).get("query")).toBe("sea");
+  });
+
+  it("shows Not found on /cards and /lorebooks when cards is off", async () => {
+    for (const path of ["/cards", "/lorebooks"]) {
+      const sent = library({ cards: false });
+      const view = renderApp(path);
+      expect(
+        await screen.findByRole("heading", { name: "Not found" }),
+      ).toBeInTheDocument();
+      expect(postRequests(sent)).toEqual([]);
+      view.unmount();
+    }
+  });
+
+  it("draws nothing and asks for no posts on /cards and /lorebooks while GET /info is pending, and shows Try again on failure", async () => {
+    let fail = true;
+    let release = () => {};
+    const holdInfo = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent = fakeSite({
+      "GET /info": async () => {
+        await holdInfo;
+        return fail
+          ? {
+              status: 503,
+              body: { name: "HttpError", title: "Busy", description: "Down." },
+            }
+          : { body: INFO };
+      },
+      "GET /posts": {
+        body: { query: "kind:card", offset: 0, limit: 100, total: 0, results: [] },
+      },
+    });
+    renderApp("/cards");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Not found" })).toBeNull();
+    expect(postRequests(sent)).toEqual([]);
+
+    release();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Down.");
+    expect(postRequests(sent)).toEqual([]);
+
+    fail = false;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("search")).toBeInTheDocument();
+    await waitFor(() => expect(postRequests(sent).length).toBeGreaterThanOrEqual(1));
+  });
+
+  it("shows Same search in links when q is non-empty and >1 section, including on zero results", async () => {
+    const sent = library({ total: 0 });
+    renderApp("/cards?q=sea&at=50");
+    const same = await screen.findByRole("navigation", { name: "Same search in" });
+    const links = within(same).getAllByRole("link");
+    expect(links.map((one) => [one.textContent, one.getAttribute("href")])).toEqual([
+      ["Library", "/library?q=sea"],
+      ["Lorebooks", "/lorebooks?q=sea"],
+    ]);
+    // no extra requests for the other sections
+    expect(postRequests(sent)).toHaveLength(1);
+  });
+
+  it("hides Same search in when q is empty or cards is off", async () => {
+    library({ total: 1 });
+    const emptyView = renderApp("/cards");
+    await waitFor(() => expect(tiles()).toHaveLength(1));
+    expect(screen.queryByRole("navigation", { name: "Same search in" })).toBeNull();
+    emptyView.unmount();
+
+    library({ cards: false, total: 1 });
+    renderApp("/library?q=sea");
+    await waitFor(() => expect(tiles()).toHaveLength(1));
+    expect(screen.queryByRole("navigation", { name: "Same search in" })).toBeNull();
+  });
+
+  it("redirects to another section when submitting a single positive kind: token, and leaves others as typed", async () => {
+    const sent = library({ total: 1 });
+    const view = renderApp("/library");
+    const user = userEvent.setup();
+    const box = await screen.findByRole("combobox", { name: "Search query" });
+
+    await user.type(box, "sea kind:lorebook{Enter}");
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/lorebooks"));
+    expect(search(view)).toEqual({ q: "sea" });
+    await waitFor(() =>
+      expect(params(postRequests(sent).at(-1) as Sent).get("query")).toBe(
+        "sea kind:lorebook",
+      ),
+    );
+
+    // negated or multi-value kind: stays in text and is sent as typed
+    const nextBox = screen.getByRole("combobox", { name: "Search query" });
+    await user.clear(nextBox);
+    await user.type(nextBox, "-kind:media{Enter}");
+    await waitFor(() => expect(search(view)).toEqual({ q: "-kind:media" }));
+    expect(view.router.state.location.pathname).toBe("/lorebooks");
+    await waitFor(() =>
+      expect(params(postRequests(sent).at(-1) as Sent).get("query")).toBe(
+        "-kind:media kind:lorebook",
+      ),
+    );
+  });
+
+  it("carries over no draft text or open filter panel when switching sections", async () => {
+    library({ total: 4 });
+    const view = renderApp("/cards");
+    const user = userEvent.setup();
+    const box = await screen.findByRole("combobox", { name: "Search query" });
+    await user.type(box, "unsent draft");
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
 
     await user.click(
-      within(kindGroup).getByRole("radio", { name: "Pictures and videos" }),
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Library",
+      }),
     );
-    await waitFor(() => expect(search(view).q).toBe("sea kind:media"));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
+    expect(screen.getByRole("combobox", { name: "Search query" })).toHaveValue("");
 
-    await user.click(within(kindGroup).getByRole("radio", { name: "Any" }));
-    await waitFor(() => expect(search(view).q).toBe("sea"));
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Cards",
+      }),
+    );
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/cards"));
+    expect(screen.getByRole("combobox", { name: "Search query" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("keeps /cards and /library intact with their kind: filter when a background GET /info refresh fails", async () => {
+    for (const [path, expectedKind, hasFilters] of [
+      ["/cards?q=sea", "card", true],
+      ["/library?q=sea", "media", false],
+    ] as const) {
+      let infoFailing = false;
+      const sent = fakeSite({
+        "GET /info": () =>
+          infoFailing
+            ? {
+                status: 503,
+                body: { name: "HttpError", title: "Busy", description: "Restarting." },
+              }
+            : { body: INFO },
+        "GET /posts": (req: Sent) => ({
+          body: {
+            query: params(req).get("query") ?? "",
+            offset: 0,
+            limit: 100,
+            total: 2,
+            results: [
+              {
+                id: 1,
+                kind: expectedKind,
+                type: "image",
+                thumbnailUrl: "data/generated-thumbnails/1.jpg",
+                nsfw: false,
+                card:
+                  expectedKind === "card"
+                    ? {
+                        name: "Card 1",
+                        creator: "ashwyn",
+                        spec: "v2",
+                        format: "png",
+                        greetingCount: 1,
+                        lorebookEntryCount: 0,
+                      }
+                    : null,
+                lorebook: null,
+              },
+              {
+                id: 2,
+                kind: expectedKind,
+                type: "image",
+                thumbnailUrl: "data/generated-thumbnails/2.jpg",
+                nsfw: false,
+                card: null,
+                lorebook: null,
+              },
+            ],
+          },
+        }),
+      });
+
+      const view = renderApp(path);
+      await waitFor(() => expect(tiles()).toHaveLength(2));
+      expect(postRequests(sent).map((one) => params(one).get("query"))).toEqual([
+        `sea kind:${expectedKind}`,
+      ]);
+
+      infoFailing = true;
+      await act(async () => {
+        await view.queryClient.refetchQueries({ queryKey: ["info"] });
+      });
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("combobox", { name: "Search query" })).toHaveValue("sea");
+      expect(tiles()).toHaveLength(2);
+      if (hasFilters) {
+        expect(
+          screen.getByRole("complementary", { name: "Card filters" }),
+        ).toBeInTheDocument();
+      }
+      expect(
+        postRequests(sent).every(
+          (one) => params(one).get("query") === `sea kind:${expectedKind}`,
+        ),
+      ).toBe(true);
+      view.unmount();
+    }
   });
 });
 
@@ -798,7 +1073,7 @@ describe("the height of rows", () => {
   it("in page mode, is a card's caption only for a tile of a card", async () => {
     pageMode(50);
     library();
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(tiles().length).toBe(50));
     // the even posts are not cards, the odd ones are
     expect(tileHeights().slice(0, 4)).toEqual([268, 312, 268, 312]);
@@ -806,7 +1081,7 @@ describe("the height of rows", () => {
 
   it("in auto load, is one line for a search whose first batch has no card", async () => {
     library({ total: 1000, cardsFrom: 10_000 });
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
     const row = screen.getByTestId("auto-list").firstElementChild as HTMLElement;
     expect(row.style.height).toBe(`${PLAIN_ROW}px`);
@@ -817,7 +1092,7 @@ describe("the height of rows", () => {
 
   it("in auto load, opens at `at` with the height it keeps", async () => {
     const sent = library({ total: 1000, cardsFrom: 300 });
-    renderApp("/posts?at=250");
+    renderApp("/library?at=250");
     await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * PLAIN_ROW));
     await waitFor(() => expect(paths()).toContain("/posts/251"));
     // later batches, with cards (from 300 on) or not, change nothing of it
@@ -833,13 +1108,13 @@ describe("the height of rows", () => {
 
   it("in auto load, keeps a card's caption when the first batch has a card", async () => {
     library({ total: 1000 });
-    renderApp("/posts?at=250");
+    renderApp("/cards?at=250");
     await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * ROW));
   });
 
   it("on a site without cards, is one line", async () => {
     library({ total: 1000, cards: false });
-    renderApp("/posts");
+    renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
     expect(screen.getByTestId("auto-list").style.height).toBe(
       `${(1000 / COLUMNS) * PLAIN_ROW}px`,

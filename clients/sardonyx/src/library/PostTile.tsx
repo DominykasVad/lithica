@@ -44,7 +44,7 @@ export function PostTile({
 }: {
   post: Post;
   layout: TileLayout;
-  from: LibrarySearch;
+  from?: LibrarySearch;
 }) {
   const { card, lorebook } = post;
   const thumbnail = card?.avatar?.thumbnailUrl ?? post.thumbnailUrl;
@@ -60,7 +60,7 @@ export function PostTile({
       <Link
         to="/posts/$id"
         params={{ id: String(post.id) }}
-        search={from}
+        search={from ?? {}}
         className="group flex flex-col gap-2 rounded-xl text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         style={{ width: layout.tileWidth, height: layout.tileHeight }}
       >

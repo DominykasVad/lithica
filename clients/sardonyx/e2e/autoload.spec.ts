@@ -45,7 +45,7 @@ test("opens at `at`, and comes back there from a post", async ({ page }) => {
   await tiles.nth(inView).click();
   await expect(page).toHaveURL(/\/posts\/\d+/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/posts\?/);
+  await expect(page).toHaveURL(/\/library\?/);
   await expect(page.getByText(scrolled.counter ?? "")).toBeVisible();
   const back = await where(page);
   // the same first result in view, its row at the top: `at` is a result,

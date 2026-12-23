@@ -177,7 +177,7 @@ describe("Image links tab", () => {
       ],
     });
 
-    renderApp("/posts/5?tab=image-links");
+    renderApp("/posts/5?q=sea&at=50&tab=image-links");
 
     // Tab order: Image links (8) comes right after Images (1).
     await screen.findByRole("tab", { name: "Images (1)" });
@@ -268,7 +268,7 @@ describe("Image links tab", () => {
       },
       routes: logInAs("regular"),
     });
-    renderApp("/posts/5?tab=image-links");
+    renderApp("/posts/5?q=sea&at=50&tab=image-links");
     expect(await screen.findByRole("button", { name: "Retry failed" })).toBeEnabled();
   });
 
@@ -334,7 +334,7 @@ describe("Image links tab", () => {
     });
 
     const user = userEvent.setup();
-    renderApp("/posts/5?tab=image-links");
+    renderApp("/posts/5?q=sea&at=50&tab=image-links");
 
     const button = await screen.findByRole("button", { name: "Archive images" });
     await user.click(button);
@@ -407,7 +407,7 @@ describe("Image links tab", () => {
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderApp("/posts/5?tab=image-links");
+    renderApp("/posts/5?q=sea&at=50&tab=image-links");
 
     expect(await screen.findByRole("button", { name: "Archiving…" })).toBeDisabled();
     await user.click(screen.getByRole("tab", { name: "Overview" }));
@@ -485,7 +485,7 @@ describe("Image links tab", () => {
     });
 
     const user = userEvent.setup();
-    renderApp("/posts/5?tab=image-links");
+    renderApp("/posts/5?q=sea&at=50&tab=image-links");
 
     // 1) Noop -> "Nothing to replace."
     mode = "noop";
@@ -573,7 +573,7 @@ describe("Image links tab", () => {
     });
 
     const user = userEvent.setup();
-    renderApp("/posts/5?tab=image-links");
+    renderApp("/posts/5?q=sea&at=50&tab=image-links");
     await user.click(
       await screen.findByRole("button", { name: "Use Lithica references" }),
     );

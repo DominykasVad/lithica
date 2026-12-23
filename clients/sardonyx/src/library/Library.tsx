@@ -1,8 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { infoQuery } from "@/app/info";
-import { CardsOnly } from "@/components/CardsOnly";
+import { NotFound } from "@/app/Shell";
+import {
+  availableSections,
+  kindRedirect,
+  type Section,
+  scopedQuery,
+} from "@/app/sections";
 import { Button } from "@/components/ui/button";
 import { countFilters } from "@/search/cardFilters";
 import { AutoResults } from "./AutoResults";
@@ -10,19 +16,26 @@ import { CardFilterPanel } from "./CardFilterPanel";
 import { PagedResults } from "./PagedResults";
 import { type PerPage, usePerPage } from "./perPage";
 import { tileFields } from "./posts";
+import { Failed } from "./ResultsBar";
 import { SearchBox } from "./SearchBox";
-import { librarySearch } from "./search";
+import { type LibrarySearch, librarySearch } from "./search";
 
 function filterCount(count: number): string {
   return count ? `Filters (${count})` : "Filters";
 }
 
 /**
- * The library: the search line, the card filters on a site with cards, and
+ * A section's post list: the search line, the card filters in Cards, and
  * the results, a page at a time or loaded as they are scrolled to.
  */
-export function Library() {
-  const { q = "", at = 0 } = useSearch({ from: "/posts" });
+export function Library({
+  section,
+  search: urlSearch,
+}: {
+  section: Section;
+  search: LibrarySearch;
+}) {
+  const { q = "", at = 0 } = urlSearch;
   const navigate = useNavigate();
   const [perPage, setPerPage] = usePerPage();
   const info = useQuery(infoQuery);
@@ -38,23 +51,62 @@ export function Library() {
     setDraft(q);
   }
 
+  const hasInfo = info.data !== undefined;
+  const infoFailed = !hasInfo && info.isError;
+  const modules = info.data?.modules ?? [];
+  const hasCards = modules.includes("cards");
+  const available = availableSections(modules);
+
+  // sections behind a module wait for GET /info, show its error on failure
+  // when there is no cached info, and render Not found when switched off
+  if (section.module !== null) {
+    if (infoFailed) {
+      return (
+        <main className="mx-auto max-w-5xl p-6">
+          <Failed error={info.error} onRetry={() => void info.refetch()} />
+        </main>
+      );
+    }
+    if (!hasInfo) {
+      return null;
+    }
+    if (!modules.includes(section.module)) {
+      return <NotFound />;
+    }
+  }
+
   // a new search is a new page of history, from the start
   const search = (query: string) => {
-    navigate({ to: "/posts", search: librarySearch(query) });
+    if (hasCards) {
+      const redirected = kindRedirect(query, available);
+      if (redirected) {
+        setDraft(redirected.query);
+        navigate({
+          to: redirected.section.to,
+          search: librarySearch(redirected.query),
+        });
+        return;
+      }
+    }
+    navigate({ to: section.to, search: librarySearch(query) });
   };
 
   // a change of mode keeps the place: page mode moves it to its page start
   const choose = (next: PerPage) => setPerPage(next);
 
-  // the fields depend on the modules: the list waits for the site to say
-  const known = info.isSuccess || info.isError;
-  const fields = tileFields(info.data?.modules?.includes("cards") ?? false);
+  // the fields and kind filter depend on the modules: wait for the site to say
+  const known = hasInfo || infoFailed;
+  const fields = tileFields(hasCards);
+  const apiQuery = scopedQuery(q, section, hasCards);
+  const showCardFilters = section.kind === "card" && hasCards;
+  const others =
+    available.length > 1 ? available.filter((one) => one.to !== section.to) : [];
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-4 py-6 sm:px-8">
-      <h1 className="sr-only">Library</h1>
+      <h1 className="sr-only">{section.name}</h1>
       <SearchBox value={draft} onChange={setDraft} onSubmit={() => search(draft)}>
-        <CardsOnly>
+        {showCardFilters ? (
           <Button
             type="button"
             variant="outline"
@@ -65,30 +117,36 @@ export function Library() {
           >
             {filterCount(countFilters(draft))}
           </Button>
-        </CardsOnly>
+        ) : null}
       </SearchBox>
       <div className="flex flex-col gap-5 md:flex-row md:items-start md:gap-7">
-        <CardsOnly>
+        {showCardFilters ? (
           <CardFilterPanel
             id={filtersId}
             query={draft}
             onChange={search}
             className={filtersOpen ? undefined : "max-md:hidden"}
           />
-        </CardsOnly>
+        ) : null}
         <section aria-label="Results" className="flex min-w-0 flex-1 flex-col gap-4">
           {known ? (
             perPage === "auto" ? (
               <AutoResults
-                key={`${q}\n${fields}`}
+                key={`${section.to}\n${apiQuery}\n${fields}`}
+                section={section}
                 q={q}
+                apiQuery={apiQuery}
+                others={others}
                 at={at}
                 fields={fields}
                 onPerPage={choose}
               />
             ) : (
               <PagedResults
+                section={section}
                 q={q}
+                apiQuery={apiQuery}
+                others={others}
                 at={at}
                 size={perPage}
                 fields={fields}

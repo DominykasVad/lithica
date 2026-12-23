@@ -9,7 +9,9 @@ import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Home } from "./app/Home";
 import { Login } from "./app/Login";
 import { NotFound, Shell } from "./app/Shell";
+import { CARDS_SECTION, LIBRARY_SECTION, LOREBOOKS_SECTION } from "./app/sections";
 import { Library } from "./library/Library";
+import { PostsRedirect } from "./library/PostsRedirect";
 import { validateLibrarySearch } from "./library/search";
 import { validatePostSearch } from "./post/search";
 import { validateTagsSearch } from "./tags/search";
@@ -79,9 +81,46 @@ const accountRoute = createRoute({
 
 export const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
+  path: "/library",
+  validateSearch: validateLibrarySearch,
+  component: function LibraryPage() {
+    const search = libraryRoute.useSearch();
+    return (
+      <Library key={LIBRARY_SECTION.to} section={LIBRARY_SECTION} search={search} />
+    );
+  },
+});
+
+export const cardsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/cards",
+  validateSearch: validateLibrarySearch,
+  component: function CardsPage() {
+    const search = cardsRoute.useSearch();
+    return <Library key={CARDS_SECTION.to} section={CARDS_SECTION} search={search} />;
+  },
+});
+
+export const lorebooksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/lorebooks",
+  validateSearch: validateLibrarySearch,
+  component: function LorebooksPage() {
+    const search = lorebooksRoute.useSearch();
+    return (
+      <Library key={LOREBOOKS_SECTION.to} section={LOREBOOKS_SECTION} search={search} />
+    );
+  },
+});
+
+export const postsRoute = createRoute({
+  getParentRoute: () => rootRoute,
   path: "/posts",
   validateSearch: validateLibrarySearch,
-  component: Library,
+  component: function PostsRedirectPage() {
+    const search = postsRoute.useSearch();
+    return <PostsRedirect search={search} />;
+  },
 });
 
 export const postRoute = createRoute({
@@ -115,6 +154,9 @@ export const routeTree = rootRoute.addChildren([
   accountRoute,
   settingsRoute,
   libraryRoute,
+  cardsRoute,
+  lorebooksRoute,
+  postsRoute,
   postRoute,
   uploadRoute,
   tagsRoute,

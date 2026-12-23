@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import type { Section } from "@/app/sections";
 import { useTileLayout, withCaptions } from "./layout";
 import { Paging } from "./Paging";
 import { PostTile, TilePlaceholder } from "./PostTile";
@@ -18,13 +19,19 @@ const PLACEHOLDERS = 12;
  * page.
  */
 export function PagedResults({
+  section,
   q,
+  apiQuery,
+  others,
   at,
   size,
   fields,
   onPerPage,
 }: {
+  section: Section;
   q: string;
+  apiQuery: string;
+  others: readonly Section[];
   at: number;
   size: 50 | 100;
   fields: string;
@@ -39,24 +46,30 @@ export function PagedResults({
   useEffect(() => {
     if (offset !== at) {
       navigate({
-        to: "/posts",
+        to: section.to,
         search: librarySearch(q, offset),
         replace: true,
         resetScroll: false,
       });
     }
-  }, [navigate, q, at, offset]);
+  }, [navigate, section.to, q, at, offset]);
 
   const page = useQuery({
-    queryKey: ["posts", "page", q, offset, size, fields],
-    queryFn: ({ signal }) => fetchPosts(q, offset, size, fields, signal),
+    queryKey: ["posts", "page", section.to, apiQuery, offset, size, fields],
+    queryFn: ({ signal }) => fetchPosts(apiQuery, offset, size, fields, signal),
   });
   const total = page.data?.total ?? null;
   const results = page.data?.results ?? [];
 
   return (
     <>
-      <ResultsBar total={total} perPage={size} onPerPage={onPerPage} />
+      <ResultsBar
+        total={total}
+        perPage={size}
+        onPerPage={onPerPage}
+        q={q}
+        others={others}
+      />
       {page.isError ? (
         <Failed error={page.error} onRetry={() => page.refetch()} />
       ) : null}
@@ -89,14 +102,14 @@ export function PagedResults({
       </div>
       {page.isSuccess && results.length === 0 ? (
         total ? (
-          <PastTheEnd q={q} />
+          <PastTheEnd to={section.to} q={q} />
         ) : (
           <NoResults q={q} />
         )
       ) : null}
       {total ? (
         <Paging
-          list={{ to: "/posts", searchAt: (at) => librarySearch(q, at) }}
+          list={{ to: section.to, searchAt: (at) => librarySearch(q, at) }}
           page={offset / size}
           size={size}
           total={total}

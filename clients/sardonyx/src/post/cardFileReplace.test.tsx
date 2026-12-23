@@ -327,4 +327,49 @@ describe("replacing a card's file", () => {
     expect(alert).toHaveTextContent("Changed meanwhile by someone else");
     expect(within(alert).getByRole("button", { name: "Reload" })).toBeInTheDocument();
   });
+
+  it("renders a video preview as a blurred video under the NSFW cover, never an img", async () => {
+    setup({
+      post: { nsfw: true },
+      routes: {
+        "POST /modules/cards/post/5/file/compare": {
+          body: {
+            samePixels: false,
+            similarity: 0.75,
+            oldPicture: true,
+            newPicture: true,
+          },
+        },
+        "POST /modules/cards/file-picture": {
+          body: null,
+          raw: new Uint8Array([0, 0, 0, 24]),
+          headers: { "Content-Type": "video/mp4" },
+        },
+      },
+    });
+    renderApp("/posts/5");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Replace the file…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Replace the file" });
+
+    const input = within(dialog).getByLabelText("Card file (PNG or CHARX)");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "card.charx")] },
+    });
+    act(() => FakeXhr.all[0]?.respond(200, { token: "tok-vid" }));
+
+    await within(dialog).findByText(/Similarity 75%/);
+    expect(within(dialog).queryByAltText("New")).toBeNull();
+    const video = dialog.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video).toHaveAttribute("src", "blob:test/pic-0");
+    expect(video?.muted).toBe(true);
+    expect(video).toHaveAttribute("playsinline");
+    expect(video).not.toHaveAttribute("controls");
+    expect(video).not.toHaveAttribute("autoplay");
+    expect(video?.className).toContain("blur");
+    expect(
+      within(dialog).getAllByRole("button", { name: "Show this post" }),
+    ).toHaveLength(2);
+  });
 });

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { ArrowLeft, ArrowRight, Download } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { API_BASE_URL } from "@/api/client";
-import { infoQuery, useHasCards } from "@/app/info";
+import { infoQuery, useModules } from "@/app/info";
 import {
   BLURRED,
   HiddenText,
@@ -13,12 +13,19 @@ import {
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
+import {
+  type Section,
+  type SectionPath,
+  scopedQuery,
+  sectionOfPost,
+} from "@/app/sections";
 import { useDocumentTitle } from "@/app/title";
 import { CardViewer } from "@/card/CardViewer";
 import { LorebookParts } from "@/card/LorebookPage";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { CardsOnly } from "@/components/CardsOnly";
 import { Button } from "@/components/ui/button";
+import { formatSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { LibrarySearch } from "@/library/search";
 import { writeFilter } from "@/search/cardFilters";
@@ -65,19 +72,6 @@ function formatDate(iso: string | null | undefined): string | null {
   }
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : DATE.format(date);
-}
-
-export function formatSize(bytes: number): string {
-  const units = ["bytes", "KB", "MB", "GB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return unit === 0
-    ? `${bytes} bytes`
-    : `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
 /** A NSFW post kept out of sight: its thumbnail, blurred, under the cover. */
@@ -204,9 +198,11 @@ function Picture({
  */
 function TagGroups({
   tags,
+  to,
   hideCreators,
 }: {
   tags: NonNullable<Post["tags"]>;
+  to: SectionPath;
   /** a NSFW card's creator is hidden: the `creator` category is left out */
   hideCreators: boolean;
 }) {
@@ -262,7 +258,7 @@ function TagGroups({
               return (
                 <li key={name}>
                   <Link
-                    to="/posts"
+                    to={to}
                     search={{ q: escapeValue(name) }}
                     className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
                     style={
@@ -362,9 +358,17 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /** Links to the post before and after in the search, and the arrow keys. */
-function PrevNext({ id, from }: { id: number; from: LibrarySearch }) {
+function PrevNext({
+  id,
+  from,
+  aroundSearch,
+}: {
+  id: number;
+  from: LibrarySearch;
+  aroundSearch: string;
+}) {
   const navigate = useNavigate();
-  const around = useQuery(aroundQuery(id, from.q ?? ""));
+  const around = useQuery(aroundQuery(id, aroundSearch));
   const prev = around.data?.prev?.id;
   const next = around.data?.next?.id;
 
@@ -548,7 +552,7 @@ function CardHeader({
             <>
               by{" "}
               <Link
-                to="/posts"
+                to="/cards"
                 search={{ q: writeFilter("", "creator", card.creator) }}
                 className="text-link underline-offset-4 hover:underline"
               >
@@ -583,12 +587,14 @@ function CardParts({
   search,
   onTab,
   from,
+  section,
 }: {
   post: Post;
   fields: string;
   search: PostSearch;
   onTab(tab: string): void;
   from: LibrarySearch;
+  section: Section;
 }) {
   const id = post.id ?? 0;
   const param = String(id);
@@ -756,7 +762,6 @@ function CardParts({
             versionsPanel={versionsPanel}
             tab={search.tab}
             onTab={onTab}
-            from={from}
           />
         </>
       );
@@ -775,7 +780,6 @@ function CardParts({
         }}
         tab={search.tab}
         onTab={onTab}
-        from={from}
       />
     );
   }
@@ -834,9 +838,10 @@ function CardParts({
           name={namesHidden ? null : card.data.name || null}
           postFields={fields}
           from={from}
+          backTo={section.to}
         />
         <ShareLinks post={post} />
-        <PostDetails post={post} hideCreators={namesHidden} />
+        <PostDetails post={post} sectionTo={section.to} hideCreators={namesHidden} />
       </aside>
       <div className="min-w-0 flex-1">{mainContent}</div>
     </div>
@@ -848,12 +853,14 @@ function LorebookLayout({
   fields,
   search,
   from,
+  section,
   namesHidden,
 }: {
   post: Post;
   fields: string;
   search: PostSearch;
   from: LibrarySearch;
+  section: Section;
   namesHidden: boolean;
 }) {
   const id = post.id ?? 0;
@@ -895,8 +902,9 @@ function LorebookLayout({
           name={namesHidden ? null : post.lorebook?.name || null}
           postFields={fields}
           from={from}
+          backTo={section.to}
         />
-        <PostDetails post={post} hideCreators={namesHidden} />
+        <PostDetails post={post} sectionTo={section.to} hideCreators={namesHidden} />
         {versions.sourceNote ? (
           <p className="break-words text-muted-foreground text-sm">
             Source: {versions.sourceNote}
@@ -955,7 +963,6 @@ function LorebookLayout({
             key={`${id}-v${search.version ?? "current"}`}
             post={post}
             search={search}
-            from={from}
             versions={versions}
             renderRestore={(number) => (
               <RestoreControl
@@ -976,11 +983,19 @@ function LorebookLayout({
   );
 }
 
-function PostDetails({ post, hideCreators }: { post: Post; hideCreators: boolean }) {
+function PostDetails({
+  post,
+  sectionTo,
+  hideCreators,
+}: {
+  post: Post;
+  sectionTo: SectionPath;
+  hideCreators: boolean;
+}) {
   return (
     <>
       <Facts post={post} />
-      <TagGroups tags={post.tags ?? []} hideCreators={hideCreators} />
+      <TagGroups tags={post.tags ?? []} to={sectionTo} hideCreators={hideCreators} />
     </>
   );
 }
@@ -988,10 +1003,14 @@ function PostDetails({ post, hideCreators }: { post: Post; hideCreators: boolean
 function Breadcrumb({
   title,
   id,
+  section,
+  aroundSearch,
   from,
 }: {
   title: string;
   id: number | null;
+  section: Section | null;
+  aroundSearch?: string;
   from: LibrarySearch;
 }) {
   return (
@@ -1000,15 +1019,17 @@ function Breadcrumb({
       className="mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
     >
       <Link
-        to="/posts"
+        to={section ? section.to : "/posts"}
         search={from}
         className="text-link underline-offset-4 hover:underline"
       >
-        Back to library
+        {section ? `Back to ${section.name}` : "Back"}
       </Link>
       <span aria-hidden>/</span>
       <span>{title}</span>
-      {id !== null ? <PrevNext id={id} from={from} /> : null}
+      {id !== null && aroundSearch !== undefined ? (
+        <PrevNext id={id} from={from} aroundSearch={aroundSearch} />
+      ) : null}
     </nav>
   );
 }
@@ -1022,7 +1043,8 @@ export function PostPage() {
   const id = Number(param);
   const valid = Number.isSafeInteger(id) && id > 0;
   const info = useQuery(infoQuery);
-  const hasCards = useHasCards();
+  const modules = useModules();
+  const hasCards = modules.includes("cards");
   const known = info.isSuccess || info.isError;
   const fields = postFields(hasCards);
   const post = useQuery({
@@ -1055,7 +1077,7 @@ export function PostPage() {
   if (!valid || post.isError) {
     return (
       <main className="mx-auto flex max-w-5xl flex-col items-start gap-4 px-4 py-6 sm:px-8">
-        <Breadcrumb title={`Post ${param}`} id={null} from={from} />
+        <Breadcrumb title={`Post ${param}`} id={null} section={null} from={from} />
         <h1 className="font-semibold text-2xl">Post {param}</h1>
         <ApiErrorMessage
           error={
@@ -1074,10 +1096,18 @@ export function PostPage() {
     );
   }
   const data = post.data;
+  const section = sectionOfPost(data, modules);
+  const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
   const hasCard = hasCards && data.card != null;
   return (
     <main className="mx-auto max-w-[1360px] px-4 py-6 sm:px-8">
-      <Breadcrumb title={title} id={id} from={from} />
+      <Breadcrumb
+        title={title}
+        id={id}
+        section={section}
+        aroundSearch={aroundSearch}
+        from={from}
+      />
       {isLorebook ? (
         <CardsOnly>
           <LorebookLayout
@@ -1085,6 +1115,7 @@ export function PostPage() {
             fields={fields}
             search={search}
             from={from}
+            section={section}
             namesHidden={namesHidden}
           />
         </CardsOnly>
@@ -1096,6 +1127,7 @@ export function PostPage() {
             search={search}
             onTab={onTab}
             from={from}
+            section={section}
           />
         </CardsOnly>
       ) : (
@@ -1106,9 +1138,15 @@ export function PostPage() {
           <aside className="flex flex-col gap-5 lg:w-80 lg:shrink-0">
             <h1 className="font-semibold font-serif text-3xl">{title}</h1>
             <DownloadButton post={data} card={null} />
-            <PostActions post={data} name={null} postFields={fields} from={from} />
+            <PostActions
+              post={data}
+              name={null}
+              postFields={fields}
+              from={from}
+              backTo={section.to}
+            />
             <ShareLinks post={data} />
-            <PostDetails post={data} hideCreators={false} />
+            <PostDetails post={data} sectionTo={section.to} hideCreators={false} />
           </aside>
         </div>
       )}
