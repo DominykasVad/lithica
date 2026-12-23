@@ -303,8 +303,8 @@ respect). One line each, max ~120 characters: `date — task — decision (reaso
 No status notes, no "left untouched", no results — those go in commit messages.
 When a whole phase is finished (its last sub-phase merged), its entries are folded into the tables above or deleted.
 
-2026-12-22 — 8.1 — Lorebooks is its own section beside Library and Cards (0009 named two).
-2026-12-22 — 8.1 — Post addresses stay `/posts/<id>`; only lists have section addresses (links stay independent of kind).
+- 2026-12-22 — 8.1 — Lorebooks is its own section beside Library and Cards (0009 named two).
+- 2026-12-22 — 8.1 — Post addresses stay `/posts/<id>`; only lists have section addresses (links stay independent of kind).
 
 ---
 

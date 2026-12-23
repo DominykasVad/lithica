@@ -3,7 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { infoQuery } from "@/app/info";
 import { NotFound } from "@/app/Shell";
-import { availableSections, kindRedirect, scopedQuery } from "@/app/sections";
+import {
+  availableSections,
+  kindRedirect,
+  type Section,
+  scopedQuery,
+} from "@/app/sections";
 import { Button } from "@/components/ui/button";
 import { countFilters } from "@/search/cardFilters";
 import { AutoResults } from "./AutoResults";
@@ -13,7 +18,7 @@ import { type PerPage, usePerPage } from "./perPage";
 import { tileFields } from "./posts";
 import { Failed } from "./ResultsBar";
 import { SearchBox } from "./SearchBox";
-import { type LibrarySearch, type ListSection, librarySearch } from "./search";
+import { type LibrarySearch, librarySearch } from "./search";
 
 function filterCount(count: number): string {
   return count ? `Filters (${count})` : "Filters";
@@ -27,7 +32,7 @@ export function Library({
   section,
   search: urlSearch,
 }: {
-  section: ListSection;
+  section: Section;
   search: LibrarySearch;
 }) {
   const { q = "", at = 0 } = urlSearch;

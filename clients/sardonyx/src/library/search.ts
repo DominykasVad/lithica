@@ -1,14 +1,3 @@
-import type { SectionKind, SectionPath } from "@/app/sections";
-
-export type ListRoute = SectionPath;
-
-export interface ListSection {
-  readonly name: string;
-  readonly to: ListRoute;
-  readonly kind: SectionKind;
-  readonly module: string | null;
-}
-
 /**
  * Where the library is, in its URL: `q`, the query text (none: every
  * post), and `at`, the offset of the first result shown (none: 0). The URL

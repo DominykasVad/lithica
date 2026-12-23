@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import type { Section } from "@/app/sections";
+import type { Section, SectionPath } from "@/app/sections";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
-import { type ListRoute, librarySearch } from "./search";
+import { librarySearch } from "./search";
 
 const LABELS: Record<string, string> = { 50: "50", 100: "100", auto: "Auto load" };
 
@@ -86,7 +86,7 @@ export function NoResults({ q }: { q: string }) {
   );
 }
 
-export function PastTheEnd({ to, q }: { to: ListRoute; q: string }) {
+export function PastTheEnd({ to, q }: { to: SectionPath; q: string }) {
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
       <p>This page is past the end of the results.</p>

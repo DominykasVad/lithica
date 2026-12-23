@@ -8,7 +8,7 @@ import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
 import { fetchPosts } from "./posts";
 import { Failed, NoResults, PastTheEnd, ResultsBar } from "./ResultsBar";
-import { type ListSection, librarySearch } from "./search";
+import { librarySearch } from "./search";
 
 // how many placeholder tiles stand in for a page while it loads
 const PLACEHOLDERS = 12;
@@ -28,7 +28,7 @@ export function PagedResults({
   fields,
   onPerPage,
 }: {
-  section: ListSection;
+  section: Section;
   q: string;
   apiQuery: string;
   others: readonly Section[];

@@ -10,7 +10,7 @@ import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
 import { BATCH, fetchPosts, type Post } from "./posts";
 import { Failed, NoResults, ResultsBar } from "./ResultsBar";
-import { type ListSection, librarySearch } from "./search";
+import { librarySearch } from "./search";
 
 const PLACEHOLDERS = 12;
 // how long scrolling rests before the position is written into the URL
@@ -44,7 +44,7 @@ export function AutoResults({
   fields,
   onPerPage,
 }: {
-  section: ListSection;
+  section: Section;
   q: string;
   apiQuery: string;
   others: readonly Section[];
