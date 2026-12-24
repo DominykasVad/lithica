@@ -126,7 +126,7 @@ function LinkedCards({
 
   return (
     <section aria-label="Linked cards" className="flex flex-col gap-3">
-      <h2 className="font-semibold font-serif text-2xl">
+      <h2 className="font-semibold text-2xl">
         Linked cards{cardIds.length > 0 ? ` (${formatNumber(cardIds.length)})` : ""}
       </h2>
       {cardIds.length === 0 ? (
@@ -378,7 +378,7 @@ export function LorebookParts({
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="font-semibold font-serif text-4xl leading-tight">
+          <h1 className="font-semibold text-4xl leading-tight">
             {lorebook?.name || "Unnamed lorebook"}
           </h1>
           <p className="text-muted-foreground">{facts.join(" · ")}</p>

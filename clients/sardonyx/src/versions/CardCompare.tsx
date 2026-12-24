@@ -75,7 +75,7 @@ function ListDiff({ added, removed }: { added: string[]; removed: string[] }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="font-semibold font-serif text-xl">{title}</h2>
+      <h2 className="font-semibold text-xl">{title}</h2>
       {children}
     </section>
   );

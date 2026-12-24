@@ -87,12 +87,12 @@ export function PostTile({
         <div className="flex min-w-0 flex-col" style={{ height: layout.textHeight }}>
           {card && oneLine ? (
             // a card among posts without cards, where the rows have one line
-            <span className="truncate font-semibold font-serif leading-tight group-hover:text-primary">
+            <span className="truncate font-semibold leading-tight group-hover:text-primary">
               {namesHidden ? NSFW_CARD_NAME : card.name || "Unnamed card"}
             </span>
           ) : card ? (
             <>
-              <span className="truncate font-semibold font-serif text-lg leading-tight group-hover:text-primary">
+              <span className="truncate font-semibold text-lg leading-tight group-hover:text-primary">
                 {namesHidden ? NSFW_CARD_NAME : card.name || "Unnamed card"}
               </span>
               {card.creator && !namesHidden ? (
@@ -105,12 +105,12 @@ export function PostTile({
               </span>
             </>
           ) : lorebook && oneLine ? (
-            <span className="truncate font-semibold font-serif leading-tight group-hover:text-primary">
+            <span className="truncate font-semibold leading-tight group-hover:text-primary">
               {namesHidden ? NSFW_LOREBOOK_NAME : lorebook.name || "Unnamed lorebook"}
             </span>
           ) : lorebook ? (
             <>
-              <span className="truncate font-semibold font-serif text-lg leading-tight group-hover:text-primary">
+              <span className="truncate font-semibold text-lg leading-tight group-hover:text-primary">
                 {namesHidden ? NSFW_LOREBOOK_NAME : lorebook.name || "Unnamed lorebook"}
               </span>
               <span className="truncate text-muted-foreground text-xs">

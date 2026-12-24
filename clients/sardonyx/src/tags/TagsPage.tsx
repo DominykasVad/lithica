@@ -36,7 +36,7 @@ function NotAllowed() {
   const rank = lowestRank(info.data?.config?.privileges, [LIST_PRIVILEGE]);
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6 sm:px-8">
-      <h1 className="font-semibold font-serif text-3xl">Tags</h1>
+      <h1 className="font-semibold text-3xl">Tags</h1>
       {user === null ? (
         <p>
           The list of tags is for members.{" "}
@@ -184,7 +184,7 @@ function TagList() {
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-8">
-      <h1 className="font-semibold font-serif text-3xl">Tags</h1>
+      <h1 className="font-semibold text-3xl">Tags</h1>
       {hasCards &&
       categories.isSuccess &&
       !hasCategory(categories.data.results, CREATOR_CATEGORY) &&
