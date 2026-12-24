@@ -160,7 +160,7 @@ function NotAllowed() {
   const rank = uploadRank(info.data?.config?.privileges);
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6 sm:px-8">
-      <h1 className="font-semibold font-serif text-3xl">Upload</h1>
+      <h1 className="font-semibold text-3xl">Upload</h1>
       {user === null ? (
         <p>
           Uploading needs an account.{" "}
@@ -339,7 +339,7 @@ function Uploader() {
 
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-4 py-6 sm:px-8">
-      <h1 className="font-semibold font-serif text-3xl">Upload</h1>
+      <h1 className="font-semibold text-3xl">Upload</h1>
 
       <section
         aria-label="Files"

@@ -139,7 +139,7 @@ export function tabsOf(
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="font-semibold font-serif text-xl">{title}</h2>
+      <h2 className="font-semibold text-xl">{title}</h2>
       {children}
     </section>
   );
@@ -173,7 +173,7 @@ function Greetings({ card }: { card: Card | CardVersion }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-semibold font-serif text-xl">{greeting.title}</h2>
+        <h2 className="font-semibold text-xl">{greeting.title}</h2>
         <span className="text-muted-foreground text-sm">
           {at + 1} of {greetings.length}
         </span>
@@ -275,9 +275,7 @@ function LorebookTab({ card }: { card: Card | CardVersion }) {
           </ol>
         </div>
       ) : null}
-      <h2 className="font-semibold font-serif text-xl">
-        {lorebook?.name || "Lorebook"}
-      </h2>
+      <h2 className="font-semibold text-xl">{lorebook?.name || "Lorebook"}</h2>
       <p className="text-muted-foreground">{facts.join(" · ")}</p>
       <div className="rounded-xl border [&>*:last-child]:border-b-0">
         {entries.slice(0, PREVIEW_ENTRIES).map((entry, index) => (

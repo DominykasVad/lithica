@@ -37,7 +37,7 @@ function EntryDiffCard({ diff }: { diff: EntryDiff }) {
         >
           {diff.status}
         </span>
-        <h3 className="font-semibold font-serif text-lg">{diff.title}</h3>
+        <h3 className="font-semibold text-lg">{diff.title}</h3>
       </div>
 
       {diff.status === "added" && newEntry ? (
@@ -235,7 +235,7 @@ export function LorebookCompare({
             <div className="flex flex-col gap-5 rounded-2xl border bg-card p-5">
               {diff.bookFields.map((field) => (
                 <section key={field.label} className="flex flex-col gap-2">
-                  <h2 className="font-semibold font-serif text-xl">{field.label}</h2>
+                  <h2 className="font-semibold text-xl">{field.label}</h2>
                   <TextDiff oldText={field.oldText} newText={field.newText} />
                 </section>
               ))}
@@ -245,7 +245,7 @@ export function LorebookCompare({
           {diff.entries.length > 0 ? (
             <section aria-label="Changed entries" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-semibold font-serif text-2xl">
+                <h2 className="font-semibold text-2xl">
                   Entries ({formatNumber(diff.entries.length)} changed)
                 </h2>
                 <p className="text-muted-foreground text-sm">

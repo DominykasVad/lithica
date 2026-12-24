@@ -142,7 +142,7 @@ export function CardImagesTab({ groups }: { groups: readonly ImageGroup[] }) {
           aria-label={group.title}
           className="flex flex-col gap-3"
         >
-          <h2 className="font-semibold font-serif text-xl">{group.title}</h2>
+          <h2 className="font-semibold text-xl">{group.title}</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
             {group.items.map((relation) => (
               <ImageTile

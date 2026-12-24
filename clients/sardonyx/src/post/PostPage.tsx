@@ -542,7 +542,7 @@ function CardHeader({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <h1 className="font-semibold font-serif text-4xl leading-tight">
+        <h1 className="font-semibold text-4xl leading-tight">
           {hideNames ? NSFW_CARD_NAME : card.name || "Unnamed card"}
         </h1>
         <p className="text-sm">
@@ -695,9 +695,7 @@ function CardParts({
             aria-label="Versions"
             className="flex flex-col gap-3 rounded-2xl border bg-card p-5"
           >
-            <h2 className="font-semibold font-serif text-xl">
-              Versions ({versions.total})
-            </h2>
+            <h2 className="font-semibold text-xl">Versions ({versions.total})</h2>
             {versionsPanel}
           </section>
         ) : null}
@@ -915,9 +913,7 @@ function LorebookLayout({
             aria-label="Versions"
             className="flex flex-col gap-3 rounded-xl border bg-card p-4"
           >
-            <h2 className="font-semibold font-serif text-xl">
-              Versions ({versions.total})
-            </h2>
+            <h2 className="font-semibold text-xl">Versions ({versions.total})</h2>
             <VersionList
               state={versions}
               viewing={search.version}
@@ -1136,7 +1132,7 @@ export function PostPage() {
             <Picture post={data} title={title} />
           </div>
           <aside className="flex flex-col gap-5 lg:w-80 lg:shrink-0">
-            <h1 className="font-semibold font-serif text-3xl">{title}</h1>
+            <h1 className="font-semibold text-3xl">{title}</h1>
             <DownloadButton post={data} card={null} />
             <PostActions
               post={data}
