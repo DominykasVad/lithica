@@ -232,6 +232,21 @@ def validate() -> None:
             "password_reset_mail_interval must be a number of seconds, 0 or more"
         )
 
+    thumbnails = config.get("thumbnails")
+    if not isinstance(thumbnails, dict) or any(
+        isinstance(thumbnails.get(name), bool)
+        or not isinstance(thumbnails.get(name), int)
+        or thumbnails[name] <= 0
+        for name in (
+            "avatar_width",
+            "avatar_height",
+            "post_width",
+            "post_height",
+            "post_max_side",
+        )
+    ):
+        raise errors.ConfigError("thumbnails sizes must be positive integers")
+
     features = config.get("features")
     if not isinstance(features, dict) or any(
         type(features.get(name)) is not bool

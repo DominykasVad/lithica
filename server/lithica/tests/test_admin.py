@@ -117,6 +117,7 @@ def test_old_options_still_parse(admin, capsys):
         "reextract",
     ]:
         assert option in output
+    assert "regenerate the thumbnails of all posts" in output
 
 
 PROBE_MODULE = """

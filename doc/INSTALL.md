@@ -456,7 +456,7 @@ user@host:lithica$ docker compose run --rm server ./lithica-admin --help
 | `backfill signatures`, `backfill md5`, `backfill all` | Computes data that older posts lack: image signatures for the similar-image search, MD5 checksums. |
 | `import <folder> --user <user> --safety <safety>` | Makes a post of every file in a folder. See [Importing a folder](#importing-a-folder). |
 | `reextract [--kind <kind>]` | Has the modules that are switched on read the files of the existing posts again. For after switching a module on or updating it. |
-| `--regenerate-thumbnails` | Recreates missing thumbnail files. |
+| `--regenerate-thumbnails` | Regenerates the thumbnails of all posts. |
 | `--check-all-audio` | Reports videos whose sound flag does not match the file. Changes nothing. |
 | `--reset-filenames` | Renames the stored files after `secret` was changed. |
 

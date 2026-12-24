@@ -122,8 +122,8 @@ def test_upload_with_an_icon(site, user):
     assert _stored(created["contentUrl"]) == uploaded
     # the thumbnail is the card's main icon
     thumbnail = Image.open(io.BytesIO(_stored(created["thumbnailUrl"])))
-    assert thumbnail.format == "JPEG" and thumbnail.size == (300, 300)
-    colour = thumbnail.convert("RGB").getpixel((150, 150))
+    assert thumbnail.format == "JPEG" and thumbnail.size == (64, 64)
+    colour = thumbnail.convert("RGB").getpixel((32, 32))
     assert isinstance(colour, tuple)
     red, green, blue = colour[0], colour[1], colour[2]
     assert red < 60 and 60 < green < 120 and blue > 130
@@ -642,3 +642,31 @@ def test_errors_module_is_what_the_api_answers_with(site, user):
     )
     assert response.status_code == 400
     assert_error(response, errors.ValidationError)
+
+
+@pytest.mark.parametrize(
+    "icon_size,expected_size",
+    [
+        ((800, 1200), (600, 900)),
+        ((400, 600), (400, 600)),
+        ((400, 2400), (200, 1200)),
+    ],
+)
+def test_charx_thumbnail_follows_post_thumbnail_limits(
+    site, user, monkeypatch, icon_size, expected_size
+):
+    from lithica import config
+
+    client = site(["cards"])
+    monkeypatch.setitem(
+        config.config,
+        "thumbnails",
+        dict(config._file_config("config.yaml.dist")["thumbnails"]),
+    )
+    buf = io.BytesIO()
+    Image.new("RGB", icon_size, (20, 90, 160)).save(buf, format="PNG")
+    uploaded = cards.charx(cards.charx_card(), buf.getvalue())
+    created = _upload(client, user, uploaded)
+    thumbnail = Image.open(io.BytesIO(_stored(created["thumbnailUrl"])))
+    assert thumbnail.format == "JPEG"
+    assert thumbnail.size == expected_size

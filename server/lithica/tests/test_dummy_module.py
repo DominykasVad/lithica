@@ -459,7 +459,7 @@ def test_upload_of_a_file_of_the_module(site, user):
     # its thumbnail is made of the picture the module took out of it
     thumbnail = Image.open(io.BytesIO(_stored(created["thumbnailUrl"])))
     assert thumbnail.format == "JPEG"
-    assert thumbnail.size == (300, 300)
+    assert thumbnail.size == (64, 64)
     red, green, blue = _middle_colour(thumbnail)
     assert red < 40 and green < 80 and blue > 160
     # extractors and auto-tags work on a module's type as on the engine's

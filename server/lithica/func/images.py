@@ -66,9 +66,22 @@ class Image:
     def frames(self) -> int:
         return self.info["streams"][0]["nb_read_frames"]
 
-    def resize_fill(self, width: int, height: int) -> None:
-        width_greater = self.width > self.height
-        width, height = (-1, height) if width_greater else (width, -1)
+    def resize_fill(
+        self,
+        width: int,
+        height: int,
+        *,
+        enlarge: bool = True,
+        max_side: int | None = None,
+    ) -> None:
+        # Compute dimensions from ffmpeg's filter input (iw, ih), which is
+        # already rotated for EXIF-oriented images and rotated videos.
+        factor = f"if(gt(iw,ih),{height}/ih,{width}/iw)"
+        if max_side is not None:
+            factor = f"min({factor},{max_side}/max(iw,ih))"
+        if not enlarge:
+            factor = f"min({factor},1)"
+        scale = f"scale=w='max(1,round(iw*{factor}))':h='max(1,round(ih*{factor}))'"
 
         cli = [
             "-i",
@@ -76,7 +89,7 @@ class Image:
             "-f",
             "image2",
             "-filter:v",
-            f"scale='{width}:{height}'",
+            scale,
             "-map",
             "0:v:0",
             "-vframes",

@@ -457,6 +457,30 @@ def test_update_user_avatar_to_new_manual(user_factory, config_injector):
         assert files.save.called
 
 
+def test_update_user_avatar_still_enlarges_small_picture(
+    tmpdir, user_factory, config_injector, read_asset
+):
+    from lithica import config
+    from lithica.func import images
+
+    data_dir = str(tmpdir.mkdir("data"))
+    defaults = config._file_config("config.yaml.dist")["thumbnails"]
+    config_injector(
+        enabled_config(
+            {
+                "data_dir": data_dir,
+                "thumbnails": dict(defaults),
+            }
+        )
+    )
+    user = user_factory(name="smallavatar")
+    # png.png is 100x100; user avatars still enlarge to avatar_width x avatar_height
+    users.update_user_avatar(user, "manual", read_asset("png.png"))
+    with open(f"{data_dir}/avatars/smallavatar.png", "rb") as handle:
+        avatar = images.Image(handle.read())
+    assert (avatar.width, avatar.height) == (300, 300)
+
+
 def test_bump_user_login_time(user_factory, fake_datetime):
     user = user_factory()
     with fake_datetime("1997-01-01"):
