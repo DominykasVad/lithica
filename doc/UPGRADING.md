@@ -1,10 +1,33 @@
 # Upgrading
 
+- [From 0.5.0 to 0.6.0](#from-050-to-060)
 - [From 0.4.0 to 0.5.0](#from-040-to-050)
 - [From 0.3.0 to 0.4.0](#from-030-to-040)
 - [From 0.2.0 to 0.3.0](#from-020-to-030)
 - [From 0.1.0 to 0.2.0](#from-010-to-020)
 - [From szurubooru to Lithica 0.1.0](#from-szurubooru-to-lithica-010)
+
+## From 0.5.0 to 0.6.0
+
+### Post thumbnails
+
+- **New defaults:** `thumbnails.post_width` and `thumbnails.post_height` now
+  default to `600` (was `300`), and the new setting `thumbnails.post_max_side`
+  defaults to `1200`. A post thumbnail scales so the shorter side reaches
+  `post_width`/`post_height` while the longer side is at most `post_max_side`,
+  keeping proportions and never enlarging smaller pictures. Avatar sizes
+  (`thumbnails.avatar_width`, `thumbnails.avatar_height`) stay `300`.
+- **Custom configuration:** a site that sets its own `thumbnails` values in
+  `server/config.yaml` keeps those sizes (any omitted key, such as
+  `thumbnails.post_max_side`, takes the new default from
+  `server/config.yaml.dist`).
+- **Existing posts:** existing thumbnail files are not replaced automatically.
+  Run `--regenerate-thumbnails` once after upgrading to regenerate the
+  thumbnails of all existing posts:
+
+    ```console
+    user@host:lithica$ docker compose run --rm server ./lithica-admin --regenerate-thumbnails
+    ```
 
 ## From 0.4.0 to 0.5.0
 

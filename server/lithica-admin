@@ -422,7 +422,7 @@ def main(args: list[str] | None = None) -> int:
     parser.add_argument(
         "--regenerate-thumbnails",
         action="store_true",
-        help="regenerate the thumbnails for posts if the thumbnail files are missing",
+        help="regenerate the thumbnails of all posts",
     )
     command = parser_top.parse_args(args)
     options = [
