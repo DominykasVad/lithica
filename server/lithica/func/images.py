@@ -43,6 +43,34 @@ def convert_heif_to_png(content: ContentLike) -> bytes:
         return img_byte_arr.getvalue()
 
 
+def _scaled_size(
+    src_width: int,
+    src_height: int,
+    width: int,
+    height: int,
+    *,
+    enlarge: bool = True,
+    max_side: int | None = None,
+) -> tuple[int, int]:
+    width_greater = src_width > src_height
+    short_side = src_height if width_greater else src_width
+    long_side = src_width if width_greater else src_height
+    short_target = height if width_greater else width
+
+    if max_side is not None and max_side * short_side < short_target * long_side:
+        if not enlarge and long_side <= max_side:
+            return src_width, src_height
+        new_long = max_side
+        new_short = max(1, round(short_side * max_side / long_side))
+    else:
+        if not enlarge and short_side <= short_target:
+            return src_width, src_height
+        new_short = short_target
+        new_long = max(1, round(long_side * short_target / short_side))
+
+    return (new_long, new_short) if width_greater else (new_short, new_long)
+
+
 class Image:
     """
     A picture or a video, looked at and converted with ffmpeg. The content
@@ -66,17 +94,34 @@ class Image:
     def frames(self) -> int:
         return self.info["streams"][0]["nb_read_frames"]
 
-    def resize_fill(self, width: int, height: int) -> None:
-        width_greater = self.width > self.height
-        width, height = (-1, height) if width_greater else (width, -1)
+    def resize_fill(
+        self,
+        width: int,
+        height: int,
+        *,
+        enlarge: bool = True,
+        max_side: int | None = None,
+    ) -> None:
+        target_width, target_height = _scaled_size(
+            self.width,
+            self.height,
+            width,
+            height,
+            enlarge=enlarge,
+            max_side=max_side,
+        )
+        filter_args = (
+            ["-filter:v", f"scale='{target_width}:{target_height}'"]
+            if (target_width, target_height) != (self.width, self.height)
+            else []
+        )
 
         cli = [
             "-i",
             "{path}",
             "-f",
             "image2",
-            "-filter:v",
-            f"scale='{width}:{height}'",
+            *filter_args,
             "-map",
             "0:v:0",
             "-vframes",
