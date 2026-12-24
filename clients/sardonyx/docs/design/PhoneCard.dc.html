@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sardonyx: card page, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap">
+<style>
+body{margin:0;background:#171717}
+a{color:#8fb8d3}a:hover{color:#f2f2f2}
+button,input,select{font:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1360px; overflow: hidden; background: #171717; color: #f2f2f2; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+
+<header style="display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #4a2820; border-bottom: 1px solid #7a4335">
+<a href="#" style="flex: 1; display: flex; align-items: center; gap: 10px; color: #f2f2f2; text-decoration: none; font-family: Newsreader, Georgia, serif; font-size: 22px; font-weight: 600"><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#f0a593"></circle><circle cx="14" cy="14" r="8" fill="#4a2820"></circle><circle cx="14" cy="14" r="4.5" fill="#f0a593"></circle></svg>Sardonyx</a>
+<button type="button" style="height: 44px; padding: 0 14px; border: 1px solid #b0796b; border-radius: 10px; background: transparent; color: #f2f2f2; font-weight: 600">Menu</button>
+</header>
+<main style="display: flex; flex-direction: column; gap: 16px; padding: 12px 16px">
+<nav aria-label="Breadcrumb" style="display: flex; align-items: center; gap: 8px"><a href="#" style="flex: 1; padding: 10px 0">Back to Cards</a><a href="#" aria-label="Previous" style="padding: 10px 18px; border: 1px solid #808080; border-radius: 999px; color: #f2f2f2; text-decoration: none">←</a><a href="#" aria-label="Next" style="padding: 10px 18px; border: 1px solid #808080; border-radius: 999px; color: #f2f2f2; text-decoration: none">→</a></nav>
+<button type="button" aria-label="Enlarge the picture" style="display: block; width: 100%; padding: 0; border: 1px solid #383838; border-radius: 14px; overflow: hidden; background: #222222"><svg viewBox="0 0 300 400" role="img" aria-label="Mira Vell on the lighthouse gallery" style="display: block; width: 100%; height: auto"><rect width="300" height="400" fill="#46606e"></rect><circle cx="232" cy="84" r="34" fill="#efdcae"></circle><path d="M0 250 Q80 232 160 250 T300 246 V400 H0Z" fill="#2f4653"></path><path d="M88 400 Q74 190 150 116 Q226 190 212 400Z" fill="#8c4a35"></path><path d="M60 400 Q66 296 126 284 H174 Q234 296 240 400Z" fill="#d8c39a"></path><path d="M134 250 H166 V296 Q150 312 134 296Z" fill="#d9a888"></path><ellipse cx="150" cy="208" rx="43" ry="54" fill="#e6b999"></ellipse><path d="M102 214 Q98 140 152 136 Q204 140 198 214 Q186 172 150 170 Q116 174 102 214Z" fill="#a4583e"></path><path d="M130 212 h14 M157 212 h14" stroke="#3b2620" stroke-width="4" stroke-linecap="round"></path><path d="M141 238 Q150 244 160 238" stroke="#8c4a35" stroke-width="3" stroke-linecap="round" fill="none"></path></svg></button>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; gap: 12px"><h2 style="margin: 0; font-size: 15px; font-weight: 600">Gallery</h2><span style="color: #a8a8a8">10 pictures</span></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{gallery}}" as="p" hint-placeholder-count="10">
+<button type="button" aria-label="{{p.label}}" style="padding: 0; aspect-ratio: 1; border: 1px solid #383838; border-radius: 8px; overflow: hidden; background: #222222; cursor: zoom-in">
+<svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="display: block; width: 100%; height: 100%"><rect width="300" height="400" fill="{{p.sky}}"></rect><circle cx="{{p.x}}" cy="{{p.y}}" r="{{p.r}}" fill="{{p.sun}}"></circle><path d="{{p.a}}" fill="{{p.c1}}"></path><path d="{{p.b}}" fill="{{p.c2}}"></path></svg>
+</button>
+</sc-for>
+</div>
+</div>
+<div><h1 style="margin: 0; font-size: 28px; font-weight: 600; line-height: 1.1">Mira Vell</h1><p style="margin: 6px 0 0">by <a href="#">ashwyn</a>, version 1.4</p></div>
+<button type="button" style="height: 48px; border: 0; border-radius: 10px; background: #d9826f; color: #171717; font-weight: 600; font-size: 15px">Download PNG</button>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><button type="button" style="height: 44px; border: 1px solid #808080; border-radius: 10px; background: transparent; color: #f2f2f2">Edit</button><button type="button" style="height: 44px; border: 1px solid #808080; border-radius: 10px; background: transparent; color: #f2f2f2">Export…</button><button type="button" style="height: 44px; border: 1px solid #808080; border-radius: 10px; background: transparent; color: #f2f2f2">More</button></div>
+<div role="group" aria-label="Card text" style="display: flex; flex-wrap: wrap; gap: 4px"><button type="button" aria-pressed="1" style="height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: #3f2620; color: #d9826f">Overview</button><button type="button" aria-pressed="0" style="height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #f2f2f2">Greetings (3)</button><button type="button" aria-pressed="0" style="height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #f2f2f2">Lorebook (42)</button><button type="button" aria-pressed="0" style="height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #f2f2f2">Images (10)</button><button type="button" aria-pressed="0" style="height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #f2f2f2">More tabs</button></div>
+<div style="font-size: 16px; line-height: 1.6"><h2 style="margin: 0 0 6px; font-size: 18px; font-weight: 600">Description</h2><p style="margin: 0 0 12px">Mira is the last keeper of the Gullrock light. She is thirty-four, sunburnt, and talks to the lamp more than to people. The supply boat comes every second week, weather allowing, and she counts the days without admitting it.</p></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1360}}'>
+const P = 'M88 400 Q74 190 150 116 Q226 190 212 400Z';
+const LIGHT = 'M120 330 L132 130 H168 L180 330Z M126 122 V92 H174 V122Z M120 88 L150 62 L180 88Z';
+const ROCK = 'M40 400 Q70 310 150 318 Q240 306 270 400Z';
+const SEA = 'M0 290 Q50 275 100 290 T200 290 T300 290 V400 H0Z';
+const HILL = 'M0 250 L90 160 L170 240 L230 180 L300 250 V400 H0Z';
+const LAMP = 'M100 340 L120 180 H180 L200 340Z M130 172 V120 H170 V172Z';
+const PICS = [
+  ['#e6a17d', 220, 110, 40, '#f8d9a4', LIGHT, '#f1e6d3', ROCK, '#5b3a48'], ['#243042', 80, 90, 26, '#e8e4d4', LIGHT, '#b9c4cc', ROCK, '#121b27'],
+  ['#9cc0cc', 90, 110, 30, '#f5ead2', SEA, '#3f7486', ROCK, '#35443f'], ['#3b2f29', 150, 146, 60, '#e3b866', LAMP, '#8a5a3a', 'M0 330 H300 V400 H0Z', '#5d4433'],
+  ['#b9d0d8', 210, 90, 28, '#ffffff', HILL, '#7b98a6', SEA, '#3f6070'], ['#54426a', 150, 200, 54, '#d9826f', SEA, '#33284a', 'M130 285 L200 285 L186 306 H144Z', '#120d1c'],
+  ['#cfd9c4', 60, 70, 26, '#f3e7b8', P, '#6d8a62', 'M60 400 Q66 296 126 284 H174 Q234 296 240 400Z', '#d8c39a'], ['#e3c7a0', 80, 110, 40, '#fbf0d4', LIGHT, '#9a3b2b', ROCK, '#4d3327'],
+  ['#1f2540', 220, 90, 22, '#f0e3c2', SEA, '#2f3c66', ROCK, '#0c1020'], ['#e9b98f', 150, 120, 34, '#f7e2c0', HILL, '#a8685a', SEA, '#5d3a4a'],
+].map(([sky, x, y, r, sun, a, c1, b, c2], i) => ({ sky, x, y, r, sun, a, c1, b, c2, title: 'Gallery picture ' + (i + 1) + ' of 10' }));
+class Component extends DCLogic {
+  renderVals() { return { gallery: PICS.map((p, i) => ({ ...p, label: 'Enlarge gallery picture ' + (i + 1) })) }; }
+}
+</script>
+</body>
+</html>

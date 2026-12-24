@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sardonyx: Cards list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap">
+<style>
+body{margin:0;background:#171717}
+a{color:#8fb8d3}a:hover{color:#f2f2f2}
+button,input,select{font:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #171717; color: #f2f2f2; font-family: Inter, system-ui, sans-serif; font-size: 12px; line-height: 1.45">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 5px 16px; background: #4a2820; border-bottom: 1px solid #7a4335">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 8px; color: #f2f2f2; text-decoration: none; font-family: Newsreader, Georgia, serif; font-size: 20px; font-weight: 600"><svg width="20" height="20" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#f0a593"></circle><circle cx="14" cy="14" r="8" fill="#4a2820"></circle><circle cx="14" cy="14" r="4.5" fill="#f0a593"></circle></svg>Sardonyx</a>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 320px; font-size: 14px; font-weight: 600">
+<a href="Main.dc.html" style="padding: 5px 10px; border-radius: 6px; text-decoration: none; color: #f2f2f2">Library</a>
+<a href="Cards.dc.html" aria-current="page" style="padding: 5px 10px; border-radius: 6px; text-decoration: none; background: #171717; color: #f0a593">Cards</a>
+<a href="#" style="padding: 5px 10px; border-radius: 6px; text-decoration: none; color: #f2f2f2">Lorebooks</a>
+<a href="#" style="padding: 5px 10px; border-radius: 6px; text-decoration: none; color: #f2f2f2">Tags</a>
+<a href="#" style="padding: 5px 10px; border-radius: 6px; text-decoration: none; color: #f2f2f2">Upload</a>
+</nav>
+<button type="button" aria-label="Account: dominic" style="width: 30px; height: 30px; border-radius: 50%; border: 1px solid #808080; background: #2e2e2e; color: #f2f2f2; font-weight: 600; cursor: pointer">D</button>
+</header>
+
+<main style="display: flex; flex-direction: column; gap: 10px; padding: 10px 16px 20px">
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Search query</label>
+<input id="q" type="text" value="{{q}}" onChange="{{typed}}" placeholder="tags, -tags, sort:…" style="flex: 1 1 260px; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid #808080; border-radius: 7px; background: #222222; color: #f2f2f2; font-family: ui-monospace, Menlo, monospace; font-size: 12px">
+<button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: 7px; background: #d9826f; color: #171717; font-weight: 600; cursor: pointer">Search</button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px">
+<aside aria-label="Filters and tags" style="flex: 1 0 220px; box-sizing: border-box; background: #222222; border-radius: 6px; padding: 0 10px; display: flex; flex-direction: column; gap: 0">
+<section aria-label="Card filters" style="display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 6px 8px; padding: 10px 0">
+<h2 style="margin: 0; grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: #f2f2f2">Filters</h2>
+<label for="f-creator" style="color: #a8a8a8">Creator</label><input id="f-creator" type="text" placeholder="any" style="height: 28px; min-width: 0; width: 100%; box-sizing: border-box; padding: 0 8px; border: 1px solid #808080; border-radius: 6px; background: #171717; color: #f2f2f2">
+<span style="color: #a8a8a8">Spec</span><div role="group" aria-label="Spec" style="display: flex; gap: 10px; min-height: 22px"><label style="display: flex; align-items: center; gap: 4px"><input type="checkbox" style="margin: 0">V1</label><label style="display: flex; align-items: center; gap: 4px"><input type="checkbox" style="margin: 0">V2</label><label style="display: flex; align-items: center; gap: 4px"><input type="checkbox" style="margin: 0">V3</label></div>
+<span style="color: #a8a8a8">File</span><div role="group" aria-label="File" style="display: flex; gap: 10px; min-height: 22px"><label style="display: flex; align-items: center; gap: 4px"><input type="checkbox" style="margin: 0">PNG</label><label style="display: flex; align-items: center; gap: 4px"><input type="checkbox" style="margin: 0">CHARX</label></div>
+<label for="f-book" style="color: #a8a8a8">Lorebook</label><span style="position: relative; display: block; min-width: 0"><select id="f-book" style="height: 28px; min-width: 0; width: 100%; box-sizing: border-box; appearance: none; -webkit-appearance: none; padding: 0 24px 0 8px; border: 1px solid #808080; border-radius: 6px; background: #171717; color: #f2f2f2"><option>Any</option><option>With</option><option>Without</option></select><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style="position: absolute; right: 8px; top: 50%; margin-top: -5px; pointer-events: none"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+<label for="f-greet" style="color: #a8a8a8">Greetings</label><input id="f-greet" type="number" min="0" placeholder="at least" style="height: 28px; min-width: 0; width: 100%; box-sizing: border-box; padding: 0 8px; border: 1px solid #808080; border-radius: 6px; background: #171717; color: #f2f2f2">
+</section>
+<section aria-label="Tags" style="padding: 10px 0; border-top: 1px solid #444444; display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-size: 13px; font-weight: 600; color: #f2f2f2">Tags</h2>
+<sc-for list="{{tagGroups}}" as="g" hint-placeholder-count="4"><div style="display: flex; flex-direction: column"><h3 style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 400; color: #a8a8a8"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: {{g.color}}"></span>{{g.name}}</h3>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+<sc-for list="{{g.tags}}" as="tag" hint-placeholder-count="6">
+<li style="display: flex; align-items: center; min-height: 20px; gap: 0">
+<button type="button" aria-label="{{tag.addLabel}}" onClick="{{tag.add}}" style="width: 18px; height: 20px; padding: 0; border: 0; background: transparent; color: #a8a8a8; cursor: pointer; font-size: 13px">+</button>
+<button type="button" aria-label="{{tag.notLabel}}" onClick="{{tag.not}}" style="width: 18px; height: 20px; padding: 0; border: 0; background: transparent; color: #a8a8a8; cursor: pointer; font-size: 13px">−</button>
+<button type="button" onClick="{{tag.only}}" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 20px; padding: 0 2px; border: 0; background: transparent; color: #f2f2f2; text-align: left; cursor: pointer"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{tag.name}}</span><span style="color: #a8a8a8; font-size: 11px">{{tag.count}}</span></button>
+</li>
+</sc-for>
+</ul></div></sc-for>
+</section>
+</aside>
+
+<section aria-label="Results" style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px">
+<p style="margin: 0; flex: 1 1 120px; color: #a8a8a8"><strong style="color: #f2f2f2">326</strong> results</p>
+<label style="display: flex; align-items: center; gap: 6px">Sort
+<span style="position: relative; display: inline-block"><select onChange="{{sortPicked}}" value="{{sort}}" style="height: 28px; appearance: none; -webkit-appearance: none; padding: 0 24px 0 8px; border: 1px solid #808080; border-radius: 6px; background: #222222; color: #f2f2f2">
+<option value="">Newest</option><option value="sort:id,asc">Oldest</option><option value="sort:edit-date">Recently edited</option><option value="sort:area">Largest picture</option><option value="sort:file-size">Largest file</option><option value="sort:tag-count">Most tags</option>
+</select><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style="position: absolute; right: 8px; top: 50%; margin-top: -5px; pointer-events: none"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></label>
+<div role="group" aria-label="Tile size" style="display: flex; align-items: center; gap: 6px"><span>Tiles</span>
+<span style="display: flex; border: 1px solid #808080; border-radius: 8px; overflow: hidden">
+<sc-for list="{{sizes}}" as="one" hint-placeholder-count="3"><button type="button" aria-pressed="{{one.on}}" onClick="{{one.pick}}" style="height: 26px; padding: 0 10px; border: 0; border-left: {{one.line}}; background: {{one.bg}}; color: {{one.fg}}; font-weight: {{one.weight}}; cursor: pointer">{{one.name}}</button></sc-for>
+</span></div>
+<label style="display: flex; align-items: center; gap: 6px">Per page
+<span style="position: relative; display: inline-block"><select style="height: 28px; appearance: none; -webkit-appearance: none; padding: 0 24px 0 8px; border: 1px solid #808080; border-radius: 6px; background: #222222; color: #f2f2f2"><option>Auto load</option><option>50</option><option>100</option></select><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style="position: absolute; right: 8px; top: 50%; margin-top: -5px; pointer-events: none"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></label>
+</div>
+
+<div ref="{{grid}}" style="display: grid; grid-template-columns: repeat({{cols}}, minmax(0, 1fr)); gap: {{gap}}">
+<sc-for list="{{pictures}}" as="p" hint-placeholder-count="9">
+<a href="Card.dc.html" style="display: block; min-width: 0; overflow: hidden; border-radius: 4px; background: #222222; color: #f2f2f2; text-decoration: none">
+<span style="position: relative; display: flex; align-items: center; justify-content: center; background: #2e2e2e; aspect-ratio: 3 / 4; overflow: hidden">
+<svg viewBox="{{p.box}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="display: block; width: {{p.w}}; height: 100%"><rect width="300" height="400" fill="{{p.sky}}"></rect><circle cx="{{p.x}}" cy="{{p.y}}" r="{{p.r}}" fill="{{p.sun}}"></circle><path d="{{p.back}}" fill="{{p.hair}}"></path><path d="M56 400 Q62 296 126 284 H174 Q238 296 244 400Z" fill="{{p.coat}}"></path><path d="M134 250 H166 V296 Q150 312 134 296Z" fill="{{p.neck}}"></path><ellipse cx="150" cy="208" rx="43" ry="54" fill="{{p.skin}}"></ellipse><path d="{{p.front}}" fill="{{p.hair}}"></path></svg>
+<sc-if value="{{p.badge}}" hint-placeholder-val="{{false}}"><span style="position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; background: #171717; color: #f2f2f2; font-size: 11px; font-weight: 600">{{p.badge}}</span></sc-if></span>
+<span style="display: flex; align-items: baseline; gap: 8px; padding: 5px 8px"><span style="flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600">{{p.name}}</span><sc-if value="{{p.showCreator}}" hint-placeholder-val="{{true}}"><span style="flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a8a8a8; font-size: 11px">{{p.creator}}</span></sc-if></span>
+</a>
+</sc-for>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1795}}'>
+const SIZES = { Small: [190, 8], Medium: [290, 12], Large: [430, 12] };
+const LONG = 'M88 400 Q74 190 150 116 Q226 190 212 400Z';
+const SHORT = 'M96 250 Q84 130 150 124 Q216 130 204 250Z';
+const WIDE = 'M62 330 Q60 120 150 108 Q240 120 238 330Z';
+const PART = 'M102 214 Q98 140 152 136 Q204 140 198 214 Q186 172 150 170 Q116 174 102 214Z';
+const SIDE = 'M102 220 Q96 138 156 136 Q206 142 198 206 Q160 196 140 158 Q128 196 102 220Z';
+const CARDS = [
+  ['Mira Vell', 'ashwyn', 'PNG', 3, 42, '#46606e', 232, 84, 34, '#efdcae', LONG, PART, '#a4583e', '#d8c39a', '#e6b999', '#d9a888'],
+  ['Captain Oder', 'ashwyn', 'PNG', 2, 18, '#9cc0cc', 70, 90, 30, '#f5ead2', SHORT, SIDE, '#d8d3c8', '#2c4460', '#d6a27e', '#c48f6c'],
+  ['The Tidewife', 'morrowlane', 'PNG', 1, 64, '#2b3f4a', 150, 200, 120, '#3f6070', WIDE, PART, '#17262e', '#6fa39a', '#c9b7a4', '#b6a28f'],
+  ['Brother Calloway', 'quillan', 'CHARX', 4, 9, '#c9b48f', 150, 170, 96, '#e3d3b0', SHORT, PART, '#5a4231', '#5d3a2a', '#a87350', '#946140'],
+  ['Ines of the Saltworks', 'morrowlane', 'PNG', 2, 27, '#e6a17d', 60, 90, 36, '#f8d9a4', LONG, SIDE, '#2b1c1c', '#f1e6d3', '#b57d5a', '#a16b4a'],
+  ['Harbourmaster Pell', 'quillan', 'PNG', 1, 12, '#5b6b58', 230, 80, 26, '#d9dcc0', SHORT, SIDE, '#8b8378', '#3b3228', '#e0b698', '#cda183'],
+  ['Wren Ashby', 'ashwyn', 'CHARX', 5, 131, '#54426a', 80, 80, 28, '#d9c7e8', WIDE, SIDE, '#d9826f', '#2f2440', '#ecc8ae', '#dab398'],
+  ['The Cartographer', 'lindqvist', 'PNG', 2, 340, '#b9d0d8', 150, 180, 110, '#dfeaec', SHORT, PART, '#1f1a18', '#8c4a35', '#7d5238', '#6b442d'],
+  ['Sister Ottilie', 'quillan', 'PNG', 1, 6, '#3b2f29', 150, 170, 100, '#8a5a3a', WIDE, PART, '#cfc6ba', '#4a3d52', '#e3bfa6', '#d0ab91'],
+];
+const TAGS = [['female', 301, 2], ['human', 214, 2], ['multiple greetings', 96, 3], ['has lorebook', 71, 3], ['sea', 66, 1], ['male', 58, 2], ['fantasy', 55, 1], ['red hair', 48, 2], ['lighthouse', 33, 1], ['slow burn', 31, 1], ['sailor', 29, 2], ['mystery', 27, 1], ['adventure', 24, 1], ['quillan', 21, 0], ['morrowlane', 17, 0], ['village', 16, 1], ['priest', 14, 2], ['ashwyn', 12, 0], ['magic', 11, 1], ['elderly', 9, 2], ['maps', 7, 1], ['lindqvist', 5, 0]];
+const COLORS = ['#e3b866', '#8fb8d3', '#9bc27a', '#a8a8a8', '#d9826f'];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { size: 'Large', q: '', width: 1172 };
+    this.grid = (el) => {
+      if (this.watch) { this.watch.disconnect(); this.watch = null; }
+      if (el && window.ResizeObserver) {
+        this.watch = new ResizeObserver(() => { const w = el.clientWidth; if (w && w !== this.state.width) this.setState({ width: w }); });
+        this.watch.observe(el);
+      }
+    };
+  }
+  words() { return this.state.q.split(/\s+/).filter(Boolean); }
+  put(list) { this.setState({ q: list.join(' ') }); }
+  renderVals() {
+    const { size, q, width } = this.state;
+    const [target, gap] = SIZES[size];
+    const phone = width < 480;
+    const cols = phone ? { Small: 3, Medium: 2, Large: 1 }[size] : Math.max(2, Math.round((width + gap) / (target + gap)));
+    const sorts = this.words().filter((w) => w.startsWith('sort:'));
+    const rest = (t) => this.words().filter((w) => w !== t && w !== '-' + t);
+    return {
+      q, cols, gap: gap + 'px', grid: this.grid, sort: sorts[0] ?? '',
+      typed: (e) => this.setState({ q: e.target.value }),
+      sortPicked: (e) => this.put([...this.words().filter((w) => !w.startsWith('sort:')), e.target.value].filter(Boolean)),
+      sizes: Object.keys(SIZES).map((name, i) => ({ name, on: name === size, line: i ? '1px solid #808080' : '0', weight: name === size ? 600 : 400, bg: name === size ? '#d9826f' : '#222222', fg: name === size ? '#171717' : '#f2f2f2', pick: () => this.setState({ size: name }) })),
+      tagGroups: ["creator", "theme", "character", "meta", "series"].map((name, c) => ({ name, color: COLORS[c], tags: TAGS.filter((t) => t[2] === c).map(([name, count, cat]) => { const t = name.replace(/ /g, '_'); return { name, count, color: COLORS[cat], addLabel: 'Add ' + name, notLabel: 'Exclude ' + name, add: () => this.put([...rest(t), t]), not: () => this.put([...rest(t), '-' + t]), only: () => this.put([t, ...sorts]) }; }) })).filter((g) => g.tags.length),
+      pictures: Array.from({ length: size === 'Large' ? 9 : size === 'Medium' ? 16 : 30 }, (_, i) => { const [name, creator, format, greet, lore, sky, x, y, r, sun, back, front, hair, coat, skin, neck] = CARDS[i % 9]; return { box: i % 9 === 4 ? '85 0 130 400' : '0 0 300 400', w: i % 9 === 4 ? 'auto' : '100%', name, creator, badge: format === 'CHARX' ? format : '', showCreator: size !== 'Small', sky, x, y, r, sun, back, front, hair, coat, skin, neck }; }),
+    };
+  }
+}
+</script>
+</body>
+</html>

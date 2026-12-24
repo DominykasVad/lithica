@@ -1,89 +1,104 @@
 {
   "v": 3,
-  "attachments": {},
-  "boards": {
-    "DarkDracula.dc.html": {
-      "h": 820,
-      "title": "Dark style tile · Dracula",
-      "w": 1200,
-      "x": 1280,
-      "y": 2900
-    },
-    "DarkTile.dc.html": {
-      "h": 820,
-      "title": "Dark style tile · Sardonyx",
-      "w": 1200,
-      "x": 0,
-      "y": 2900
-    },
-    "Gallery.dc.html": {
-      "expand": "fill",
-      "h": 1120,
-      "title": "Library (gallery and search)",
-      "w": 1440,
-      "x": 1520,
-      "y": 0
-    },
-    "Lorebook.dc.html": {
-      "expand": "fill",
-      "h": 1180,
-      "is_interactive": true,
-      "title": "Lorebook view",
-      "w": 1440,
-      "x": 0,
-      "y": 1300
-    },
-    "Main.dc.html": {
-      "expand": "fill",
-      "h": 1180,
-      "is_interactive": true,
-      "title": "Card viewer",
-      "w": 1440,
-      "x": 0,
-      "y": 0
-    },
-    "Style.dc.html": {
-      "h": 780,
-      "title": "Style tile",
-      "w": 1200,
-      "x": 1520,
-      "y": 1300
-    }
-  },
   "createdOnFiles": {
-    "at": "2026-10-24T10:20:00Z",
-    "v": 1
+    "v": 1,
+    "at": "2026-12-23T20:06:00Z"
   },
-  "designSystems": [],
+  "title": "Sardonyx lists and post pages",
   "launch": {
     "view": "canvas"
   },
-  "notes": {
-    "t1": {
-      "kind": "title1",
-      "maxW": 2960,
-      "text": "Sardonyx — first design direction",
-      "w": 240,
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
       "x": 0,
-      "y": -300
+      "y": 0,
+      "w": 1440,
+      "h": 1705,
+      "title": "Library list",
+      "expand": "fill",
+      "is_interactive": true
     },
-    "t2": {
-      "kind": "title1",
-      "maxW": 2480,
-      "text": "Dark themes",
-      "w": 240,
+    "Cards.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1795,
+      "title": "Cards list",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "PhoneList.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 390,
+      "h": 1180,
+      "title": "Library list, phone"
+    },
+    "Media.dc.html": {
       "x": 0,
-      "y": 2600
+      "y": 1920,
+      "w": 1440,
+      "h": 880,
+      "title": "Media page",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Card.dc.html": {
+      "x": 1520,
+      "y": 1920,
+      "w": 1680,
+      "h": 1080,
+      "title": "Card page",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "PhoneCard.dc.html": {
+      "x": 3280,
+      "y": 1920,
+      "w": 390,
+      "h": 1360,
+      "title": "Card page, phone"
+    },
+    "CardsLight.dc.html": {
+      "x": 3510,
+      "y": 0,
+      "w": 1440,
+      "h": 1795,
+      "title": "Cards list, light",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Lorebooks.dc.html": {
+      "x": 3750,
+      "y": 1920,
+      "w": 1440,
+      "h": 620,
+      "title": "Lorebooks list",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Lorebook.dc.html": {
+      "x": 3750,
+      "y": 2660,
+      "w": 1440,
+      "h": 820,
+      "title": "Lorebook page",
+      "expand": "fill",
+      "is_interactive": true
     }
   },
   "order": [
     "Main.dc.html",
-    "Gallery.dc.html",
-    "Lorebook.dc.html",
-    "Style.dc.html",
-    "DarkTile.dc.html",
-    "DarkDracula.dc.html"
+    "Cards.dc.html",
+    "PhoneList.dc.html",
+    "Media.dc.html",
+    "Card.dc.html",
+    "PhoneCard.dc.html",
+    "CardsLight.dc.html",
+    "Lorebooks.dc.html",
+    "Lorebook.dc.html"
   ],
-  "pages": [],
-  "title": "Sardonyx design"
+  "notes": {},
+  "designSystems": []
 }

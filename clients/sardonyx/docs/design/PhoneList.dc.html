@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sardonyx: Library list, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;display=swap">
+<style>
+body{margin:0;background:#171717}
+a{color:#8fb8d3}a:hover{color:#f2f2f2}
+button,input,select{font:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1180px; overflow: hidden; background: #171717; color: #f2f2f2; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.5">
+
+<header style="display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #4a2820; border-bottom: 1px solid #7a4335">
+<a href="#" style="flex: 1; display: flex; align-items: center; gap: 10px; color: #f2f2f2; text-decoration: none; font-family: Newsreader, Georgia, serif; font-size: 22px; font-weight: 600"><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#f0a593"></circle><circle cx="14" cy="14" r="8" fill="#4a2820"></circle><circle cx="14" cy="14" r="4.5" fill="#f0a593"></circle></svg>Sardonyx</a>
+<button type="button" style="height: 44px; padding: 0 14px; border: 1px solid #b0796b; border-radius: 10px; background: transparent; color: #f2f2f2; font-weight: 600">Menu</button>
+</header>
+<main style="display: flex; flex-direction: column; gap: 14px; padding: 16px">
+<label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Search query</label>
+<input id="q" type="text" placeholder="tags, -tags, sort:…" style="height: 48px; box-sizing: border-box; width: 100%; padding: 0 14px; border: 1px solid #808080; border-radius: 12px; background: #222222; color: #f2f2f2; font-family: ui-monospace, Menlo, monospace; font-size: 16px">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="height: 44px; border: 1px solid #808080; border-radius: 10px; background: transparent; color: #f2f2f2">Tags</button><button type="button" style="height: 44px; border: 1px solid #808080; border-radius: 10px; background: transparent; color: #f2f2f2">Newest</button><button type="button" style="height: 44px; border: 1px solid #808080; border-radius: 10px; background: transparent; color: #f2f2f2">Medium tiles</button></div>
+<p style="margin: 0; color: #a8a8a8"><strong style="color: #f2f2f2">1,284</strong> results</p>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px"><sc-for list="{{pictures}}" as="p" hint-placeholder-count="8"><a href="#" aria-label="{{p.label}}" style="display: flex; align-items: center; justify-content: center; background: #222222; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 10px; border: 1px solid #383838"><svg viewBox="{{p.box}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="display: block; width: {{p.w}}; height: {{p.h}}"><rect width="300" height="400" fill="{{p.sky}}"></rect><circle cx="{{p.x}}" cy="{{p.y}}" r="{{p.r}}" fill="{{p.sun}}"></circle><path d="{{p.a}}" fill="{{p.c1}}"></path><path d="{{p.b}}" fill="{{p.c2}}"></path><path d="{{p.c}}" fill="{{p.c3}}"></path></svg></a></sc-for></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1180}}'>
+const HILLS = ['M0 250 L90 160 L170 240 L230 180 L300 250 V400 H0Z', 'M0 300 Q80 240 160 290 T300 270 V400 H0Z', 'M0 350 Q110 310 190 345 T300 330 V400 H0Z'];
+const SEA = ['M0 230 H300 V400 H0Z', 'M0 290 Q50 275 100 290 T200 290 T300 290 V400 H0Z', 'M120 285 L190 285 L176 306 H134Z M154 280 V200 L190 270Z'];
+const CITY = ['M0 220 H40 V170 H90 V230 H130 V120 H175 V210 H220 V160 H262 V240 H300 V400 H0Z', 'M0 290 H60 V250 H110 V300 H165 V230 H215 V290 H300 V400 H0Z', 'M0 350 H300 V400 H0Z'];
+const TREE = ['M0 310 Q150 270 300 310 V400 H0Z', 'M142 330 V210 H158 V330Z', 'M150 60 L230 180 H195 L245 250 H55 L105 180 H70Z'];
+// how the picture is cut out of its 300 x 400 scene: portraits fill the tile, the rest is shown whole
+const PORTRAIT = { box: '0 0 300 400', w: '100%', h: '100%' };
+const SHAPES = { 3: { box: '85 0 130 400', w: 'auto', h: '100%' }, 1: { box: '0 165 300 169', w: '100%', h: 'auto' }, 4: { box: '0 100 300 169', w: '100%', h: 'auto' }, 7: { box: '0 70 300 300', w: '100%', h: 'auto' }, 8: { box: '0 130 300 128', w: '100%', h: 'auto' } };
+const SCENES = [
+  [HILLS, '#e9b98f', 210, 110, 36, '#f7e2c0', '#a8685a', '#6d4550', '#3b2b3a'],
+  [SEA, '#9cc0cc', 80, 100, 30, '#f5ead2', '#3f7486', '#2c5668', '#f1e6d3'],
+  [CITY, '#2c3350', 220, 80, 24, '#f0e3c2', '#46507a', '#1f2540', '#12162a'],
+  [TREE, '#cfd9c4', 60, 70, 26, '#f3e7b8', '#8aa27a', '#5d4433', '#3f6650'],
+  [HILLS, '#243042', 80, 90, 28, '#e8e4d4', '#3d5268', '#2b3d50', '#17222e'],
+  [SEA, '#e6a17d', 150, 210, 52, '#f8d9a4', '#8a4f5e', '#6a3a50', '#2b1c2c'],
+  [TREE, '#3a2f4a', 230, 80, 34, '#d9c7e8', '#54426a', '#1f1828', '#7a5b93'],
+  [CITY, '#e3c7a0', 70, 100, 40, '#fbf0d4', '#b58563', '#84583f', '#4d3327'],
+  [HILLS, '#b9d0d8', 150, 90, 30, '#ffffff', '#7b98a6', '#4f7180', '#2f4b58'],
+];
+class Component extends DCLogic {
+  renderVals() { return { pictures: SCENES.slice(0, 8).map((s, i) => ({ ...(SHAPES[i] || PORTRAIT), label: 'Post ' + (1284 - i), a: s[0][0], b: s[0][1], c: s[0][2], sky: s[1], x: s[2], y: s[3], r: s[4], sun: s[5], c1: s[6], c2: s[7], c3: s[8] })) }; }
+}
+</script>
+</body>
+</html>
