@@ -36,6 +36,12 @@
   --color-input: var(--input);
   --color-control-border: var(--control-border);
   --color-ring: var(--ring);
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-header-hover: var(--header-hover);
+  --color-header-border: var(--header-border);
+  --color-header-current: var(--header-current);
+  --color-header-current-foreground: var(--header-current-foreground);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -52,33 +58,39 @@
 }
 
 :root {
-  /* Sardonyx: the bands of the stone. A deep carnelian red-brown for what
-     the user acts on, warm off-whites around it. The values are the design
-     reference's (docs/design); src/app/palette.test.ts holds every theme to
-     WCAG AA contrast. */
+  /* Sardonyx: neutral greys around the pictures so their colours stay true;
+     carnelian red only for the title bar, primary actions and selections.
+     The values are the design reference's (docs/design); src/app/palette.test.ts
+     holds every theme to WCAG AA contrast. */
   --radius: 0.625rem;
-  --background: #f6f1ea;
-  --foreground: #2b211c;
-  --card: #fffdf9;
-  --card-foreground: #2b211c;
-  --popover: #fffdf9;
-  --popover-foreground: #2b211c;
+  --background: #f4f4f4;
+  --foreground: #1f1f1f;
+  --card: #ffffff;
+  --card-foreground: #1f1f1f;
+  --popover: #ffffff;
+  --popover-foreground: #1f1f1f;
   --primary: #9a3b2b;
-  --primary-foreground: #fffdf9;
-  --secondary: #ece4da;
-  --secondary-foreground: #2b211c;
-  --muted: #ece4da;
-  --muted-foreground: #6b5d54;
+  --primary-foreground: #ffffff;
+  --secondary: #e8e8e8;
+  --secondary-foreground: #1f1f1f;
+  --muted: #e8e8e8;
+  --muted-foreground: #5c5c5c;
   /* also what is selected */
-  --accent: #f3e3dc;
+  --accent: #f6e1dc;
   --accent-foreground: #7e2f22;
   --destructive: #b3261e;
-  --border: #e4dad0;
-  --input: #d9ccbf;
+  --border: #dcdcdc;
+  --input: #cfcfcf;
   /* the edge of a checkbox, radio, field or select: WCAG 1.4.11 asks 3:1
      against what is around it (--input is too faint to be that) */
-  --control-border: #958478;
+  --control-border: #858585;
   --ring: #9a3b2b;
+  --header: #8a3527;
+  --header-foreground: #ffffff;
+  --header-hover: #6f2a1f;
+  --header-border: #6f2a1f;
+  --header-current: #ffffff;
+  --header-current-foreground: #7e2f22;
   /* links; macros such as {{char}} in card text; good and doubtful states */
   --link: #2d5b78;
   --macro: #e6eef3;
@@ -89,37 +101,43 @@
   --chart-2: #2d5b78;
   --chart-3: #8a5a12;
   --chart-4: #3f6b2a;
-  --chart-5: #6b5d54;
-  --sidebar: #fffdf9;
-  --sidebar-foreground: #2b211c;
+  --chart-5: #5c5c5c;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1f1f1f;
   --sidebar-primary: #9a3b2b;
-  --sidebar-primary-foreground: #fffdf9;
-  --sidebar-accent: #f3e3dc;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f6e1dc;
   --sidebar-accent-foreground: #7e2f22;
-  --sidebar-border: #e4dad0;
+  --sidebar-border: #dcdcdc;
   --sidebar-ring: #9a3b2b;
 }
 
 .dark {
-  --background: #1d1714;
-  --foreground: #f6f1ea;
-  --card: #2a221e;
-  --card-foreground: #f6f1ea;
-  --popover: #2a221e;
-  --popover-foreground: #f6f1ea;
+  --background: #171717;
+  --foreground: #f2f2f2;
+  --card: #222222;
+  --card-foreground: #f2f2f2;
+  --popover: #222222;
+  --popover-foreground: #f2f2f2;
   --primary: #d9826f;
-  --primary-foreground: #1d1714;
-  --secondary: #352b26;
-  --secondary-foreground: #f6f1ea;
-  --muted: #352b26;
-  --muted-foreground: #b5a69b;
+  --primary-foreground: #171717;
+  --secondary: #2e2e2e;
+  --secondary-foreground: #f2f2f2;
+  --muted: #2e2e2e;
+  --muted-foreground: #a8a8a8;
   --accent: #3f2620;
   --accent-foreground: #d9826f;
   --destructive: #f08a7a;
-  --border: #3f342e;
-  --input: #3f342e;
-  --control-border: #806f64;
+  --border: #383838;
+  --input: #383838;
+  --control-border: #808080;
   --ring: #d9826f;
+  --header: #4a2820;
+  --header-foreground: #f2f2f2;
+  --header-hover: #5e352b;
+  --header-border: #7a4335;
+  --header-current: #171717;
+  --header-current-foreground: #f0a593;
   --link: #8fb8d3;
   --macro: #22303a;
   --macro-foreground: #8fb8d3;
@@ -129,14 +147,14 @@
   --chart-2: #8fb8d3;
   --chart-3: #e3b866;
   --chart-4: #9bc27a;
-  --chart-5: #b5a69b;
-  --sidebar: #2a221e;
-  --sidebar-foreground: #f6f1ea;
+  --chart-5: #a8a8a8;
+  --sidebar: #222222;
+  --sidebar-foreground: #f2f2f2;
   --sidebar-primary: #d9826f;
-  --sidebar-primary-foreground: #1d1714;
+  --sidebar-primary-foreground: #171717;
   --sidebar-accent: #3f2620;
   --sidebar-accent-foreground: #d9826f;
-  --sidebar-border: #3f342e;
+  --sidebar-border: #383838;
   --sidebar-ring: #d9826f;
 }
 
@@ -164,6 +182,12 @@
   --input: #4d5066;
   --control-border: #8087a8;
   --ring: #bd93f9;
+  --header: #443a66;
+  --header-foreground: #f8f8f2;
+  --header-hover: #554a7d;
+  --header-border: #5f528c;
+  --header-current: #282a36;
+  --header-current-foreground: #bd93f9;
   --link: #8be9fd;
   --macro: #2c3b48;
   --macro-foreground: #8be9fd;
