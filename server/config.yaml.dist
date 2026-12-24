@@ -16,11 +16,15 @@ secret: change
 # on unchecked post purges.
 delete_source_files: no
 
+# avatar sizes are exact (may enlarge); post thumbnails scale so the shorter
+# side reaches post_width/post_height and the longer side is at most
+# post_max_side, keeping proportions without enlarging smaller pictures
 thumbnails:
     avatar_width: 300
     avatar_height: 300
-    post_width: 300
-    post_height: 300
+    post_width: 600
+    post_height: 600
+    post_max_side: 1200
 
 # serve the API's documentation next to the API: the OpenAPI document at
 # openapi.json and pages that display it at docs and redoc (with the client

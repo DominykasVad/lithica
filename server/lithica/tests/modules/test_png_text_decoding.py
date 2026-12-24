@@ -43,7 +43,7 @@ def test_large_compressed_png_text_uploads_unchanged(
     thumbnail = files.get(posts.get_post_thumbnail_path(post))
     assert thumbnail is not None
     with Image.open(thumbnail.path) as decoded:
-        assert decoded.format == "JPEG" and decoded.size == (300, 300)
+        assert decoded.format == "JPEG" and decoded.size == (64, 64)
 
 
 def test_png_pixel_bomb_is_still_refused(

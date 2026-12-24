@@ -1,11 +1,13 @@
+import io
 import os
 import random
 from datetime import datetime
 from unittest.mock import patch
 
 import pytest
+from PIL import Image as PILImage
 
-from lithica import db, errors, model
+from lithica import config, db, errors, model
 from lithica.func import (
     comments,
     files,
@@ -1552,3 +1554,108 @@ def test_backfill_continues_after_an_error(backfill_posts):
         assert posts.update_all_md5_checksums() == (3, 2)
     assert posts.count_posts_without_md5_checksum() == 2
     assert posts.update_all_md5_checksums() == (1, 1)
+
+
+def _make_png(width: int, height: int) -> bytes:
+    buf = io.BytesIO()
+    PILImage.new("RGB", (width, height), (40, 120, 180)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _thumbnail_size(data_dir: str, post: model.Post) -> tuple[int, int]:
+    path = os.path.join(data_dir, posts.get_post_thumbnail_path(post))
+    with PILImage.open(path) as thumb:
+        assert thumb.format == "JPEG"
+        return thumb.size
+
+
+@pytest.mark.parametrize(
+    "source_size,expected_size",
+    [
+        ((2000, 3000), (600, 900)),
+        ((3840, 2160), (1067, 600)),
+        ((1000, 1000), (600, 600)),
+        ((1000, 6000), (200, 1200)),
+        ((6000, 1000), (1200, 200)),
+        ((400, 600), (400, 600)),
+    ],
+)
+def test_post_thumbnail_sizes_with_defaults(
+    tmpdir, config_injector, post_factory, source_size, expected_size
+):
+    data_dir = str(tmpdir.mkdir("data"))
+    defaults = config._file_config("config.yaml.dist")["thumbnails"]
+    config_injector(
+        enabled_config(
+            {
+                "data_dir": data_dir,
+                "thumbnails": dict(defaults),
+                "secret": "test",
+                "allow_broken_uploads": False,
+            }
+        )
+    )
+    post = post_factory(id=1)
+    db.session.add(post)
+    posts.update_post_content(post, _make_png(*source_size))
+    db.session.flush()
+    assert _thumbnail_size(data_dir, post) == expected_size
+
+
+@pytest.mark.parametrize(
+    "custom_size,expected_size",
+    [
+        ((1200, 800), (900, 600)),
+        ((400, 300), (400, 300)),
+        ((400, 2400), (200, 1200)),
+    ],
+)
+def test_custom_post_thumbnail_follows_limits(
+    tmpdir, config_injector, post_factory, custom_size, expected_size
+):
+    data_dir = str(tmpdir.mkdir("data"))
+    defaults = config._file_config("config.yaml.dist")["thumbnails"]
+    config_injector(
+        enabled_config(
+            {
+                "data_dir": data_dir,
+                "thumbnails": dict(defaults),
+                "secret": "test",
+                "allow_broken_uploads": False,
+            }
+        )
+    )
+    post = post_factory(id=1)
+    db.session.add(post)
+    posts.update_post_content(post, _make_png(100, 100))
+    posts.update_post_thumbnail(post, _make_png(*custom_size))
+    db.session.flush()
+    assert _thumbnail_size(data_dir, post) == expected_size
+
+
+def test_video_post_thumbnail_follows_limits(
+    tmpdir, config_injector, post_factory, read_asset
+):
+    data_dir = str(tmpdir.mkdir("data"))
+    defaults = config._file_config("config.yaml.dist")["thumbnails"]
+    config_injector(
+        enabled_config(
+            {
+                "data_dir": data_dir,
+                "thumbnails": dict(defaults),
+                "secret": "test",
+                "allow_broken_uploads": False,
+            }
+        )
+    )
+    small_video = post_factory(id=1)
+    db.session.add(small_video)
+    posts.update_post_content(small_video, read_asset("mp4.mp4"))
+    db.session.flush()
+    assert _thumbnail_size(data_dir, small_video) == (8, 8)
+
+    large_video = post_factory(id=2)
+    db.session.add(large_video)
+    posts.update_post_content(large_video, images.Image(_make_png(1280, 720)).to_mp4())
+    db.session.flush()
+    assert _thumbnail_size(data_dir, large_video) == (1067, 600)

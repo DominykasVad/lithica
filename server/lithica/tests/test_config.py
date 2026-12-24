@@ -248,3 +248,25 @@ def test_features_require_booleans(valid_config, feature, value):
     valid_config["features"][feature] = value
     with pytest.raises(errors.ConfigError, match="features"):
         config.validate()
+
+
+def test_shipped_thumbnail_defaults():
+    thumbnails = config._file_config("config.yaml.dist")["thumbnails"]
+    assert thumbnails == {
+        "avatar_width": 300,
+        "avatar_height": 300,
+        "post_width": 600,
+        "post_height": 600,
+        "post_max_side": 1200,
+    }
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["avatar_width", "avatar_height", "post_width", "post_height", "post_max_side"],
+)
+@pytest.mark.parametrize("value", [0, -1, True, "600", None])
+def test_refuses_invalid_thumbnail_sizes(valid_config, key, value):
+    valid_config["thumbnails"][key] = value
+    with pytest.raises(errors.ConfigError, match="thumbnails"):
+        config.validate()
