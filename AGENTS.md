@@ -59,6 +59,10 @@ stop and ask.
   "Solution:", with the PR link and two or three lines, and any deviation from
   the brief. Move the ticket to "Review" and sync. Keep comments short: no
   logs, no tables. The full report goes in the PR description.
+- Asked to check a review or its comments: `epiq_sync`, then read the newest
+  comments on your ticket; the verdict and the fixes are there. Look at the PR
+  on GitHub only if the ticket has no new review, points there, or you were
+  asked to.
 - Work only with your own ticket. Don't list boards, open, create or close
   other tickets, change a description, or move anything to "Done". Never edit
   Epiq's files or its branch by hand.
