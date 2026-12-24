@@ -158,7 +158,7 @@ function UserMenu() {
       )}
       {failed ? (
         // logged out here although the site could not be told: it says why
-        <div className="fixed right-4 bottom-4 flex max-w-sm flex-col items-end gap-2">
+        <div className="fixed right-4 bottom-4 flex max-w-sm flex-col items-end gap-2 text-foreground">
           <ApiErrorMessage error={failed} />
           <Button variant="outline" size="sm" onClick={() => setFailed(null)}>
             Close

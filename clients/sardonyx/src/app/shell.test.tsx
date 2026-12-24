@@ -308,4 +308,31 @@ describe("the app shell", () => {
       "min-w-0",
     );
   });
+
+  it("draws the logout error box in page foreground colours, not the title bar's", async () => {
+    sessionStorage.setItem(
+      "sardonyx.session",
+      JSON.stringify({ user: "ada", token: "tok", tokenId: 42 }),
+    );
+    fakeSite({
+      "GET /info": { body: INFO },
+      "GET /user/ada": { body: { name: "ada", rank: "regular" } },
+      "GET /posts": { body: { total: 0, results: [] } },
+      "DELETE /user-token/ada/42": {
+        status: 500,
+        body: {
+          name: "ServerError",
+          title: "Server error",
+          description: "The site could not delete the token.",
+        },
+      },
+    });
+    renderApp("/");
+    const user = userEvent.setup();
+    const banner = await screen.findByRole("banner");
+    await user.click(await within(banner).findByRole("button", { name: "ada" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Log out" }));
+    const close = await screen.findByRole("button", { name: "Close" });
+    expect(close.parentElement).toHaveClass("text-foreground");
+  });
 });
