@@ -10,7 +10,13 @@ describe("the app shell", () => {
     fakeSite({ "GET /info": { body: INFO }, "GET /posts": { body: { total: 0 } } });
     renderApp("/");
     const banner = await screen.findByRole("banner");
-    expect(within(banner).getByRole("link", { name: "Sardonyx" })).toBeInTheDocument();
+    expect(banner).toHaveClass(
+      "bg-header",
+      "text-header-foreground",
+      "border-header-border",
+    );
+    const brand = within(banner).getByRole("link", { name: "Sardonyx" });
+    expect(brand).toHaveClass("font-serif", "focus-visible:ring-header-foreground");
     expect(banner.querySelector("svg")).not.toBeNull();
   });
 
@@ -156,10 +162,36 @@ describe("the app shell", () => {
       const link = within(links).getByRole("link", { name });
       expect(link).toHaveClass(
         "max-md:hidden",
-        "aria-[current=page]:bg-accent",
-        "aria-[current=page]:text-accent-foreground",
+        "font-semibold",
+        "text-sm",
+        "hover:bg-header-hover",
+        "focus-visible:ring-header-foreground",
+        "aria-[current=page]:bg-header-current",
+        "aria-[current=page]:text-header-current-foreground",
+        "aria-[current=page]:hover:bg-header-current",
+        "aria-[current=page]:hover:text-header-current-foreground",
       );
     }
+    expect(menu).toHaveClass(
+      "size-10",
+      "hover:bg-header-hover",
+      "data-[state=open]:bg-header-hover",
+      "focus-visible:ring-header-foreground",
+    );
+    expect(within(banner).getByRole("button", { name: "Display" })).toHaveClass(
+      "size-10",
+      "md:size-8",
+      "hover:bg-header-hover",
+      "data-[state=open]:bg-header-hover",
+      "focus-visible:ring-header-foreground",
+    );
+    expect(within(banner).getByRole("button", { name: "ada" })).toHaveClass(
+      "h-10",
+      "md:h-8",
+      "hover:bg-header-hover",
+      "data-[state=open]:bg-header-hover",
+      "focus-visible:ring-header-foreground",
+    );
     for (const kept of [
       within(banner).getByRole("link", { name: "Sardonyx" }),
       within(banner).getByRole("button", { name: "Display" }),

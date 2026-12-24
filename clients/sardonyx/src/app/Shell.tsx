@@ -63,7 +63,12 @@ function DisplayMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Display" className="shrink-0">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Display"
+          className={`size-10 shrink-0 md:size-8 ${HEADER_BUTTON}`}
+        >
           <Icon />
         </Button>
       </DropdownMenuTrigger>
@@ -106,7 +111,11 @@ function UserMenu() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             {/* the one part of the header that gives way: a long name is cut short */}
-            <Button variant="ghost" size="sm" className="min-w-0 shrink">
+            <Button
+              variant="ghost"
+              size="sm"
+              className={`h-10 min-w-0 shrink md:h-8 ${HEADER_BUTTON}`}
+            >
               <UserRound />
               <span className="min-w-0 max-w-48 truncate">{auth.user}</span>
             </Button>
@@ -135,7 +144,12 @@ function UserMenu() {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <Button asChild variant="outline" size="sm">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className={`h-10 shrink-0 border border-header-foreground/50 md:h-8 ${HEADER_BUTTON}`}
+        >
           <Link to="/login">
             <LogIn />
             Log in
@@ -155,8 +169,12 @@ function UserMenu() {
   );
 }
 
-const NAV_LINK =
-  "max-md:hidden aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground aria-[current=page]:hover:bg-accent dark:aria-[current=page]:hover:bg-accent";
+const HEADER_FOCUS =
+  "outline-none focus-visible:border-header-foreground focus-visible:ring-2 focus-visible:ring-header-foreground focus-visible:ring-offset-1 focus-visible:ring-offset-header";
+
+const HEADER_BUTTON = `text-header-foreground hover:bg-header-hover hover:text-header-foreground dark:hover:bg-header-hover data-[state=open]:bg-header-hover data-[state=open]:text-header-foreground ${HEADER_FOCUS}`;
+
+const NAV_LINK = `max-md:hidden h-8 px-2.5 text-sm font-semibold ${HEADER_BUTTON} aria-[current=page]:bg-header-current aria-[current=page]:text-header-current-foreground aria-[current=page]:hover:bg-header-current aria-[current=page]:hover:text-header-current-foreground dark:aria-[current=page]:hover:bg-header-current`;
 
 const NAV_MENU_ITEM =
   "aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-foreground focus:bg-secondary focus:text-secondary-foreground focus:ring-2 focus:ring-ring focus:ring-inset aria-[current=page]:focus:bg-accent aria-[current=page]:focus:text-accent-foreground";
@@ -231,7 +249,7 @@ function NavMenu({
           variant="ghost"
           size="icon"
           aria-label="Menu"
-          className="shrink-0 md:hidden"
+          className={`size-10 shrink-0 md:hidden ${HEADER_BUTTON}`}
         >
           <Menu />
         </Button>
@@ -331,10 +349,13 @@ export function Shell() {
   const page = lockedOut === null ? null : lockedOut ? <LockedOut /> : <Outlet />;
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <header className="border-b">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2 md:gap-3">
-          <Link to="/" className="flex shrink-0 items-center gap-2 font-semibold">
-            <Logo className="size-7" />
+      <header className="border-header-border border-b bg-header text-header-foreground">
+        <div className="flex items-center gap-2 px-4 py-1.5 md:gap-3 md:py-1">
+          <Link
+            to="/"
+            className={`flex shrink-0 items-center gap-2 rounded-md font-semibold font-serif text-header-foreground text-xl ${HEADER_FOCUS}`}
+          >
+            <Logo className="size-6" />
             Sardonyx
           </Link>
           {lockedOut ? (
