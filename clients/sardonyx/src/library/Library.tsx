@@ -23,10 +23,11 @@ import { tileFields } from "./posts";
 import { Failed } from "./ResultsBar";
 import { SearchBox } from "./SearchBox";
 import { type LibrarySearch, librarySearch } from "./search";
+import { TagMenu } from "./TagMenu";
 import { useTileSize } from "./tileSize";
 
 function filterCount(count: number): string {
-  return count ? `Filters (${count})` : "Filters";
+  return count ? `Filters and tags (${count})` : "Filters and tags";
 }
 
 /**
@@ -166,6 +167,13 @@ export function Library({
             ) : (
               <LibraryFilterPanel query={draft} onChange={search} />
             )}
+            <TagMenu
+              section={section}
+              apiQuery={apiQuery}
+              draft={draft}
+              onSearch={search}
+              enabled={known}
+            />
           </div>
         ) : null}
         <section

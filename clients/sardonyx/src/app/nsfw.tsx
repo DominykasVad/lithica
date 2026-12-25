@@ -133,6 +133,25 @@ export function useNsfwNamesHidden(
   return hidden && info.data?.nsfwHidesNames === true;
 }
 
+/**
+ * Returns a predicate saying whether a given post's names (and creator tags)
+ * are currently hidden under `nsfwHidesNames`. Useful when filtering lists of
+ * posts without calling a hook per post.
+ */
+export function useIsNsfwNamesHidden(): (post: {
+  id?: number;
+  nsfw?: boolean;
+}) => boolean {
+  const { show, revealed } = useNsfwContext();
+  const info = useQuery(infoQuery);
+  const hidesNames = info.data?.nsfwHidesNames === true;
+  return (post) =>
+    hidesNames &&
+    post.nsfw === true &&
+    !show &&
+    !(post.id !== undefined && revealed.has(post.id));
+}
+
 /** How a hidden picture is drawn: blurred past knowing, larger so its edges stay soft. */
 export const BLURRED = "scale-110 blur-2xl";
 

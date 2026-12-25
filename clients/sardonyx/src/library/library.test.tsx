@@ -113,10 +113,14 @@ function library({
   } as never);
 }
 
-// the requests the app kept: not those it let go of
+// the list requests the app kept: not aborted ones, and not the tag menu's own request
 const postRequests = (sent: Sent[]) =>
   sent.filter(
-    (one) => one.method === "GET" && one.path.startsWith("/posts?") && !one.aborted,
+    (one) =>
+      one.method === "GET" &&
+      one.path.startsWith("/posts?") &&
+      !one.aborted &&
+      params(one).get("fields") !== "id,tags,nsfw",
   );
 
 const offsetsAsked = (sent: Sent[]) =>
@@ -740,7 +744,7 @@ describe("card filters", () => {
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
     const sidebar = panel.parentElement as HTMLElement;
     // one set and one custom: both filter
-    const button = screen.getByRole("button", { name: "Filters (2)" });
+    const button = screen.getByRole("button", { name: "Filters and tags (2)" });
     expect(button).toHaveAttribute("aria-controls", sidebar.id);
     expect(button).toHaveAttribute("aria-expanded", "false");
     // hidden by the stylesheet below md, a side panel from md on
@@ -758,12 +762,16 @@ describe("card filters", () => {
     library();
     renderApp("/cards?q=sea");
     const user = userEvent.setup();
-    expect(await screen.findByRole("button", { name: "Filters" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Filters and tags" }),
+    ).toBeInTheDocument();
     await user.type(
       screen.getByRole("combobox", { name: "Search query" }),
       " card-format:png",
     );
-    expect(screen.getByRole("button", { name: "Filters (1)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Filters and tags (1)" }),
+    ).toBeInTheDocument();
   });
 
   it("are read from the query text, custom where they cannot show it", async () => {
@@ -989,8 +997,8 @@ describe("sections", () => {
     const user = userEvent.setup();
     const box = await screen.findByRole("combobox", { name: "Search query" });
     await user.type(box, "unsent draft");
-    await user.click(screen.getByRole("button", { name: "Filters" }));
-    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+    await user.click(screen.getByRole("button", { name: "Filters and tags" }));
+    expect(screen.getByRole("button", { name: "Filters and tags" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -1010,7 +1018,7 @@ describe("sections", () => {
     );
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/cards"));
     expect(screen.getByRole("combobox", { name: "Search query" })).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Filters and tags" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
