@@ -37,6 +37,8 @@ export interface TileLayout {
   mode: TileMode;
   size: TileSize;
   gap: number;
+  gridWidth: number;
+  viewport: number;
   tileWidth: number;
   pictureHeight: number;
   /** the text below the picture */
@@ -78,6 +80,8 @@ export function denseLayoutFor(
     mode,
     size,
     gap: spec.gap,
+    gridWidth: width,
+    viewport,
     tileWidth,
     pictureHeight,
     textHeight,
@@ -102,6 +106,8 @@ export function legacyLayoutFor(
     mode: "legacy",
     size: "medium",
     gap: LEGACY_GAP,
+    gridWidth: width,
+    viewport,
     tileWidth,
     pictureHeight,
     textHeight,

@@ -72,7 +72,62 @@ export function PagedResults({
   const total = page.data?.total ?? null;
   const results = page.data?.results ?? [];
 
+  // Remember the first post in view while scrolling with the layout it was
+  // seen in, so resizes and tile-size changes restore it even if the browser
+  // clamped scrollY when the grid shrank.
+  const anchor = useRef(0);
+  const expectedY = useRef<number | null>(null);
   const prevLayout = useRef({ columns: layout.columns, rowHeight: layout.rowHeight });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset scroll anchor on a new page or search
+  useEffect(() => {
+    anchor.current = 0;
+    expectedY.current = null;
+  }, [section.to, apiQuery, offset, size]);
+
+  useEffect(() => {
+    if (!dense || results.length === 0) {
+      return;
+    }
+    const onScroll = () => {
+      const el = grid.current;
+      if (!el) {
+        return;
+      }
+      const measuredWidth = el.clientWidth || window.innerWidth;
+      // A resize changed the viewport/grid before React re-rendered: do not
+      // overwrite the anchor with a browser-clamped scrollY.
+      if (measuredWidth !== layout.gridWidth || window.innerWidth !== layout.viewport) {
+        return;
+      }
+      if (
+        expectedY.current !== null &&
+        Math.abs(window.scrollY - expectedY.current) < 2
+      ) {
+        return;
+      }
+      expectedY.current = null;
+      const gridTop = el.getBoundingClientRect().top + window.scrollY;
+      const scrolled = Math.max(0, window.scrollY - gridTop);
+      if (scrolled <= 0) {
+        anchor.current = 0;
+        return;
+      }
+      const row = Math.floor((scrolled + layout.gap + 0.5) / layout.rowHeight);
+      anchor.current = Math.min(results.length - 1, row * layout.columns);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [
+    dense,
+    results.length,
+    layout.columns,
+    layout.gap,
+    layout.rowHeight,
+    layout.gridWidth,
+    layout.viewport,
+  ]);
+
   useLayoutEffect(() => {
     const prev = prevLayout.current;
     if (prev.columns === layout.columns && prev.rowHeight === layout.rowHeight) {
@@ -82,18 +137,15 @@ export function PagedResults({
     if (!dense || !grid.current || results.length === 0) {
       return;
     }
-    const top = grid.current.offsetTop;
-    const scrolled = Math.max(0, window.scrollY - top);
-    if (scrolled <= 0) {
+    const targetIndex = Math.min(anchor.current, results.length - 1);
+    if (targetIndex <= 0) {
       return;
     }
-    const oldRow = Math.floor((scrolled + 0.5) / prev.rowHeight);
-    const firstIndex = Math.min(results.length - 1, oldRow * prev.columns);
-    if (firstIndex <= 0) {
-      return;
-    }
-    const newRow = Math.floor(firstIndex / layout.columns);
-    window.scrollTo({ top: top + newRow * layout.rowHeight });
+    const gridTop = grid.current.getBoundingClientRect().top + window.scrollY;
+    const newRow = Math.floor(targetIndex / layout.columns);
+    const targetY = Math.max(0, gridTop + newRow * layout.rowHeight);
+    window.scrollTo({ top: targetY });
+    expectedY.current = window.scrollY;
   }, [dense, layout.columns, layout.rowHeight, results.length]);
 
   return (
@@ -121,6 +173,7 @@ export function PagedResults({
             ? {
                 gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
                 gap: layout.gap,
+                overflowAnchor: "none",
               }
             : {
                 gridTemplateColumns: `repeat(auto-fill, ${layout.tileWidth}px)`,
