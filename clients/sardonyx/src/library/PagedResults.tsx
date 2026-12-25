@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Section } from "@/app/sections";
+import type { SortState, SortValue } from "@/search/sort";
 import { useTileLayout, withCaptions } from "./layout";
 import { Paging } from "./Paging";
 import { PostTile, TilePlaceholder } from "./PostTile";
@@ -28,6 +29,8 @@ export function PagedResults({
   size,
   fields,
   onPerPage,
+  sort,
+  onSort,
   tileSize,
   onTileSize,
 }: {
@@ -39,6 +42,8 @@ export function PagedResults({
   size: 50 | 100;
   fields: string;
   onPerPage(next: PerPage): void;
+  sort: SortState;
+  onSort(next: SortValue): void;
   tileSize: TileSize;
   onTileSize(next: TileSize): void;
 }) {
@@ -100,6 +105,8 @@ export function PagedResults({
         q={q}
         others={others}
         dense={dense}
+        sort={sort}
+        onSort={onSort}
         tileSize={tileSize}
         onTileSize={onTileSize}
       />

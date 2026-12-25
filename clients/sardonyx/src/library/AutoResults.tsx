@@ -5,6 +5,7 @@ import { ArrowUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Section } from "@/app/sections";
 import { Button } from "@/components/ui/button";
+import type { SortState, SortValue } from "@/search/sort";
 import { useTileLayout } from "./layout";
 import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
@@ -44,6 +45,8 @@ export function AutoResults({
   at,
   fields,
   onPerPage,
+  sort,
+  onSort,
   tileSize,
   onTileSize,
 }: {
@@ -54,6 +57,8 @@ export function AutoResults({
   at: number;
   fields: string;
   onPerPage(next: PerPage): void;
+  sort: SortState;
+  onSort(next: SortValue): void;
   tileSize: TileSize;
   onTileSize(next: TileSize): void;
 }) {
@@ -174,8 +179,8 @@ export function AutoResults({
       return;
     }
     heading.current = targetOffset;
-    window.scrollTo({ top: targetOffset });
-    heading.current = window.scrollY;
+    virtualizer.scrollToIndex(newRow, { align: "start" });
+    heading.current = virtualizer.scrollElement?.scrollY ?? targetOffset;
   }, [virtualizer, rowHeight, columns]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls once per new `at`
@@ -278,6 +283,8 @@ export function AutoResults({
         q={q}
         others={others}
         dense={dense}
+        sort={sort}
+        onSort={onSort}
         tileSize={tileSize}
         onTileSize={onTileSize}
       />

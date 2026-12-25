@@ -1,8 +1,11 @@
 import { Link } from "@tanstack/react-router";
+import { useId } from "react";
 import type { Section, SectionPath } from "@/app/sections";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
+import { Select } from "@/components/Select";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { SORT_OPTIONS, type SortState, type SortValue } from "@/search/sort";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
 import { librarySearch } from "./search";
 import { TILE_SIZE_LABELS, TILE_SIZES, type TileSize } from "./tileSize";
@@ -20,6 +23,8 @@ export function ResultsBar({
   q = "",
   others = [],
   dense = false,
+  sort,
+  onSort,
   tileSize,
   onTileSize,
 }: {
@@ -29,9 +34,12 @@ export function ResultsBar({
   q?: string;
   others?: readonly Section[];
   dense?: boolean;
+  sort?: SortState;
+  onSort?(next: SortValue): void;
   tileSize?: TileSize;
   onTileSize?(next: TileSize): void;
 }) {
+  const id = useId();
   return (
     <div
       className={cn(
@@ -76,6 +84,33 @@ export function ResultsBar({
           dense ? "gap-x-3.5 gap-y-1.5" : "gap-3",
         )}
       >
+        {dense && sort !== undefined && onSort ? (
+          <div className="flex items-center gap-1.5 text-sm md:text-xs">
+            <label htmlFor={`${id}-sort`}>Sort</label>
+            <Select
+              id={`${id}-sort`}
+              value={sort}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value !== "custom") {
+                  onSort(value as SortValue);
+                }
+              }}
+              className="h-10 text-sm md:h-7 md:text-xs"
+            >
+              {sort === "custom" ? (
+                <option value="custom" disabled>
+                  Custom
+                </option>
+              ) : null}
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : null}
         {dense && tileSize && onTileSize ? (
           // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
           <div
@@ -108,31 +143,29 @@ export function ResultsBar({
             </span>
           </div>
         ) : null}
-        <label
+        <div
           className={cn(
             "flex items-center gap-1.5",
             dense ? "text-sm md:text-xs" : "gap-2 text-sm",
           )}
         >
-          Per page
-          <select
+          <label htmlFor={`${id}-per-page`}>Per page</label>
+          <Select
+            id={`${id}-per-page`}
             value={String(perPage)}
             onChange={(event) => {
               const value = event.target.value;
               onPerPage(value === "auto" ? "auto" : (Number(value) as PerPage));
             }}
-            className={cn(
-              "rounded-md border border-control-border bg-card px-2 text-foreground",
-              dense ? "h-10 md:h-7" : "h-9",
-            )}
+            className={dense ? "h-10 text-sm md:h-7 md:text-xs" : "h-9 text-sm"}
           >
             {PER_PAGE_CHOICES.map((choice) => (
               <option key={choice} value={String(choice)}>
                 {LABELS[String(choice)]}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </div>
       </div>
     </div>
   );

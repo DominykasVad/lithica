@@ -11,6 +11,7 @@ import {
 } from "@/app/sections";
 import { Button } from "@/components/ui/button";
 import { countFilters } from "@/search/cardFilters";
+import { readSort, type SortValue, writeSort } from "@/search/sort";
 import { AutoResults } from "./AutoResults";
 import { CardFilterPanel } from "./CardFilterPanel";
 import { PagedResults } from "./PagedResults";
@@ -95,6 +96,8 @@ export function Library({
 
   // a change of mode keeps the place: page mode moves it to its page start
   const choose = (next: PerPage) => setPerPage(next);
+  const sort = readSort(draft);
+  const chooseSort = (next: SortValue) => search(writeSort(draft, next));
 
   // the fields and kind filter depend on the modules: wait for the site to say
   const known = hasInfo || infoFailed;
@@ -167,6 +170,8 @@ export function Library({
                 at={at}
                 fields={fields}
                 onPerPage={choose}
+                sort={sort}
+                onSort={chooseSort}
                 tileSize={tileSize}
                 onTileSize={setTileSize}
               />
@@ -180,6 +185,8 @@ export function Library({
                 size={perPage}
                 fields={fields}
                 onPerPage={choose}
+                sort={sort}
+                onSort={chooseSort}
                 tileSize={tileSize}
                 onTileSize={setTileSize}
               />
