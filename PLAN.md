@@ -309,6 +309,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-12-25 — 8.2a — Tiles stay 3:4; portraits fill them, other shapes show whole (auto load needs rows of one height).
 - 2026-12-25 — 8.2a — The tag menu shows the first 100 posts' tags (stays put while scrolling).
 - 2026-12-25 — 8.2b — Previous/Next go by position in the list and replace the history entry (sorting counts, Back returns to the list).
+- 2026-12-25 — 8.3a — Account settings are stored unread by the server; names belong to the client (no server churn).
 
 ---
 
@@ -482,8 +483,10 @@ admin; settings per account. Design: decision 0009 (which supersedes 0007) in
   side on wide windows.
 - **8.2d Lorebooks:** the list as a table (name, entries, tags, date edited)
   and the lorebook page.
-- **8.3 Settings per account:** per page, theme and Show NSFW, kept on the
-  server.
+- **8.3a Settings per account, server:** per-account settings stored unread by
+  the server.
+- **8.3b in Sardonyx:** per page, theme, Show NSFW, tile size and card text
+  mode kept on the server.
 - **8.4 Release `v0.6.0`.**
 
 **Done when:** with cards on, Library shows only pictures and videos, Cards only cards and Lorebooks only lorebooks; with cards off, Cards and Lorebooks aren't offered and Library works alone; an old `/posts?q=…` link lands in the right section; per page, theme and Show NSFW follow the account to another browser after login.

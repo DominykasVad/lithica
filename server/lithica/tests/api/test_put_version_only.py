@@ -124,6 +124,10 @@ def _make_user() -> tuple[str, Any]:
     return "/user/%s" % user.name, user
 
 
+def _make_user_settings() -> tuple[str, Any]:
+    return "/user/%s/settings" % WALKER, _walker()
+
+
 def _make_user_token() -> tuple[str, Any]:
     token = user_tokens.new_token(
         _walker(), True, model.UserToken.KIND_LOGIN, get_unique_name()
@@ -250,6 +254,7 @@ class Entry:
     refused_with: type[Exception] = errors.AuthError
     incomplete_with: type[Exception] = errors.MissingRequiredParameterError
     change: dict[str, Any] | None = None
+    versioned: bool = True
 
 
 # every PUT route of the application (without the trailing slash, which each
@@ -271,6 +276,9 @@ RESOURCES: dict[str, Entry] = {
     "/post/{post_id}/kind": Entry(_make_post_kind, {"kind": "media"}),
     "/post/{post_id}/score": Entry(_make_post_score, {"score": 1}),
     "/user/{user_name}": Entry(_make_user, change={"email": "changed@example.com"}),
+    "/user/{user_name}/settings": Entry(
+        _make_user_settings, {"values": {}}, versioned=False
+    ),
     "/user-token/{user_name}/{token_id}": Entry(_make_user_token),
     "/app-token/{user_name}/{token_id}": Entry(_make_app_token),
     "/tag/{tag_name}": Entry(_make_tag, change={"description": "changed"}),
@@ -395,7 +403,7 @@ def test_a_version_only_put(site, template):
         key = sa.inspect(resource).identity[0]
         db.session.commit()
     before = _state(cls, key)
-    version_only = {"version": before["version"]}
+    version_only = {"version": before["version"]} if entry.versioned else {}
 
     # a read-only app token: refused, and nothing changed; on the path with
     # the trailing slash too, where the route has that twin (a tag's name
@@ -445,3 +453,5 @@ def test_a_version_only_put(site, template):
             path, headers=_header(site["login"]), json=version_only | entry.needs
         )
         assert answer.status_code == 200, answer.text
+        if not entry.versioned:
+            assert _state(cls, key) == before

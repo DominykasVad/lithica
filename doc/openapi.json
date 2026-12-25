@@ -984,6 +984,150 @@
         }
       }
     },
+    "/user/{user_name}/settings": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get user settings",
+        "description": "Retrieves the authenticated user's per-account settings.\n\nOnly the account itself may read its settings (never an app token,\nanother user or an administrator).\n\nErrors:\n\n- caller is not the account itself (403)",
+        "operationId": "get_user_settings",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "user_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Name"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettings"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Update user settings",
+        "description": "Merges named per-account settings for the authenticated user. A null\nvalue removes that setting. Updates are all or nothing and return the\naccount's full settings.\n\nOnly the account itself may edit its settings (never an app token,\nanother user or an administrator).\n\nErrors:\n\n- a setting name or value is invalid, or the account would exceed 64\n  settings (400)\n- caller is not the account itself (403)",
+        "operationId": "update_user_settings",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "user_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Name"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettings"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "values": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "values"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/user-tokens/{user_name}": {
       "get": {
         "tags": [
@@ -12774,6 +12918,30 @@
         "additionalProperties": false,
         "type": "object",
         "title": "User"
+      },
+      "UserSettings": {
+        "properties": {
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UserSettings"
       },
       "UserToken": {
         "properties": {

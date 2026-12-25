@@ -24,6 +24,7 @@ with the client image in front, that is `/api/`.
    - [App tokens](#app-tokens)
    - [No redirects](#no-redirects)
    - [Password reset](#password-reset)
+   - [Settings per account](#settings-per-account)
    - [Basic requests](#basic-requests)
    - [File uploads](#file-uploads)
    - [Error handling](#error-handling)
@@ -230,6 +231,40 @@ The confirmation is refused with one error, 400
 `InvalidPasswordResetTokenError` with the same message, whatever was wrong:
 a name with no account, an account without an email or no reset pending, a
 wrong, used or expired token. A token that works gives the new password.
+
+## Settings per account
+
+Each account can keep small settings on the server (such as client preferences)
+so that they follow the user across browsers after login:
+
+- `GET /user/{name}/settings` returns `{"values": {...}}`, with `{}` when the
+  account has no stored settings.
+- `PUT /user/{name}/settings` with `{"values": {...}}` merges only the named
+  keys, removing any key whose value is `null`, and returns the account's full
+  `{"values": {...}}`. Every request is all or nothing: one invalid name,
+  invalid value, or limit violation refuses the whole update without changing
+  anything.
+
+Only the account itself may read or update its settings — never anonymously,
+never another user or an administrator, and never with an app token. Anyone
+else receives `403 AuthError`, checked before the body is read or the user is
+looked up, so existing and missing accounts look identical.
+
+Account settings have no `version` (last write wins per key, and concurrent
+updates to different keys do not conflict), and changing them leaves the user's
+own `version` and snapshots untouched.
+
+The server does not interpret setting names or values; clients own their names.
+The server enforces only shape limits:
+
+- names: 1 to 64 ASCII characters of `a-z`, `A-Z`, `0-9`, `.`, `_`, `-`;
+- values: a JSON string of at most 256 characters, a boolean, or a whole number
+  of at most 53 bits (`-(2^53 - 1)` to `2^53 - 1`) — no lists, objects or
+  fractions, using exact JSON types (`true` is not a number);
+- at most 64 settings per account.
+
+Settings persist when the account is renamed and are deleted when the account
+is deleted.
 
 ## Basic requests
 
