@@ -402,8 +402,8 @@ def update_post(
         posts.require_file(post)
         auth.verify_privilege(auth_user, "posts:edit:thumbnail")
         posts.update_post_thumbnail(post, data.get_file("thumbnail"))
-    # a body with nothing to change asks no privilege (see there)
-    auth.verify_app_token_changed_something()
+    # refuse an edit that names nothing to change (see there)
+    auth.verify_changed_something()
     # new content may bring new tags from the modules; as on creation, no
     # privilege is asked for those
     auto_tags = posts.update_post_auto_tags(post) if content_changed else []

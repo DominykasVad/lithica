@@ -424,15 +424,19 @@ def test_read_token_may_change_nothing(client, owner, card_post, read_asset):
     assert ok(client.get("/posts", user=owner))["total"] == 2
 
 
-def test_an_edit_that_names_nothing_still_works_with_a_login_token(
+def test_an_edit_that_names_nothing_is_refused_with_a_login_token(
     client, owner, card_post
 ):
     headers = _as(_login_token(client, owner), owner)
     post = ok(client.get("/post/%d" % card_post, user=owner))
-    ok(
-        client.put(
-            "/post/%d" % card_post, headers=headers, body={"version": post["version"]}
-        )
+    response = client.put(
+        "/post/%d" % card_post, headers=headers, body={"version": post["version"]}
+    )
+    body = assert_error(response, errors.ValidationError, "Nothing to change.")
+    assert body["name"] == "ValidationError", body
+    db.session.expire_all()
+    assert (
+        ok(client.get("/post/%d" % card_post, user=owner))["version"] == post["version"]
     )
 
 

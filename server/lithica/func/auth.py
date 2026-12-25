@@ -141,7 +141,7 @@ def has_privilege(user: model.User, privilege_name: str) -> bool:
         if privilege_name not in app_token_rights.privileges_of(rights):
             return False
     granted = rank_grants(user, privilege_name)
-    if granted and rights is not None:
+    if granted:
         app_token_rights.note_granted()
     return granted
 
@@ -163,27 +163,26 @@ def is_self(auth_user: model.User, user: model.User) -> bool:
     )
 
 
-def verify_app_token_changed_something() -> None:
+def verify_changed_something() -> None:
     """
-    An edit that names nothing to change still bumps the resource's version
-    (and a post's edit time and snapshot) without asking any privilege. With
-    an app token, such an edit is refused: the token may change only what a
-    privilege it was granted allows.
+    Refuse an edit that names nothing to change, so it does not bump the
+    resource's version (or a post's edit time and snapshot). With an app
+    token this is an AuthError; otherwise a ValidationError.
 
     It tells "nothing to change" by no privilege having been granted so far
     in the request, so it relies on no privilege being granted earlier in
     the request than the edit's own field checks: a route that asks one
-    first (to find or show the resource) would let a version-only edit
-    through. Each edit route calls it after its field checks and before the
-    edit time, the flush and the snapshot. What holds every PUT route to it
-    is the walk in lithica/tests/api/test_put_version_only.py: a PUT route
+    first (to find or show the resource) would let an empty edit through.
+    Each edit route calls it after its field checks and before the edit
+    time, the flush and the snapshot. What holds every PUT route to it is
+    the walk in lithica/tests/api/test_put_version_only.py: a PUT route
     that is not in its table fails there.
     """
-    if (
-        app_token_rights.current_rights() is not None
-        and not app_token_rights.granted_anything()
-    ):
+    if app_token_rights.granted_anything():
+        return
+    if app_token_rights.current_rights() is not None:
         raise errors.AuthError("Insufficient privileges to do this.")
+    raise errors.ValidationError("Nothing to change.")
 
 
 def hash_token(value: str) -> str:

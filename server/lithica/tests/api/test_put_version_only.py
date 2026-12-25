@@ -1,8 +1,7 @@
 """
-An edit (PUT) that names nothing to change, only the `version`, still bumps
-the version, and of most resources the edit time and a snapshot. With an app
-token it must be refused (auth.verify_app_token_changed_something): the
-token may change only what a privilege it was granted allows.
+An edit (PUT) that names nothing to change, only the `version`, is refused
+(auth.verify_changed_something): with an app token as AuthError, otherwise
+as ValidationError ("Nothing to change."), leaving the resource unchanged.
 
 The walk takes every PUT route of the application as it is built, the
 engine's and those of every module in lithica/modules (registry.available()),
@@ -42,10 +41,11 @@ from lithica.tests.conftest import get_unique_name
 from lithica.tests.modules import cards
 
 WALKER = "walker"
+REGULAR = "regular"
 
 
-def _header(value: str) -> dict[str, str]:
-    credentials = base64.b64encode(("%s:%s" % (WALKER, value)).encode()).decode()
+def _header(value: str, user: str = WALKER) -> dict[str, str]:
+    credentials = base64.b64encode(("%s:%s" % (user, value)).encode()).decode()
     return {"Authorization": "Token %s" % credentials, "Accept": "application/json"}
 
 
@@ -237,16 +237,19 @@ class Entry:
     resource whose state is checked. `needs` is what the route takes besides
     the version (the text of a comment, a score): such a route refuses a
     version-only body of a login token as incomplete, as it always has, and
-    is sent the complete body as well. `refused_with` is how it refuses the
-    read-only app token's version-only body: AuthError, but for a route that
-    asks for the missing field before the privilege. `incomplete_with` names
-    the login token's missing-input error when a route requires a file.
+    is sent the complete body as well. `change` is one real field to send on
+    the six partial-update routes that refuse a version-only body with
+    ValidationError ("Nothing to change."). `refused_with` is how it refuses
+    the read-only app token's version-only body: AuthError, but for a route
+    that asks for the missing field before the privilege. `incomplete_with`
+    names the login token's missing-input error when a route requires a file.
     """
 
     make: Callable[[], tuple[str, Any]]
     needs: dict[str, Any] | None = None
     refused_with: type[Exception] = errors.AuthError
     incomplete_with: type[Exception] = errors.MissingRequiredParameterError
+    change: dict[str, Any] | None = None
 
 
 # every PUT route of the application (without the trailing slash, which each
@@ -262,19 +265,23 @@ RESOURCES: dict[str, Entry] = {
         {"contentToken": util.get_sha1(CARD_FILE_REPLACEMENT), "keepOldPicture": False},
         incomplete_with=errors.MissingRequiredFileError,
     ),
-    "/post/{post_id}": Entry(_make_post),
+    "/post/{post_id}": Entry(_make_post, change={"safety": "sketchy"}),
     "/post/{post_id}/external-ids": Entry(_make_external_ids, {"externalIds": []}),
     "/typed-relation/{relation_id}": Entry(_make_typed_relation, {"label": None}),
     "/post/{post_id}/kind": Entry(_make_post_kind, {"kind": "media"}),
     "/post/{post_id}/score": Entry(_make_post_score, {"score": 1}),
-    "/user/{user_name}": Entry(_make_user),
+    "/user/{user_name}": Entry(_make_user, change={"email": "changed@example.com"}),
     "/user-token/{user_name}/{token_id}": Entry(_make_user_token),
     "/app-token/{user_name}/{token_id}": Entry(_make_app_token),
-    "/tag/{tag_name}": Entry(_make_tag),
-    "/tag-category/{category_name}": Entry(_make_tag_category),
+    "/tag/{tag_name}": Entry(_make_tag, change={"description": "changed"}),
+    "/tag-category/{category_name}": Entry(
+        _make_tag_category, change={"color": "white"}
+    ),
     "/tag-category/{category_name}/default": Entry(_make_tag_category_default),
-    "/pool/{pool_id}": Entry(_make_pool),
-    "/pool-category/{category_name}": Entry(_make_pool_category),
+    "/pool/{pool_id}": Entry(_make_pool, change={"description": "changed"}),
+    "/pool-category/{category_name}": Entry(
+        _make_pool_category, change={"color": "white"}
+    ),
     "/pool-category/{category_name}/default": Entry(_make_pool_category_default),
     # asks for the text before the privilege
     "/comment/{comment_id}": Entry(
@@ -340,20 +347,32 @@ def site(config_injector, tmpdir, committing_session) -> dict[str, Any]:
         walker.rank = model.User.RANK_ADMINISTRATOR
         walker.creation_time = util.utcnow()
         walker.avatar_style = model.User.AVATAR_GRAVATAR
-        db.session.add(walker)
+        regular = model.User()
+        regular.name = REGULAR
+        regular.password_salt = "dummy"
+        regular.password_hash = "dummy"
+        regular.email = "regular@example.com"
+        regular.rank = model.User.RANK_REGULAR
+        regular.creation_time = util.utcnow()
+        regular.avatar_style = model.User.AVATAR_GRAVATAR
+        db.session.add_all([walker, regular])
         login_value = get_unique_name()
+        regular_value = get_unique_name()
         app_value = auth.generate_app_token()
         login = user_tokens.new_token(
             walker, True, model.UserToken.KIND_LOGIN, login_value
+        )
+        regular_login = user_tokens.new_token(
+            regular, True, model.UserToken.KIND_LOGIN, regular_value
         )
         app_token = user_tokens.new_token(
             walker, True, model.UserToken.KIND_APP, app_value
         )
         app_token.note = "read only"
         app_token.rights = ["read"]
-        db.session.add_all([login, app_token])
+        db.session.add_all([login, regular_login, app_token])
         db.session.commit()
-    return {"login": login_value, "app": app_value}
+    return {"login": login_value, "regular": regular_value, "app": app_value}
 
 
 def test_every_put_route_is_in_the_table(site):
@@ -394,11 +413,32 @@ def test_a_version_only_put(site, template):
         assert_error(refused, errors.AuthError)
         assert _state(cls, key) == before
 
-    # a login token: as before
-    answer = client.put(path, headers=_header(site["login"]), json=version_only)
-    if entry.needs is None:
+    if entry.change is not None:
+        # partial-update routes refuse a version-only body for every caller
+        callers = [
+            ("regular", _header(site["regular"], REGULAR)),
+            ("admin", _header(site["login"])),
+            ("anonymous", {"Accept": "application/json"}),
+        ]
+        for label, headers in callers:
+            for spelling in spellings:
+                refused = client.put(spelling, headers=headers, json=version_only)
+                body = assert_error(
+                    refused, errors.ValidationError, "Nothing to change."
+                )
+                assert body["name"] == "ValidationError", (label, spelling, body)
+                assert _state(cls, key) == before, (label, spelling)
+        # with one real field, the route still works as before
+        answer = client.put(
+            path, headers=_header(site["login"]), json=version_only | entry.change
+        )
+        assert answer.status_code == 200, answer.text
+    elif entry.needs is None:
+        # routes that ask for a privilege first: behave as before
+        answer = client.put(path, headers=_header(site["login"]), json=version_only)
         assert answer.status_code == 200, answer.text
     else:
+        answer = client.put(path, headers=_header(site["login"]), json=version_only)
         assert_error(answer, entry.incomplete_with)
         assert _state(cls, key) == before
         answer = client.put(

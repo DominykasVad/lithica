@@ -102,7 +102,7 @@ def current_rights() -> tuple[str, ...] | None:
 
 
 def note_granted() -> None:
-    """A privilege was granted to the request's app token."""
+    """A privilege was granted in this request."""
     values = db.scope_values()
     if values is not None:
         values[_GRANTED_KEY] = True

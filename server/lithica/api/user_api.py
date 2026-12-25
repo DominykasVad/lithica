@@ -201,8 +201,8 @@ def update_user(
         users.update_user_avatar(
             user, body.avatar_style, data.get_file("avatar", default=b"")
         )
-    # a body with nothing to change asks no privilege (see there)
-    auth.verify_app_token_changed_something()
+    # refuse an edit that names nothing to change (see there)
+    auth.verify_changed_something()
     db.session.commit()
     return _serialize(user, auth_user, fields)
 
