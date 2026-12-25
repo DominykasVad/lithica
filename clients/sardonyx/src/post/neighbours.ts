@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useIsNsfwHidden } from "@/app/nsfw";
 import { type LibrarySearch, librarySearch } from "@/library/search";
 import { hasRandomSort } from "@/search/sort";
-import { aroundQuery, neighboursQuery, type Post } from "./queries";
+import { aroundQuery, neighboursQuery, type Post, postQuery } from "./queries";
 import type { PostSearch } from "./search";
 
 /** Largest neighbour image preloaded in the background (10 MiB). */
@@ -38,6 +38,32 @@ export function preloadUrl(
     return null;
   }
   return post.contentUrl;
+}
+
+/**
+ * Prefetch the Previous/Next posts' JSON data as soon as the neighbours are
+ * known, for every post kind (including hidden NSFW, since no media file is
+ * fetched), so Next/Previous render at once without flashing "Loading post …".
+ */
+export function usePrefetchNeighbourPosts(
+  prev: Neighbour | null,
+  next: Neighbour | null,
+  fields: string,
+): void {
+  const client = useQueryClient();
+  const prevId = prev?.post.id;
+  const nextId = next?.post.id;
+
+  useEffect(() => {
+    for (const neighbourId of [prevId, nextId]) {
+      if (neighbourId !== undefined) {
+        void client.prefetchQuery({
+          ...postQuery(neighbourId, fields),
+          staleTime: 60_000,
+        });
+      }
+    }
+  }, [client, prevId, nextId, fields]);
 }
 
 /**

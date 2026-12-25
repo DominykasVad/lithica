@@ -44,7 +44,12 @@ import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
 import { MediaPicture } from "./MediaPicture";
-import { neighbourSearch, useNeighbours, usePreloadNeighbours } from "./neighbours";
+import {
+  neighbourSearch,
+  useNeighbours,
+  usePrefetchNeighbourPosts,
+  usePreloadNeighbours,
+} from "./neighbours";
 import { PostActions } from "./PostActions";
 import {
   type Card,
@@ -453,6 +458,7 @@ function PrevNext({
   search,
   from,
   aroundSearch,
+  fields,
   dense = false,
   keysDisabled = false,
   currentLoaded = false,
@@ -462,12 +468,14 @@ function PrevNext({
   search: PostSearch;
   from: LibrarySearch;
   aroundSearch: string;
+  fields: string;
   dense?: boolean;
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
   const navigate = useNavigate();
   const { prev, next } = useNeighbours(id, search, aroundSearch);
+  usePrefetchNeighbourPosts(prev, next, fields);
   usePreloadNeighbours(currentLoaded, prev, next, siteUrl);
 
   useEffect(() => {
@@ -1210,6 +1218,7 @@ function Breadcrumb({
   section,
   search,
   aroundSearch,
+  fields,
   from,
   heading = false,
   keysDisabled = false,
@@ -1220,6 +1229,7 @@ function Breadcrumb({
   section: Section | null;
   search?: PostSearch;
   aroundSearch?: string;
+  fields?: string;
   from: LibrarySearch;
   /** render the post title as the page's h1 (media post layout) */
   heading?: boolean;
@@ -1254,13 +1264,15 @@ function Breadcrumb({
       {id !== null &&
       section !== null &&
       search !== undefined &&
-      aroundSearch !== undefined ? (
+      aroundSearch !== undefined &&
+      fields !== undefined ? (
         <PrevNext
           id={id}
           section={section}
           search={search}
           from={from}
           aroundSearch={aroundSearch}
+          fields={fields}
           dense={heading}
           keysDisabled={keysDisabled}
           currentLoaded={currentLoaded}
@@ -1356,6 +1368,7 @@ export function PostPage() {
         section={section}
         search={search}
         aroundSearch={aroundSearch}
+        fields={fields}
         from={from}
         heading={isMedia}
         keysDisabled={fullSize}

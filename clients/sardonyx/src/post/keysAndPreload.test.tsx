@@ -396,4 +396,76 @@ describe("neighbour preloading", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(srcs).toEqual([]);
   });
+
+  it("prefetches neighbour post data as soon as neighbours are known so Next renders immediately without loading text", async () => {
+    const srcs: string[] = [];
+    vi.stubGlobal(
+      "Image",
+      class MockImage {
+        set src(value: string) {
+          srcs.push(value);
+        }
+      },
+    );
+
+    // First fetch of post 6 (the prefetch) succeeds; any subsequent refetch is
+    // held so we prove Next renders immediately from the prefetched cache without
+    // showing "Loading post 6…".
+    let post6Fetches = 0;
+    const held = new Promise<never>(() => {});
+    const sent = mediaSite(
+      {},
+      [
+        {
+          id: 4,
+          type: "image",
+          fileSize: 200_000,
+          contentUrl: "data/posts/4.png",
+          nsfw: true,
+        },
+        {
+          id: 5,
+          type: "image",
+          fileSize: 200_000,
+          contentUrl: "data/posts/5_abc.png",
+          nsfw: false,
+        },
+        {
+          id: 6,
+          type: "image",
+          fileSize: 200_000,
+          contentUrl: "data/posts/6.png",
+          nsfw: false,
+        },
+      ],
+      {
+        "GET /post/4": { body: { ...POST, id: 4, nsfw: true } },
+        "GET /post/6": async () => {
+          post6Fetches += 1;
+          if (post6Fetches > 1) {
+            await held;
+          }
+          return { body: { ...POST, id: 6 } };
+        },
+      },
+    );
+
+    renderApp("/posts/5?pos=1");
+    await screen.findByRole("link", { name: "Next" });
+
+    // Both prev (hidden NSFW) and next post JSON are prefetched before the current image loads
+    await waitFor(() => {
+      expect(sent.some((one) => one.path.startsWith("/post/4?"))).toBe(true);
+      expect(sent.some((one) => one.path.startsWith("/post/6?"))).toBe(true);
+    });
+    // No pictures preloaded yet (especially not the hidden NSFW neighbour)
+    expect(srcs).toEqual([]);
+
+    // Moving to Next shows Post 6 immediately, never flashing "Loading post 6…"
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Post 6" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/Loading post/)).toBeNull();
+  });
 });
