@@ -20,15 +20,14 @@ describe("the card viewer", () => {
     expect(
       await screen.findByRole("heading", { name: "Mira Vell", level: 1 }),
     ).toBeInTheDocument();
-    const aside = screen
-      .getByRole("heading", { name: "Mira Vell", level: 1 })
-      .closest("aside");
-    const side = within(aside as HTMLElement);
-    expect(side.getByRole("link", { name: "Ann Marie" })).toHaveAttribute(
+    const cardRegion = screen.getByRole("region", { name: "Card" });
+    expect(within(cardRegion).getByRole("link", { name: "Ann Marie" })).toHaveAttribute(
       "href",
       `/cards?q=${encodeURIComponent("card-creator:Ann*Marie")}`,
     );
-    expect(aside).toHaveTextContent("version 1.4");
+    expect(cardRegion).toHaveTextContent("version 1.4");
+    const aside = screen.getByRole("complementary", { name: "Details" });
+    const side = within(aside);
     const fact = (label: string) =>
       side.getByText(label, { selector: "dt" }).nextElementSibling;
     expect(fact("Spec")).toHaveTextContent("V3");
@@ -423,5 +422,63 @@ describe("the card viewer", () => {
     expect(archived.querySelector("img")).toHaveClass("blur-2xl");
     await user.click(within(archived).getByRole("button", { name: "Show this post" }));
     expect(archived.querySelector("img")).not.toHaveClass("blur-2xl");
+  });
+
+  it("orders pictures, text and details in the document and omits the picture column without media", async () => {
+    cardSite();
+    const withMedia = renderApp("/posts/5");
+    const pictures = await screen.findByRole("region", { name: "Pictures" });
+    const cardRegion = screen.getByRole("region", { name: "Card" });
+    const details = screen.getByRole("complementary", { name: "Details" });
+    expect(
+      pictures.compareDocumentPosition(cardRegion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      cardRegion.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Text mode switch is above the tabs in the Card section
+    expect(
+      within(cardRegion).getByRole("group", { name: "Card text" }),
+    ).toBeInTheDocument();
+    withMedia.unmount();
+
+    // Hidden NSFW card hides the text mode switch
+    cardSite({ post: { nsfw: true } });
+    const hiddenNsfw = renderApp("/posts/5");
+    await screen.findByRole("region", { name: "Card text hidden" });
+    expect(screen.queryByRole("group", { name: "Card text" })).toBeNull();
+    hiddenNsfw.unmount();
+
+    // Comparing versions hides the text mode switch
+    cardSite({
+      versions: {
+        results: [
+          { number: 1, creationTime: "2026-10-21T10:00:00Z", note: "Edit 1" },
+          { number: 0, creationTime: "2026-10-20T10:00:00Z", note: "Orig" },
+        ],
+        total: 2,
+      },
+      routes: {
+        "GET /modules/cards/post/5/document-version/0": {
+          body: { version: { number: 0 }, card: CARD },
+        },
+        "GET /modules/cards/post/5/document-version/1": {
+          body: { version: { number: 1 }, card: CARD },
+        },
+      },
+    });
+    const comparing = renderApp("/posts/5?compare=0,1");
+    await screen.findByRole("region", { name: "Comparing version 0 with version 1" });
+    expect(screen.queryByRole("group", { name: "Card text" })).toBeNull();
+    comparing.unmount();
+
+    // File-less card with no avatar and no gallery omits the picture column
+    cardSite({
+      post: { ...POST, type: null, contentUrl: null, thumbnailUrl: null },
+      card: { ...CARD, format: null, avatar: null },
+    });
+    renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    expect(screen.queryByRole("region", { name: "Pictures" })).toBeNull();
   });
 });

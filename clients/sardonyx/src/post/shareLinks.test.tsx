@@ -167,12 +167,14 @@ describe("post share links", () => {
     makeCardSite(null);
     const fileless = renderApp("/posts/5");
     await screen.findByRole("heading", { level: 1, name: "Mira Vell" });
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Share links" })).toBeNull();
     fileless.unmount();
 
     makeCardSite("data/posts/5.charx");
     renderApp("/posts/5");
     await screen.findByRole("heading", { level: 1, name: "Mira Vell" });
+    await openShareDialog();
     expect(
       await screen.findByRole("region", { name: "Share links" }),
     ).toBeInTheDocument();

@@ -33,9 +33,7 @@ describe("card versions", () => {
     expect(tabs.at(-1)).toBe("Versions (3)");
 
     // Source note under card facts in aside
-    const aside = screen
-      .getByRole("heading", { name: "Mira Vell", level: 1 })
-      .closest("aside") as HTMLElement;
+    const aside = screen.getByRole("complementary", { name: "Details" });
     expect(aside).toHaveTextContent("Source: Imported from Chub");
 
     const user = userEvent.setup();

@@ -209,10 +209,40 @@ export function CardText({ text, className }: { text: string; className?: string
 export function TextModeSwitch({
   mode,
   onChange,
+  compact = false,
 }: {
   mode: TextMode;
   onChange(next: TextMode): void;
+  compact?: boolean;
 }) {
+  if (compact) {
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
+      <div
+        role="group"
+        aria-label="Card text"
+        className="inline-flex overflow-hidden rounded-md border border-control-border"
+      >
+        {TEXT_MODES.map((one, i) => (
+          <button
+            key={one.id}
+            type="button"
+            aria-pressed={mode === one.id}
+            onClick={() => onChange(one.id)}
+            className={cn(
+              "min-h-10 px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:h-6 md:min-h-0 md:text-xs",
+              i > 0 && "border-control-border border-l",
+              mode === one.id
+                ? "bg-primary font-semibold text-primary-foreground"
+                : "bg-card text-foreground hover:bg-muted",
+            )}
+          >
+            {one.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
     <div role="group" aria-label="Card text" className="flex rounded-lg border p-0.5">

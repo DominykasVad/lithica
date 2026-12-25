@@ -216,3 +216,12 @@
     @apply bg-background text-foreground;
   }
 }
+
+@media (min-width: 1400px) {
+  .card-grid-three {
+    grid-template-columns: 240px clamp(340px, calc((100vh - 210px) * 0.75), 40%) minmax(
+        0,
+        1fr
+      );
+  }
+}

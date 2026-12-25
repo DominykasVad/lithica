@@ -32,6 +32,7 @@ import type { LibrarySearch } from "@/library/search";
 import { writeFilter } from "@/search/cardFilters";
 import { escapeValue } from "@/search/query";
 import { inOrder, swatch } from "@/tags/categories";
+import { TextModeSwitch, useTextMode } from "@/text/CardText";
 import { isWebUrl } from "@/text/rehype";
 import { CardCompare } from "@/versions/CardCompare";
 import { LorebookCompare } from "@/versions/LorebookCompare";
@@ -60,7 +61,7 @@ import {
   postFields,
   postQuery,
 } from "./queries";
-import { ShareLinks, ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
+import { ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
 import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
 import { UsedIn } from "./UsedIn";
 
@@ -359,42 +360,80 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function MediaFact({ label, children }: { label: string; children: ReactNode }) {
+function DenseFact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right text-foreground">{children}</dd>
+      <dd className="min-w-0 wrap-anywhere text-right text-foreground">{children}</dd>
     </div>
   );
 }
 
-/** Dense label-left, value-right facts for media posts (dimensions + file size on one line). */
-function MediaFacts({ post }: { post: Post }) {
+/** Dense label-left, value-right facts for media and card posts. */
+function PostFacts({
+  post,
+  card,
+  sourceNote,
+}: {
+  post: Post;
+  card?: Card;
+  sourceNote?: string | null;
+}) {
   const created = formatDate(post.creationTime);
   const edited = formatDate(post.lastEditTime);
-  const sizeParts = [
-    post.canvasWidth && post.canvasHeight
-      ? `${post.canvasWidth} × ${post.canvasHeight}`
-      : null,
-    post.fileSize != null ? formatSize(post.fileSize) : null,
-  ].filter(Boolean);
+  const sizeParts = card
+    ? []
+    : [
+        post.canvasWidth && post.canvasHeight
+          ? `${post.canvasWidth} × ${post.canvasHeight}`
+          : null,
+        post.fileSize != null ? formatSize(post.fileSize) : null,
+      ].filter(Boolean);
+  const entries = card?.lorebook?.entries?.length ?? 0;
+  const greetings = card
+    ? (card.firstMessage?.trim() ? 1 : 0) +
+      (card.alternateGreetings ?? []).filter((one) => one.trim()).length
+    : 0;
+  const cardFile = card?.format
+    ? [
+        card.format.toUpperCase(),
+        post.fileSize != null ? formatSize(post.fileSize) : null,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "none";
+
   return (
     <section aria-label="Facts" className="py-2.5">
       <dl className="flex flex-col gap-1">
-        {sizeParts.length ? (
-          <MediaFact label="Size">{sizeParts.join(", ")}</MediaFact>
+        {card ? (
+          <>
+            <DenseFact label="Spec">{card.spec?.toUpperCase()}</DenseFact>
+            <DenseFact label="File">{cardFile}</DenseFact>
+            <DenseFact label="Greetings">{greetings}</DenseFact>
+            <DenseFact label="Lorebook">
+              {entries ? `${entries} entries` : "none"}
+            </DenseFact>
+          </>
+        ) : sizeParts.length ? (
+          <DenseFact label="Size">{sizeParts.join(", ")}</DenseFact>
         ) : null}
-        <MediaFact label="Safety">{post.safety ?? "unknown"}</MediaFact>
-        <MediaFact label="Listed">{post.listed === false ? "No" : "Yes"}</MediaFact>
-        <MediaFact label="Uploaded by">{post.user?.name ?? "Anonymous"}</MediaFact>
-        {created ? <MediaFact label="Uploaded">{created}</MediaFact> : null}
-        {edited ? <MediaFact label="Last edited">{edited}</MediaFact> : null}
+        <DenseFact label="Safety">{post.safety ?? "unknown"}</DenseFact>
+        <DenseFact label="Listed">{post.listed === false ? "No" : "Yes"}</DenseFact>
+        <DenseFact label="Uploaded by">{post.user?.name ?? "Anonymous"}</DenseFact>
+        {created ? <DenseFact label="Uploaded">{created}</DenseFact> : null}
+        {edited ? <DenseFact label="Last edited">{edited}</DenseFact> : null}
         {post.source?.trim() ? (
-          <MediaFact label="Source">
+          <DenseFact label="Source">
             <Source source={post.source} />
-          </MediaFact>
+          </DenseFact>
         ) : null}
       </dl>
+      {sourceNote ? (
+        <p className="mt-1.5 wrap-anywhere text-muted-foreground">
+          Source: {sourceNote}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -613,116 +652,23 @@ function DownloadButton({
   );
 }
 
-function CardDownloadArea({
-  post,
-  card,
-  hideName,
-}: {
-  post: Post;
-  card: Card;
-  hideName: boolean;
-}) {
-  const [exportOpen, setExportOpen] = useState(false);
-  const hasFile = Boolean(post.contentUrl);
-  return (
-    <div className="flex flex-col gap-2">
-      {hasFile ? (
-        <div className="flex items-start gap-2">
-          <DownloadButton
-            post={post}
-            card={card}
-            hideName={hideName}
-            className="min-w-0 flex-1"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 shrink-0 rounded-xl"
-            onClick={() => setExportOpen(true)}
-          >
-            Export…
-          </Button>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          className="h-11 rounded-xl"
-          onClick={() => setExportOpen(true)}
-        >
-          <Download />
-          Export…
-        </Button>
-      )}
-      <CardExportDialog
-        post={post}
-        card={card}
-        open={exportOpen}
-        onOpenChange={setExportOpen}
-      />
-    </div>
+/** Whether this card has a main picture, video or thumbnail to show. */
+function hasCardMainMedia(post: Post, avatar: Card["avatar"]): boolean {
+  if (avatar) {
+    const isVideo = Boolean(avatar.mimeType?.startsWith("video/") && avatar.contentUrl);
+    const isPicture = Boolean(
+      avatar.mimeType?.startsWith("image/") && avatar.contentUrl,
+    );
+    return Boolean(isVideo || isPicture || avatar.thumbnailUrl);
+  }
+  const isVideo = Boolean(post.type === "video" && post.contentUrl);
+  const isPicture = Boolean(
+    (post.type === "image" || post.type === "animation") && post.contentUrl,
   );
+  return Boolean(isVideo || isPicture || post.thumbnailUrl);
 }
 
-/**
- * The card's name, creator, version, spec and file. Its tags are not
- * listed here: the module puts them on the post, and the post's tags are
- * the page's one list.
- */
-function CardHeader({
-  card,
-  hideNames,
-  sourceNote,
-}: {
-  card: Card;
-  hideNames: boolean;
-  sourceNote?: string | null;
-}) {
-  const entries = card.lorebook?.entries?.length ?? 0;
-  const greetings =
-    (card.firstMessage?.trim() ? 1 : 0) +
-    (card.alternateGreetings ?? []).filter((one) => one.trim()).length;
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="font-semibold text-4xl leading-tight">
-          {hideNames ? NSFW_CARD_NAME : card.name || "Unnamed card"}
-        </h1>
-        <p className="text-sm">
-          {hideNames ? (
-            "Creator hidden"
-          ) : card.creator ? (
-            <>
-              by{" "}
-              <Link
-                to="/cards"
-                search={{ q: writeFilter("", "creator", card.creator) }}
-                className="text-link underline-offset-4 hover:underline"
-              >
-                {card.creator}
-              </Link>
-            </>
-          ) : (
-            "Creator unknown"
-          )}
-          {card.characterVersion ? ` · version ${card.characterVersion}` : null}
-        </p>
-      </div>
-      <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4">
-        <Fact label="Spec">{card.spec?.toUpperCase()}</Fact>
-        <Fact label="File">{card.format ? card.format.toUpperCase() : "none"}</Fact>
-        <Fact label="Greetings">{greetings}</Fact>
-        <Fact label="Lorebook">{entries ? `${entries} entries` : "none"}</Fact>
-      </dl>
-      {sourceNote ? (
-        <p className="break-words text-muted-foreground text-sm">
-          Source: {sourceNote}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/** The card part of a post page: its header and its viewer, once loaded. */
+/** The card part of a post page: pictures, text and dense details in CSS-ordered columns. */
 function CardParts({
   post,
   fields,
@@ -745,8 +691,12 @@ function CardParts({
   const navigate = useNavigate();
   const card = useQuery(cardQuery(id));
   const versions = useDocumentVersions(id);
+  const [mode, setMode] = useTextMode();
   const { hidden, reveal } = useNsfwHidden(post);
   const namesHidden = useNsfwNamesHidden(post);
+  const canShare = useCanShareLinks(post);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [keptNotice, setKeptNotice] = useState<{
     postId: number;
     keptPostId: number;
@@ -803,6 +753,10 @@ function CardParts({
     return <p className="text-muted-foreground">Loading the card…</p>;
   }
 
+  const hasFile = Boolean(post.contentUrl);
+  const hasMainPicture = hasCardMainMedia(post, card.data.avatar);
+  const hasPictures = hasMainPicture;
+
   const versionsPanel = (
     <VersionList
       state={versions}
@@ -832,14 +786,16 @@ function CardParts({
   let mainContent: ReactNode;
   if (hidden) {
     mainContent = (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <HiddenText onReveal={reveal} />
         {versions.total > 0 ? (
           <section
             aria-label="Versions"
-            className="flex flex-col gap-3 rounded-2xl border bg-card p-5"
+            className="flex flex-col gap-3 rounded-md border bg-card p-4"
           >
-            <h2 className="font-semibold text-xl">Versions ({versions.total})</h2>
+            <h2 className="font-semibold text-base md:text-sm">
+              Versions ({versions.total})
+            </h2>
             {versionsPanel}
           </section>
         ) : null}
@@ -858,7 +814,7 @@ function CardParts({
   } else if (viewingVersion !== undefined) {
     if (versionQuery.isError) {
       mainContent = (
-        <div className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-6">
+        <div className="flex flex-col items-start gap-3 rounded-md border bg-card p-4">
           <ApiErrorMessage error={versionQuery.error} />
           <Button type="button" variant="outline" size="sm" onClick={onBackToCurrent}>
             Back to current
@@ -899,6 +855,7 @@ function CardParts({
           <CardViewer
             key={`${id}-v${viewingVersion}`}
             card={versionQuery.data.card ?? card.data}
+            mode={mode}
             isVersion
             versionCount={versions.total}
             versionsPanel={versionsPanel}
@@ -914,6 +871,7 @@ function CardParts({
         // another card is another viewer: its pictures start not loaded
         key={id}
         card={card.data}
+        mode={mode}
         versionCount={versions.total}
         versionsPanel={versionsPanel}
         currentVersionNumber={versions.currentNumber}
@@ -926,68 +884,189 @@ function CardParts({
     );
   }
 
+  const secondaryBtn =
+    "h-10 min-w-0 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent";
+
   return (
-    <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
-        <Picture
-          key={post.id}
-          post={post}
-          avatar={card.data.avatar}
-          title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
-          onFullSizeChange={onFullSizeChange}
-        />
-        <CardHeader
-          card={card.data}
-          hideNames={namesHidden}
-          sourceNote={versions.sourceNote}
-        />
-        <CardDownloadArea post={post} card={card.data} hideName={namesHidden} />
-        <CardFileReplace
-          post={post}
-          card={card.data}
-          postFields={fields}
-          onReplaced={(kept) => {
-            setDeletedOriginalPostId(null);
-            setKeptNotice(kept !== null ? { postId: id, keptPostId: kept } : null);
-          }}
-        />
-        <CardFileDelete
-          post={post}
-          postFields={fields}
-          hideNames={namesHidden}
-          onDeleted={() => {
-            setKeptNotice(null);
-            setDeletedOriginalPostId(id);
-          }}
-        />
-        {keptPostId !== null ? (
-          <p role="status" className="rounded-xl border bg-card px-3 py-2 text-sm">
-            Old picture kept as{" "}
-            <Link
-              to="/posts/$id"
-              params={{ id: String(keptPostId) }}
-              className="text-link underline-offset-4 hover:underline"
+    <div
+      className={
+        hasPictures
+          ? "card-grid-three grid grid-cols-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] min-[1400px]:grid-rows-1"
+          : "grid grid-cols-1 gap-3 lg:grid-cols-[240px_minmax(0,1fr)]"
+      }
+    >
+      {hasPictures ? (
+        <section
+          aria-label="Pictures"
+          className="flex min-w-0 flex-col gap-2.5 lg:col-start-1 lg:row-start-1 min-[1400px]:col-start-2 min-[1400px]:row-start-1 min-[1400px]:self-start"
+        >
+          <Picture
+            key={post.id}
+            post={post}
+            avatar={card.data.avatar}
+            title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
+            onFullSizeChange={onFullSizeChange}
+          />
+        </section>
+      ) : null}
+
+      <section
+        aria-label="Card"
+        className={cn(
+          "flex min-w-0 flex-col gap-2 lg:col-start-2 lg:row-start-1 lg:self-start",
+          hasPictures &&
+            "lg:row-span-2 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-1 min-[1400px]:pl-1.5",
+        )}
+      >
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="min-w-0 wrap-anywhere font-semibold text-2xl leading-tight md:text-[22px]">
+            {namesHidden ? NSFW_CARD_NAME : card.data.name || "Unnamed card"}
+          </h1>
+          <p className="min-w-0 wrap-anywhere text-muted-foreground">
+            {namesHidden ? (
+              "Creator hidden"
+            ) : card.data.creator ? (
+              <>
+                by{" "}
+                <Link
+                  to="/cards"
+                  search={{ q: writeFilter("", "creator", card.data.creator) }}
+                  className="text-link underline-offset-4 hover:underline"
+                >
+                  {card.data.creator}
+                </Link>
+              </>
+            ) : (
+              "Creator unknown"
+            )}
+            {card.data.characterVersion
+              ? ` · version ${card.data.characterVersion}`
+              : null}
+          </p>
+          {!hidden && comparePair === null ? (
+            <div className="ml-auto self-center">
+              <TextModeSwitch mode={mode} onChange={setMode} compact />
+            </div>
+          ) : null}
+        </div>
+        {mainContent}
+      </section>
+
+      <aside
+        aria-label="Details"
+        className={cn(
+          "flex w-full min-w-0 flex-col rounded-md bg-card px-2.5 lg:col-start-1 lg:self-start min-[1400px]:col-start-1 min-[1400px]:row-start-1",
+          hasPictures ? "lg:row-start-2" : "lg:row-start-1",
+        )}
+      >
+        <PostFacts post={post} card={card.data} sourceNote={versions.sourceNote} />
+        <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
+          {hasFile ? (
+            <DownloadButton
+              post={post}
+              card={card.data}
+              hideName={namesHidden}
+              compact
+            />
+          ) : (
+            <Button
+              type="button"
+              className="h-10 rounded-md font-semibold text-sm md:h-[30px] md:text-[13px]"
+              onClick={() => setExportOpen(true)}
             >
-              post #{keptPostId}
-            </Link>
-          </p>
-        ) : null}
-        {originalDeleted ? (
-          <p role="status" className="rounded-xl border bg-card px-3 py-2 text-sm">
-            Original deleted
-          </p>
-        ) : null}
-        <PostActions
-          post={post}
-          name={namesHidden ? null : card.data.name || null}
-          postFields={fields}
-          from={from}
-          backTo={section.to}
-        />
-        <ShareLinks post={post} />
-        <PostDetails post={post} sectionTo={section.to} hideCreators={namesHidden} />
+              Export…
+            </Button>
+          )}
+          <CardExportDialog
+            post={post}
+            card={card.data}
+            open={exportOpen}
+            onOpenChange={setExportOpen}
+          />
+          <PostActions
+            post={post}
+            name={namesHidden ? null : card.data.name || null}
+            postFields={fields}
+            from={from}
+            backTo={section.to}
+            compact
+            layout="grid"
+            onShare={canShare ? () => setShareOpen(true) : undefined}
+            beforeEdit={
+              hasFile ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={secondaryBtn}
+                  onClick={() => setExportOpen(true)}
+                >
+                  Export…
+                </Button>
+              ) : undefined
+            }
+            afterShare={
+              <CardFileReplace
+                post={post}
+                card={card.data}
+                postFields={fields}
+                compact
+                onReplaced={(kept) => {
+                  setDeletedOriginalPostId(null);
+                  setKeptNotice(
+                    kept !== null ? { postId: id, keptPostId: kept } : null,
+                  );
+                }}
+              />
+            }
+            beforeDelete={
+              <CardFileDelete
+                post={post}
+                postFields={fields}
+                hideNames={namesHidden}
+                compact
+                onDeleted={() => {
+                  setKeptNotice(null);
+                  setDeletedOriginalPostId(id);
+                }}
+              />
+            }
+            deleteLabel="Delete card…"
+          />
+          {canShare ? (
+            <ShareLinksDialog
+              post={post}
+              open={shareOpen}
+              onOpenChange={setShareOpen}
+            />
+          ) : null}
+          {keptPostId !== null ? (
+            <p role="status" className="rounded-md border bg-background px-2.5 py-1.5">
+              Old picture kept as{" "}
+              <Link
+                to="/posts/$id"
+                params={{ id: String(keptPostId) }}
+                className="text-link underline-offset-4 hover:underline"
+              >
+                post #{keptPostId}
+              </Link>
+            </p>
+          ) : null}
+          {originalDeleted ? (
+            <p role="status" className="rounded-md border bg-background px-2.5 py-1.5">
+              Original deleted
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-col gap-2 border-border border-t py-2.5">
+          <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
+          <TagGroups
+            tags={post.tags ?? []}
+            to={section.to}
+            hideCreators={namesHidden}
+            compact
+          />
+        </div>
       </aside>
-      <div className="min-w-0 flex-1">{mainContent}</div>
     </div>
   );
 }
@@ -1170,7 +1249,7 @@ function MediaLayout({
         aria-label="Details"
         className="flex w-full min-w-0 flex-col rounded-md bg-card px-2.5 lg:w-[240px] lg:shrink-0"
       >
-        <MediaFacts post={post} />
+        <PostFacts post={post} />
         <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
           <DownloadButton post={post} card={null} compact />
           <PostActions
@@ -1220,6 +1299,7 @@ function Breadcrumb({
   aroundSearch,
   fields,
   from,
+  dense = false,
   heading = false,
   keysDisabled = false,
   currentLoaded = false,
@@ -1231,6 +1311,8 @@ function Breadcrumb({
   aroundSearch?: string;
   fields?: string;
   from: LibrarySearch;
+  /** dense media/card layout */
+  dense?: boolean;
   /** render the post title as the page's h1 (media post layout) */
   heading?: boolean;
   keysDisabled?: boolean;
@@ -1240,7 +1322,7 @@ function Breadcrumb({
     <nav
       aria-label="Breadcrumb"
       className={
-        heading
+        dense
           ? "flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground"
           : "mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
       }
@@ -1250,16 +1332,18 @@ function Breadcrumb({
         search={from}
         className={cn(
           "text-link underline-offset-4 hover:underline",
-          heading && "inline-flex min-h-10 items-center md:min-h-0 md:py-0.5",
+          dense && "inline-flex min-h-10 items-center md:min-h-0 md:py-0.5",
         )}
       >
         {section ? `Back to ${section.name}` : "Back"}
       </Link>
       <span aria-hidden>/</span>
       {heading ? (
-        <h1 className="min-w-0 flex-1 font-normal text-foreground">{title}</h1>
+        <h1 className="min-w-0 flex-1 wrap-anywhere font-normal text-foreground">
+          {title}
+        </h1>
       ) : (
-        <span>{title}</span>
+        <span className={cn(dense && "min-w-0 flex-1 wrap-anywhere")}>{title}</span>
       )}
       {id !== null &&
       section !== null &&
@@ -1273,7 +1357,7 @@ function Breadcrumb({
           from={from}
           aroundSearch={aroundSearch}
           fields={fields}
-          dense={heading}
+          dense={dense}
           keysDisabled={keysDisabled}
           currentLoaded={currentLoaded}
         />
@@ -1354,10 +1438,11 @@ export function PostPage() {
   const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
   const hasCard = hasCards && data.card != null;
   const isMedia = !isLorebook && !hasCard;
+  const isDense = isMedia || hasCard;
   return (
     <main
       className={
-        isMedia
+        isDense
           ? "flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs"
           : "mx-auto max-w-[1360px] px-4 py-6 sm:px-8"
       }
@@ -1370,6 +1455,7 @@ export function PostPage() {
         aroundSearch={aroundSearch}
         fields={fields}
         from={from}
+        dense={isDense}
         heading={isMedia}
         keysDisabled={fullSize}
         currentLoaded={loadedPostId === id}

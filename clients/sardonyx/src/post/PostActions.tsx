@@ -1,7 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { api } from "@/api/client";
 import { asApiError, unwrap } from "@/api/errors";
 import { usePrivileges } from "@/app/privileges";
@@ -451,7 +458,12 @@ export function PostActions({
   from,
   backTo,
   compact = false,
+  layout = "row",
   onShare,
+  beforeEdit,
+  afterShare,
+  beforeDelete,
+  deleteLabel,
 }: {
   post: Post;
   /** the card's name, for the confirmation of a delete */
@@ -459,10 +471,20 @@ export function PostActions({
   postFields: string;
   from: LibrarySearch;
   backTo: SectionPath;
-  /** dense media-page bar: Edit, Share and Delete side by side */
+  /** dense column bar: Edit, Share and Delete side by side, or a 2-column grid for cards */
   compact?: boolean;
+  /** "row" for media posts, "grid" for cards with extra secondary and destructive actions */
+  layout?: "row" | "grid";
   /** present when the user may open the Share links dialog from the bar */
   onShare?(): void;
+  /** extra secondary button placed before Edit in compact grid layout (e.g. Export…) */
+  beforeEdit?: ReactNode;
+  /** extra secondary button placed after Share in compact grid layout (e.g. Replace the file…) */
+  afterShare?: ReactNode;
+  /** extra destructive control placed before Delete in compact grid layout (e.g. Delete the original…) */
+  beforeDelete?: ReactNode;
+  /** visible label for the delete link in compact grid layout */
+  deleteLabel?: string;
 }) {
   const can = usePrivileges();
   const fields = editableFields(can);
@@ -482,7 +504,9 @@ export function PostActions({
     returnTo.current = which;
     setOpen(null);
   };
-  if (!fields.length && !canDelete && !onShare) {
+  const hasSecondary = Boolean(beforeEdit || fields.length || onShare || afterShare);
+  const hasDestructive = Boolean(beforeDelete || canDelete);
+  if (!hasSecondary && !hasDestructive) {
     return null;
   }
   if (compact) {
@@ -490,8 +514,55 @@ export function PostActions({
     const compactBtn =
       "h-10 min-w-0 flex-1 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent";
     return (
-      <div className="flex flex-col gap-2">
-        {showBar ? (
+      <div className="flex flex-col gap-1.5">
+        {showBar && layout === "grid" ? (
+          <>
+            {hasSecondary ? (
+              <div className="grid grid-cols-2 gap-1.5">
+                {beforeEdit}
+                {fields.length ? (
+                  <Button
+                    ref={editButton}
+                    type="button"
+                    variant="outline"
+                    aria-label={`Edit ${listed(fields)}`}
+                    className={compactBtn}
+                    onClick={() => setOpen("edit")}
+                  >
+                    Edit
+                  </Button>
+                ) : null}
+                {onShare ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={compactBtn}
+                    onClick={onShare}
+                  >
+                    Share
+                  </Button>
+                ) : null}
+                {afterShare}
+              </div>
+            ) : null}
+            {hasDestructive ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {beforeDelete}
+                {canDelete ? (
+                  <button
+                    ref={deleteButton}
+                    type="button"
+                    aria-label="Delete post"
+                    className="inline-flex min-h-10 cursor-pointer items-center border-0 bg-transparent p-0 text-destructive text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-[22px] md:text-xs"
+                    onClick={() => setOpen("delete")}
+                  >
+                    {deleteLabel ?? "Delete post"}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        ) : showBar ? (
           <div className="flex gap-1.5">
             {fields.length ? (
               <Button

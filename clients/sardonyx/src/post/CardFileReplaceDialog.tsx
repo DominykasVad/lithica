@@ -343,7 +343,7 @@ function ReplaceForm({
           onChange={(event) => {
             void handleFile(event.currentTarget.files?.[0] ?? null);
           }}
-          className="block w-full rounded-md border border-control-border bg-card px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-2.5 file:py-1 file:font-medium file:text-secondary-foreground file:text-xs"
+          className="block min-h-10 w-full rounded-md border border-control-border bg-card px-3 py-2 text-base file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-2.5 file:py-1 file:font-medium file:text-secondary-foreground file:text-xs md:min-h-0 md:text-sm"
         />
       </div>
 
@@ -475,11 +475,13 @@ export function CardFileReplace({
   card,
   postFields,
   onReplaced,
+  compact = false,
 }: {
   post: Post;
   card: Card;
   postFields: string;
   onReplaced(keptPostId: number | null): void;
+  compact?: boolean;
 }) {
   const can = usePrivileges();
   const [open, setOpen] = useState(false);
@@ -495,11 +497,17 @@ export function CardFileReplace({
       <Button
         type="button"
         variant="outline"
-        className="h-11 rounded-xl"
+        className={
+          compact
+            ? "h-10 min-w-0 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent"
+            : "h-11 rounded-xl"
+        }
         onClick={() => setOpen(true)}
       >
-        <FileUp />
-        {hasFile ? "Replace the file…" : "Add a file…"}
+        {compact ? null : <FileUp />}
+        <span className="truncate">
+          {hasFile ? "Replace the file…" : "Add a file…"}
+        </span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
