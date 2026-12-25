@@ -480,4 +480,115 @@ describe("position-based Previous and Next", () => {
     const cardLink = await within(linked).findByRole("link", { name: /Linked Card/ });
     expect(cardLink).toHaveAttribute("href", "/posts/10");
   });
+
+  it("drops cached neighbours and around entries when a post is deleted so Next skips the deleted post", async () => {
+    sessionStorage.setItem(
+      "sardonyx.session",
+      JSON.stringify({ user: "ada", token: TOKEN }),
+    );
+    let ids = [1, 2, 3, 4];
+    const deleted = new Set<number>();
+    const postRoutes: Record<string, unknown> = {};
+    for (const id of [1, 2, 3, 4]) {
+      postRoutes[`GET /post/${id}`] = () =>
+        deleted.has(id)
+          ? {
+              status: 404,
+              body: {
+                name: "PostNotFoundError",
+                title: "Not found",
+                description: `Post ${id} not found.`,
+              },
+            }
+          : { body: makePost(id, { version: 1 }) };
+      postRoutes[`DELETE /post/${id}`] = () => {
+        deleted.add(id);
+        ids = ids.filter((one) => one !== id);
+        return { body: {} };
+      };
+    }
+    fakeSite({
+      "GET /info": {
+        body: {
+          ...INFO,
+          config: {
+            ...INFO.config,
+            privileges: { "posts:delete": "regular" },
+          },
+        },
+      },
+      "GET /user/ada": { body: { name: "ada", rank: "regular" } },
+      "GET /tag-categories": { body: CATEGORIES },
+      "GET /posts": (req: Sent) => {
+        const asked = params(req);
+        const offset = Number(asked.get("offset") ?? 0);
+        const limit = Number(asked.get("limit") ?? 100);
+        return {
+          body: {
+            query: asked.get("query") ?? "",
+            offset,
+            limit,
+            total: ids.length,
+            results: ids.slice(offset, offset + limit).map((id) => ({
+              id,
+              kind: "media",
+              type: "image",
+              fileSize: 500_000,
+              contentUrl: `data/posts/${id}.png`,
+              thumbnailUrl: `data/generated-thumbnails/${id}.jpg`,
+              nsfw: false,
+            })),
+          },
+        };
+      },
+      ...postRoutes,
+    } as never);
+
+    const view = renderApp("/library");
+    // Seed an `around` entry for another post to verify deletedPost clears all around caches too
+    view.queryClient.setQueryData(["post", 2, "around", "kind:media"], {
+      prev: { id: 1 },
+      next: { id: 3 },
+    });
+    const user = userEvent.setup();
+    const postTiles = () =>
+      within(screen.getByRole("region", { name: "Results" }))
+        .queryAllByRole("link")
+        .filter((link) => link.getAttribute("href")?.startsWith("/posts/"));
+    await waitFor(() => expect(postTiles()).toHaveLength(4));
+
+    // Open first post (1), Next -> 2, Next -> 3
+    await user.click(postTiles()[0] as HTMLElement);
+    await screen.findByRole("heading", { name: "Post 1" });
+    await user.click(await screen.findByRole("link", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Post 2" });
+    await user.click(await screen.findByRole("link", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Post 3" });
+
+    // Delete the third post -> returns to the list
+    await user.click(await screen.findByRole("button", { name: "Delete post" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Delete post 3",
+      }),
+    );
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
+    await waitFor(() => expect(postTiles()).toHaveLength(3));
+    expect(
+      view.queryClient.getQueryData(["post", 2, "around", "kind:media"]),
+    ).toBeUndefined();
+
+    // Open first post (1) again, Next -> 2, Next -> 4 (never 3 / 404)
+    await user.click(postTiles()[0] as HTMLElement);
+    await screen.findByRole("heading", { name: "Post 1" });
+    await user.click(await screen.findByRole("link", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Post 2" });
+    await user.click(await screen.findByRole("link", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Post 4" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(await screen.findByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      "/posts/2?at=1&pos=1",
+    );
+  });
 });
