@@ -4,7 +4,12 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { type Card, type CardVersion, typedRelationsQuery } from "@/post/queries";
+import {
+  type Card,
+  type CardVersion,
+  type TypedRelation,
+  typedRelationsQuery,
+} from "@/post/queries";
 import {
   type CardImageMap,
   CardImageMapProvider,
@@ -321,6 +326,7 @@ export function CardViewer({
   versionsPanel,
   currentVersionNumber,
   onReloadVersions,
+  relations: passedRelations,
 }: {
   card: Card | CardVersion;
   mode: TextMode;
@@ -331,22 +337,22 @@ export function CardViewer({
   versionsPanel?: ReactNode;
   currentVersionNumber?: number;
   onReloadVersions?(): void;
+  relations?: readonly TypedRelation[];
 }) {
   // the card's pictures load in Styled only when asked, for this card only
   // (the viewer is made anew for another card)
   const [images, setImages] = useState(false);
   const imageMap = useMemo(() => buildCardImageMap(card, isVersion), [card, isVersion]);
   const hosts = useMemo(() => imageHosts(cardTexts(card), imageMap), [card, imageMap]);
-  const relations = useQuery({
+  const fetchedRelations = useQuery({
     ...typedRelationsQuery(card.postId ?? 0),
-    enabled: !isVersion && card.postId != null,
+    enabled: !isVersion && passedRelations === undefined && card.postId != null,
   });
+  const relationList = passedRelations ?? fetchedRelations.data?.results ?? [];
   const { groups: imageGroups, count: imageCount } = useMemo(
     () =>
-      isVersion
-        ? { groups: [], count: 0 }
-        : groupImages(relations.data?.results ?? [], card.avatar?.id),
-    [isVersion, relations.data, card.avatar?.id],
+      isVersion ? { groups: [], count: 0 } : groupImages(relationList, card.avatar?.id),
+    [isVersion, relationList, card.avatar?.id],
   );
   const tabs = tabsOf(card, imageCount, versionCount, isVersion);
   const current = tabs.find((one) => one.id === tab) ?? tabs[0];

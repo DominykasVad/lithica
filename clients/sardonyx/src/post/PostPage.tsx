@@ -1,15 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Download } from "lucide-react";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { API_BASE_URL } from "@/api/client";
 import { infoQuery, useModules } from "@/app/info";
 import {
-  BLURRED,
   HiddenText,
   NSFW_CARD_NAME,
   NSFW_LOREBOOK_NAME,
-  NsfwCover,
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
@@ -20,6 +18,8 @@ import {
   sectionOfPost,
 } from "@/app/sections";
 import { useDocumentTitle } from "@/app/title";
+import { groupImages } from "@/card/CardImagesTab";
+import { CardPictures, hasCardMainMedia } from "@/card/CardPictures";
 import { CardViewer } from "@/card/CardViewer";
 import { LorebookParts } from "@/card/LorebookPage";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
@@ -60,6 +60,7 @@ import {
   type Post,
   postFields,
   postQuery,
+  typedRelationsQuery,
 } from "./queries";
 import { ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
 import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
@@ -81,130 +82,6 @@ function formatDate(iso: string | null | undefined): string | null {
   }
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : DATE.format(date);
-}
-
-/** A NSFW post kept out of sight: its thumbnail, blurred, under the cover. */
-function HiddenPicture({
-  thumbnailUrl,
-  onReveal,
-}: {
-  thumbnailUrl: string | null | undefined;
-  onReveal(): void;
-}) {
-  return (
-    <div className="relative aspect-square w-full max-w-md self-center overflow-hidden rounded-xl border bg-muted">
-      {thumbnailUrl ? (
-        <img
-          src={siteUrl(thumbnailUrl)}
-          alt=""
-          className={cn("size-full object-cover", BLURRED)}
-        />
-      ) : null}
-      <NsfwCover onReveal={onReveal} />
-    </div>
-  );
-}
-
-/**
- * The post's picture (or a card's avatar when it has one) at the largest
- * size that fits, a click away from its full size; a video with the
- * browser's controls; a CHARX card (or any other file) as its thumbnail. A
- * NSFW post, while hidden, as a blurred thumbnail: its file is not loaded
- * until it is revealed.
- */
-function Picture({
-  post,
-  avatar,
-  title,
-  onFullSizeChange,
-}: {
-  post: Post;
-  avatar?: Card["avatar"];
-  title: string;
-  onFullSizeChange?(full: boolean): void;
-}) {
-  const [full, setFull] = useState(false);
-  const { hidden, reveal } = useNsfwHidden(post);
-  useEffect(() => {
-    onFullSizeChange?.(full);
-    return () => onFullSizeChange?.(false);
-  }, [full, onFullSizeChange]);
-  const media = avatar
-    ? {
-        isVideo: Boolean(avatar.mimeType?.startsWith("video/") && avatar.contentUrl),
-        isPicture: Boolean(avatar.mimeType?.startsWith("image/") && avatar.contentUrl),
-        contentUrl: avatar.contentUrl,
-        thumbnailUrl: avatar.thumbnailUrl,
-        width: undefined,
-        height: undefined,
-      }
-    : {
-        isVideo: Boolean(post.type === "video" && post.contentUrl),
-        isPicture: Boolean(
-          (post.type === "image" || post.type === "animation") && post.contentUrl,
-        ),
-        contentUrl: post.contentUrl,
-        thumbnailUrl: post.thumbnailUrl,
-        width: post.canvasWidth ?? undefined,
-        height: post.canvasHeight ?? undefined,
-      };
-  if (hidden) {
-    return (
-      <HiddenPicture
-        thumbnailUrl={media.thumbnailUrl ?? post.thumbnailUrl}
-        onReveal={reveal}
-      />
-    );
-  }
-  if (media.isVideo && media.contentUrl) {
-    return (
-      // biome-ignore lint/a11y/useMediaCaption: the site has no captions for its videos
-      <video
-        controls
-        preload="metadata"
-        src={siteUrl(media.contentUrl)}
-        poster={media.thumbnailUrl ? siteUrl(media.thumbnailUrl) : undefined}
-        className="max-h-[80vh] w-full rounded-xl bg-muted"
-      />
-    );
-  }
-  const source = media.isPicture ? media.contentUrl : media.thumbnailUrl;
-  if (!source) {
-    return null;
-  }
-  const picture = (
-    <img
-      src={siteUrl(source)}
-      alt={title}
-      width={media.isPicture ? media.width : undefined}
-      height={media.isPicture ? media.height : undefined}
-      className={cn(
-        "rounded-xl",
-        full ? "max-w-none" : "h-auto max-h-[80vh] w-auto max-w-full object-contain",
-      )}
-    />
-  );
-  if (!media.isPicture) {
-    return picture;
-  }
-  return (
-    <div className={cn(full && "overflow-auto")}>
-      <button
-        type="button"
-        aria-label={
-          full ? "Fit the picture to the page" : "Show the picture at full size"
-        }
-        aria-pressed={full}
-        onClick={() => setFull((now) => !now)}
-        className={cn(
-          "block rounded-xl focus-visible:outline-2 focus-visible:outline-ring",
-          full ? "cursor-zoom-out" : "cursor-zoom-in",
-        )}
-      >
-        {picture}
-      </button>
-    </div>
-  );
 }
 
 /**
@@ -652,22 +529,6 @@ function DownloadButton({
   );
 }
 
-/** Whether this card has a main picture, video or thumbnail to show. */
-function hasCardMainMedia(post: Post, avatar: Card["avatar"]): boolean {
-  if (avatar) {
-    const isVideo = Boolean(avatar.mimeType?.startsWith("video/") && avatar.contentUrl);
-    const isPicture = Boolean(
-      avatar.mimeType?.startsWith("image/") && avatar.contentUrl,
-    );
-    return Boolean(isVideo || isPicture || avatar.thumbnailUrl);
-  }
-  const isVideo = Boolean(post.type === "video" && post.contentUrl);
-  const isPicture = Boolean(
-    (post.type === "image" || post.type === "animation") && post.contentUrl,
-  );
-  return Boolean(isVideo || isPicture || post.thumbnailUrl);
-}
-
 /** The card part of a post page: pictures, text and dense details in CSS-ordered columns. */
 function CardParts({
   post,
@@ -676,7 +537,6 @@ function CardParts({
   onTab,
   from,
   section,
-  onFullSizeChange,
 }: {
   post: Post;
   fields: string;
@@ -684,7 +544,6 @@ function CardParts({
   onTab(tab: string): void;
   from: LibrarySearch;
   section: Section;
-  onFullSizeChange(full: boolean): void;
 }) {
   const id = post.id ?? 0;
   const param = String(id);
@@ -708,6 +567,20 @@ function CardParts({
   const originalDeleted = deletedOriginalPostId === id;
   const viewingVersion = search.version;
   const comparePair = parseCompare(search.compare);
+  const isHistorical = viewingVersion !== undefined || comparePair !== null;
+
+  const relations = useQuery({
+    ...typedRelationsQuery(id),
+    enabled: !isHistorical && card.data != null,
+  });
+
+  const gallery = useMemo(() => {
+    if (isHistorical || !relations.data?.results) {
+      return [];
+    }
+    const { groups } = groupImages(relations.data.results, card.data?.avatar?.id);
+    return groups.find((group) => group.key === "gallery-of")?.items ?? [];
+  }, [isHistorical, relations.data, card.data?.avatar?.id]);
 
   const versionQuery = useQuery({
     ...cardDocumentVersionQuery(id, viewingVersion ?? 0),
@@ -755,7 +628,7 @@ function CardParts({
 
   const hasFile = Boolean(post.contentUrl);
   const hasMainPicture = hasCardMainMedia(post, card.data.avatar);
-  const hasPictures = hasMainPicture;
+  const hasPictures = hasMainPicture || gallery.length > 0;
 
   const versionsPanel = (
     <VersionList
@@ -872,6 +745,7 @@ function CardParts({
         key={id}
         card={card.data}
         mode={mode}
+        relations={relations.data?.results}
         versionCount={versions.total}
         versionsPanel={versionsPanel}
         currentVersionNumber={versions.currentNumber}
@@ -891,31 +765,22 @@ function CardParts({
     <div
       className={
         hasPictures
-          ? "card-grid-three grid grid-cols-1 gap-3 lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] min-[1400px]:grid-rows-1"
+          ? "card-grid-three grid grid-cols-1 gap-3"
           : "grid grid-cols-1 gap-3 lg:grid-cols-[240px_minmax(0,1fr)]"
       }
     >
-      {hasPictures ? (
-        <section
-          aria-label="Pictures"
-          className="flex min-w-0 flex-col gap-2.5 lg:col-start-1 lg:row-start-1 min-[1400px]:col-start-2 min-[1400px]:row-start-1 min-[1400px]:self-start"
-        >
-          <Picture
-            key={post.id}
-            post={post}
-            avatar={card.data.avatar}
-            title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
-            onFullSizeChange={onFullSizeChange}
-          />
-        </section>
-      ) : null}
+      <CardPictures
+        post={post}
+        avatar={card.data.avatar}
+        title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
+        gallery={gallery}
+      />
 
       <section
         aria-label="Card"
         className={cn(
-          "flex min-w-0 flex-col gap-2 lg:col-start-2 lg:row-start-1 lg:self-start",
-          hasPictures &&
-            "lg:row-span-2 min-[1400px]:col-start-3 min-[1400px]:row-start-1 min-[1400px]:row-span-1 min-[1400px]:pl-1.5",
+          "flex min-w-0 flex-col gap-2",
+          hasPictures ? "card-col-text" : "lg:col-start-2 lg:row-start-1 lg:self-start",
         )}
       >
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -955,8 +820,10 @@ function CardParts({
       <aside
         aria-label="Details"
         className={cn(
-          "flex w-full min-w-0 flex-col rounded-md bg-card px-2.5 lg:col-start-1 lg:self-start min-[1400px]:col-start-1 min-[1400px]:row-start-1",
-          hasPictures ? "lg:row-start-2" : "lg:row-start-1",
+          "flex w-full min-w-0 flex-col rounded-md bg-card px-2.5",
+          hasPictures
+            ? "card-col-details"
+            : "lg:col-start-1 lg:row-start-1 lg:self-start",
         )}
       >
         <PostFacts post={post} card={card.data} sourceNote={versions.sourceNote} />
@@ -1480,7 +1347,6 @@ export function PostPage() {
             onTab={onTab}
             from={from}
             section={section}
-            onFullSizeChange={onFullSizeChange}
           />
         </CardsOnly>
       ) : (

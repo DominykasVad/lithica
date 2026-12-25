@@ -309,6 +309,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-12-25 — 8.2a — Tiles stay 3:4; portraits fill them, other shapes show whole (auto load needs rows of one height).
 - 2026-12-25 — 8.2a — The tag menu shows the first 100 posts' tags (stays put while scrolling).
 - 2026-12-25 — 8.2b — Previous/Next go by position in the list and replace the history entry (sorting counts, Back returns to the list).
+- 2026-12-26 — 8.2c — Card picture width follows the window, height the picture, min 3:4 (gallery floor stays put).
 
 ---
 

@@ -271,7 +271,7 @@ describe("the card viewer", () => {
     const view1 = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
     const imgBtn = screen.getByRole("button", {
-      name: "Show the picture at full size",
+      name: "Enlarge the picture",
     });
     expect(within(imgBtn).getByRole("img").getAttribute("src")).toMatch(
       /\/data\/posts\/91\.png$/,
@@ -309,9 +309,7 @@ describe("the card viewer", () => {
     });
     const view3 = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
-    expect(
-      screen.queryByRole("button", { name: "Show the picture at full size" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enlarge the picture" })).toBeNull();
     expect(screen.getByRole("img", { name: "Mira Vell" }).getAttribute("src")).toMatch(
       /\/data\/generated-thumbnails\/93\.jpg$/,
     );
@@ -477,8 +475,116 @@ describe("the card viewer", () => {
       post: { ...POST, type: null, contentUrl: null, thumbnailUrl: null },
       card: { ...CARD, format: null, avatar: null },
     });
-    renderApp("/posts/5");
+    const noPic = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
     expect(screen.queryByRole("region", { name: "Pictures" })).toBeNull();
+    noPic.unmount();
+
+    // File-less card with no avatar but with gallery-of images shows the gallery without an empty picture frame
+    cardSite({
+      post: { ...POST, type: null, contentUrl: null, thumbnailUrl: null },
+      card: { ...CARD, format: null, avatar: null },
+      relations: [
+        {
+          id: 1,
+          type: "gallery-of",
+          label: null,
+          direction: "in",
+          post: {
+            id: 301,
+            kind: "media",
+            type: "image",
+            mimeType: "image/png",
+            safety: "safe",
+            nsfw: false,
+            contentUrl: "data/posts/301.png",
+            thumbnailUrl: "data/generated-thumbnails/301.jpg",
+          },
+        },
+      ],
+    });
+    renderApp("/posts/5");
+    const picturesOnlyGallery = await screen.findByRole("region", {
+      name: "Pictures",
+    });
+    expect(
+      within(picturesOnlyGallery).queryByRole("button", {
+        name: "Enlarge the picture",
+      }),
+    ).toBeNull();
+    expect(
+      within(picturesOnlyGallery).getByRole("heading", { name: "Gallery" }),
+    ).toBeInTheDocument();
+    expect(picturesOnlyGallery).toHaveTextContent("1 picture");
+  });
+
+  it("shows gallery-of thumbnails under the picture with Show all past three rows, NSFW cover, and hides on versions/compare", async () => {
+    const makeGalleryRel = (i: number, nsfw = false) => ({
+      id: i + 1,
+      type: "gallery-of",
+      label: null,
+      direction: "in",
+      post: {
+        id: 400 + i,
+        kind: "media",
+        type: "image",
+        mimeType: "image/png",
+        safety: nsfw ? "unsafe" : "safe",
+        nsfw,
+        contentUrl: `data/posts/${400 + i}.png`,
+        thumbnailUrl: `data/generated-thumbnails/${400 + i}.jpg`,
+      },
+    });
+    const versions = [
+      { number: 1, creationTime: "2026-10-21T10:00:00Z", note: "Edit 1" },
+      { number: 0, creationTime: "2026-10-20T10:00:00Z", note: "Orig" },
+    ];
+    cardSite({
+      relations: Array.from({ length: 14 }, (_, i) => makeGalleryRel(i, i === 1)),
+      versions: { results: versions, total: 2 },
+      routes: {
+        "GET /modules/cards/post/5/document-version/0": {
+          body: { version: versions[1], card: CARD },
+        },
+        "GET /modules/cards/post/5/document-version/1": {
+          body: { version: versions[0], card: CARD },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    const view = renderApp("/posts/5");
+    const pictures = await screen.findByRole("region", { name: "Pictures" });
+    expect(
+      await within(pictures).findByRole("heading", { name: "Gallery" }),
+    ).toBeInTheDocument();
+    expect(pictures).toHaveTextContent("14 pictures");
+    // 4 default columns * 3 rows = 12 thumbnails before Show all
+    expect(
+      within(pictures).getAllByRole("button", { name: /^Enlarge gallery picture/ }),
+    ).toHaveLength(12);
+    // Gallery item #2 (index 1) is NSFW -> blurred with Show this post cover
+    const galleryRegion = within(pictures).getByRole("region", { name: "Gallery" });
+    const galleryImgs = galleryRegion.querySelectorAll("img");
+    expect(galleryImgs[1]).toHaveClass("blur-2xl");
+    await user.click(within(pictures).getByRole("button", { name: "Show this post" }));
+    expect(galleryImgs[1]).not.toHaveClass("blur-2xl");
+
+    await user.click(within(pictures).getByRole("button", { name: "Show all" }));
+    expect(
+      within(pictures).getAllByRole("button", { name: /^Enlarge gallery picture/ }),
+    ).toHaveLength(14);
+    expect(within(pictures).queryByRole("button", { name: "Show all" })).toBeNull();
+    view.unmount();
+
+    // Historical version hides the gallery
+    const hist = renderApp("/posts/5?version=0");
+    await screen.findByRole("region", { name: "Viewing version 0" });
+    expect(screen.queryByRole("heading", { name: "Gallery" })).toBeNull();
+    hist.unmount();
+
+    // Comparing versions hides the gallery
+    renderApp("/posts/5?compare=0,1");
+    await screen.findByRole("region", { name: "Comparing version 0 with version 1" });
+    expect(screen.queryByRole("heading", { name: "Gallery" })).toBeNull();
   });
 });
