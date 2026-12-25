@@ -125,19 +125,21 @@ export function UsedIn({ postId, hasCards }: { postId: number; hasCards: boolean
           return (
             <li
               key={entry.id}
-              className="flex min-h-10 flex-wrap items-baseline gap-x-1.5 md:min-h-0"
+              className="flex min-h-10 min-w-0 flex-wrap items-baseline gap-x-1.5 md:min-h-0"
             >
               <Link
                 to="/posts/$id"
                 params={{ id: String(entry.id) }}
-                className="inline-flex min-h-10 items-center text-link underline-offset-4 hover:underline md:min-h-0"
+                className="inline-flex min-h-10 max-w-full min-w-0 items-center wrap-anywhere text-link underline-offset-4 hover:underline md:min-h-0"
               >
                 {label}
               </Link>
               {entry.uses.length > 0 ? (
                 <>
                   {" "}
-                  <span className="text-muted-foreground">{entry.uses.join(", ")}</span>
+                  <span className="min-w-0 wrap-anywhere text-muted-foreground">
+                    {entry.uses.join(", ")}
+                  </span>
                 </>
               ) : null}
             </li>

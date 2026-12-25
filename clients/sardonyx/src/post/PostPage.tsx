@@ -284,14 +284,14 @@ function TagGroups({
             {group.tags.map((tag) => {
               const name = tag.names?.[0] ?? "";
               return (
-                <li key={name}>
+                <li key={name} className="max-w-full">
                   <Link
                     to={to}
                     search={{ q: escapeValue(name) }}
                     className={
                       compact
-                        ? "inline-flex min-h-10 items-center gap-1 rounded-[5px] bg-secondary px-2 py-0.5 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
-                        : "inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
+                        ? "inline-flex min-h-10 max-w-full items-center gap-1 rounded-[5px] bg-secondary px-2 py-1 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
+                        : "inline-flex max-w-full items-center gap-1.5 rounded-2xl bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
                     }
                     style={
                       !compact && group.color
@@ -299,10 +299,10 @@ function TagGroups({
                         : undefined
                     }
                   >
-                    {name}
+                    <span className="min-w-0 wrap-anywhere">{name}</span>{" "}
                     <span
                       className={cn(
-                        "text-muted-foreground",
+                        "shrink-0 text-muted-foreground",
                         compact ? "text-[11px]" : "text-xs",
                       )}
                     >
@@ -920,7 +920,7 @@ function CardParts({
 
   return (
     <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+      <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
         <Picture
           key={post.id}
           post={post}
@@ -1032,7 +1032,7 @@ function LorebookLayout({
 
   return (
     <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+      <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
         <PostActions
           post={post}
           name={namesHidden ? null : post.lorebook?.name || null}
@@ -1160,7 +1160,7 @@ function MediaLayout({
     <div className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start">
       <aside
         aria-label="Details"
-        className="flex w-full flex-col rounded-md bg-card px-2.5 lg:w-[240px] lg:shrink-0"
+        className="flex w-full min-w-0 flex-col rounded-md bg-card px-2.5 lg:w-[240px] lg:shrink-0"
       >
         <MediaFacts post={post} />
         <div className="flex flex-col gap-1.5 border-border border-t py-2.5">

@@ -489,4 +489,74 @@ test.describe("media picture fit, full size and mobile fields", () => {
       expect(one.size, `share ${one.tag}#${one.id}`).toBeGreaterThanOrEqual(16);
     }
   });
+
+  test("wraps a 60-character tag and a long Used in card name inside the column at 390 and 1440 px", async ({
+    page,
+    request,
+  }) => {
+    const longTag = "e2e_very_long_unbroken_tag_name_for_column_wrapping_check_60";
+    expect(longTag.length).toBe(60);
+    const longCardName =
+      "UnbrokenLongCardNameThatMustWrapInsideTheMediaPageColumnWidth";
+
+    const mediaId = await uploadMediaOnce(
+      request,
+      "e2e-long-tag.png",
+      "image/png",
+      picture(9506, 1200, 900),
+      longTag,
+    );
+    const cardBuf = pngCard(
+      v3Card({ name: longCardName, creator: "e2e_wrap", tags: ["e2e_wrap_card"] }),
+      9507,
+    );
+    const cardUpload = await api(request, "POST", "/posts", {
+      user: ADMIN,
+      multipart: {
+        metadata: JSON.stringify({ safety: "safe", tags: ["e2e_wrap_card"] }),
+        content: {
+          name: "e2e-wrap-card.png",
+          mimeType: "image/png",
+          buffer: cardBuf,
+        },
+      },
+    });
+    const cardId =
+      cardUpload.status === 200
+        ? (cardUpload.body.id as number)
+        : await postId(request, "e2e_wrap_card kind:card");
+    await api(request, "POST", "/typed-relations", {
+      user: ADMIN,
+      data: { from: mediaId, to: cardId, type: "gallery-of" },
+    });
+
+    await logIn(page);
+    for (const width of [390, 1440] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/posts/${mediaId}`);
+      const details = page.getByRole("complementary", { name: "Details" });
+      const tagLink = details.getByRole("link", {
+        name: new RegExp(`^${longTag} \\d+$`),
+      });
+      const cardLink = details.getByRole("link", { name: longCardName });
+      await expect(tagLink).toBeVisible();
+      await expect(cardLink).toBeVisible();
+
+      expect(await scrollsSideways(page), `${width}px no sideways scroll`).toBe(false);
+      const asideBox = await details.boundingBox();
+      const tagBox = await tagLink.boundingBox();
+      const cardBox = await cardLink.boundingBox();
+      expect(asideBox && tagBox && cardBox).toBeTruthy();
+      if (asideBox && tagBox && cardBox) {
+        expect(tagBox.x, `${width}px tag left`).toBeGreaterThanOrEqual(asideBox.x - 1);
+        expect(tagBox.x + tagBox.width, `${width}px tag right`).toBeLessThanOrEqual(
+          asideBox.x + asideBox.width + 1,
+        );
+        expect(
+          cardBox.x + cardBox.width,
+          `${width}px card name right`,
+        ).toBeLessThanOrEqual(asideBox.x + asideBox.width + 1);
+      }
+    }
+  });
 });
