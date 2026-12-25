@@ -2,7 +2,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends
 
-from lithica import db, model, search
+from lithica import db, errors, model, search
 from lithica.api import resources
 from lithica.api.dependencies import (
     CurrentUser,
@@ -22,7 +22,7 @@ from lithica.api.schemas import (
     request_body,
     required,
 )
-from lithica.func import auth, users, versions
+from lithica.func import auth, user_settings, users, versions
 
 # checked before the endpoint runs (see fields_of)
 CheckedFields = Annotated[list[str], Depends(fields_of(users.UserSerializer))]
@@ -52,6 +52,27 @@ class UserUpdate(RequestModel):
     avatar_style: Str = optional()
     avatar_url: Str = optional()
     avatar_token: Str = optional()
+
+
+class UserSettingsUpdate(RequestModel):
+    # Any: raw JSON is validated strictly by user_settings without coercion.
+    values: dict[str, Any] = required()
+
+
+def _require_self(user_name: str, auth_user: CurrentUser) -> model.User:
+    """
+    Only the account itself (and never an app token) may read or write its
+    settings. Checked before reading the body or looking up `user_name`, so
+    an existing and a missing user look identical to anybody else.
+    """
+    if (
+        auth_user.user_id is None
+        or not auth_user.name
+        or auth_user.name.lower() != user_name.lower()
+        or not auth.is_self(auth_user, auth_user)
+    ):
+        raise errors.AuthError("Insufficient privileges to do this.")
+    return auth_user
 
 
 # Any: the serializer's output, which the response model describes
@@ -234,3 +255,55 @@ def delete_user(
     db.session.delete(user)
     db.session.commit()
     return {}
+
+
+@router.get(
+    "/user/{user_name}/settings",
+    response_model=resources.UserSettings,
+    summary="Get user settings",
+)
+def get_user_settings(
+    user: Annotated[model.User, Depends(_require_self)],
+) -> dict[str, Any]:
+    """
+    Retrieves the authenticated user's per-account settings.
+
+    Only the account itself may read its settings (never an app token,
+    another user or an administrator).
+
+    Errors:
+
+    - caller is not the account itself (403)
+    """
+    assert user.user_id is not None
+    return {"values": user_settings.get_all(user.user_id)}
+
+
+@router.put(
+    "/user/{user_name}/settings",
+    response_model=resources.UserSettings,
+    summary="Update user settings",
+    openapi_extra=request_body(UserSettingsUpdate),
+)
+def update_user_settings(
+    user: Annotated[model.User, Depends(_require_self)],
+    body: Annotated[UserSettingsUpdate, Depends(read_body(UserSettingsUpdate))],
+) -> dict[str, Any]:
+    """
+    Merges named per-account settings for the authenticated user. A null
+    value removes that setting. Updates are all or nothing and return the
+    account's full settings.
+
+    Only the account itself may edit its settings (never an app token,
+    another user or an administrator).
+
+    Errors:
+
+    - a setting name or value is invalid, or the account would exceed 64
+      settings (400)
+    - caller is not the account itself (403)
+    """
+    assert user.user_id is not None
+    values = user_settings.update(user.user_id, body.require("values"))
+    db.session.commit()
+    return {"values": values}

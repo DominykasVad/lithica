@@ -79,9 +79,11 @@ def test_document_describes_the_whole_api(document):
     operations = list(_operations(document))
     # the engine's, and those of the modules there are
     engine = [o for o in operations if not o[1].startswith("/modules/")]
-    assert len(engine) == 85
-    assert len([path for path in document["paths"] if "/modules/" not in path]) == 55
+    assert len(engine) == 87
+    assert len([path for path in document["paths"] if "/modules/" not in path]) == 56
     for path, method, operation_id in (
+        ("/user/{user_name}/settings", "get", "get_user_settings"),
+        ("/user/{user_name}/settings", "put", "update_user_settings"),
         ("/post/{post_id}/document", "get", "get_post_document"),
         ("/post/{post_id}/document-versions", "get", "get_post_document_versions"),
         (
@@ -245,6 +247,7 @@ def test_request_bodies_list_their_required_fields(document):
     assert required("/modules/cards/post/{post_id}/file/compare", "post") == set()
     assert required("/modules/cards/file-picture", "post") == {"contentToken"}
     assert required("/user-token/{user_name}", "post") == set()
+    assert required("/user/{user_name}/settings", "put") == {"values"}
 
 
 def test_credentials_are_optional_and_of_two_kinds(document):
