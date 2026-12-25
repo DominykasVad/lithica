@@ -14,10 +14,12 @@ import {
   type CardImageMap,
   CardImageMapProvider,
   CardText,
+  CopyTextButton,
   EMPTY_IMAGE_MAP,
   examples,
   type TextMode,
   TextModeProvider,
+  useCurrentTextMode,
 } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
@@ -140,10 +142,21 @@ export function tabsOf(
   return tabs.filter(([, shown]) => shown).map(([tab]) => tab);
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="flex flex-col gap-1.5">
-      <h2 className="font-semibold text-base md:text-sm">{title}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-base md:text-sm">{title}</h2>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -151,12 +164,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Fields of the card under their titles, those that are not empty. */
 function Fields({ fields }: { fields: [string, string | undefined][] }) {
+  const mode = useCurrentTextMode();
   return (
     <div className="flex flex-col gap-5">
       {fields
         .filter(([, text]) => !blank(text))
         .map(([title, text]) => (
-          <Section key={title} title={title}>
+          <Section
+            key={title}
+            title={title}
+            action={
+              mode === "source" ? (
+                <CopyTextButton text={text ?? ""} label={`Copy ${title}`} />
+              ) : undefined
+            }
+          >
             <CardText
               text={text ?? ""}
               className="text-base leading-relaxed md:text-sm md:leading-relaxed"
@@ -168,6 +190,7 @@ function Fields({ fields }: { fields: [string, string | undefined][] }) {
 }
 
 function Greetings({ card }: { card: Card | CardVersion }) {
+  const mode = useCurrentTextMode();
   const greetings = greetingsOf(card);
   const [shown, setShown] = useState(0);
   const at = Math.min(shown, greetings.length - 1);
@@ -184,26 +207,37 @@ function Greetings({ card }: { card: Card | CardVersion }) {
         <span className="text-muted-foreground text-sm md:text-xs">
           {at + 1} of {greetings.length}
         </span>
-        {greetings.length > 1 ? (
-          <span className="ml-auto flex gap-1.5">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Previous greeting"
-              className="size-10 border-control-border md:h-[26px] md:w-8"
-              onClick={() => step(-1)}
-            >
-              <ArrowLeft />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Next greeting"
-              className="size-10 border-control-border md:h-[26px] md:w-8"
-              onClick={() => step(1)}
-            >
-              <ArrowRight />
-            </Button>
+        {mode === "source" || greetings.length > 1 ? (
+          <span className="ml-auto flex flex-wrap items-center gap-1.5">
+            {mode === "source" ? (
+              <CopyTextButton
+                key={at}
+                text={greeting.text}
+                label={`Copy ${greeting.title}`}
+              />
+            ) : null}
+            {greetings.length > 1 ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Previous greeting"
+                  className="size-10 border-control-border md:h-[26px] md:w-8"
+                  onClick={() => step(-1)}
+                >
+                  <ArrowLeft />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Next greeting"
+                  className="size-10 border-control-border md:h-[26px] md:w-8"
+                  onClick={() => step(1)}
+                >
+                  <ArrowRight />
+                </Button>
+              </>
+            ) : null}
           </span>
         ) : null}
       </div>
@@ -216,6 +250,17 @@ function Greetings({ card }: { card: Card | CardVersion }) {
 }
 
 function Examples({ text }: { text: string }) {
+  const mode = useCurrentTextMode();
+  if (mode === "source") {
+    return (
+      <Section
+        title="Example messages"
+        action={<CopyTextButton text={text} label="Copy Example messages" />}
+      >
+        <CardText text={text} />
+      </Section>
+    );
+  }
   return (
     <Section title="Example messages">
       <div className="flex flex-col gap-3">

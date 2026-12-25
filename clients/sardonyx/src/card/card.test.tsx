@@ -587,4 +587,59 @@ describe("the card viewer", () => {
     await screen.findByRole("region", { name: "Comparing version 0 with version 1" });
     expect(screen.queryByRole("heading", { name: "Gallery" })).toBeNull();
   });
+
+  it("shows Examples as one whole block in Source mode and provides exact Copy on fields, greetings and lorebook entries", async () => {
+    const rawExamples =
+      "<START>\n\n{{user}}: Hi\n{{char}}: Hello\n\n<START>\n  {{char}}: Bye\n";
+    cardSite({
+      card: {
+        ...CARD,
+        exampleMessages: rawExamples,
+      },
+    });
+    const user = userEvent.setup();
+    const cardView = renderApp("/posts/5?tab=examples");
+    await screen.findByRole("tabpanel");
+    await user.click(screen.getByRole("button", { name: "Source" }));
+
+    const panel = screen.getByRole("tabpanel");
+    const blocks = panel.querySelectorAll("[data-text=source]");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.textContent).toBe(rawExamples);
+
+    await user.click(
+      within(panel).getByRole("button", { name: "Copy Example messages" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe(rawExamples);
+
+    // Greetings: Copy copies current greeting verbatim
+    await user.click(screen.getByRole("tab", { name: "Greetings (3)" }));
+    const greetPanel = screen.getByRole("tabpanel");
+    await user.click(
+      within(greetPanel).getByRole("button", { name: "Copy First message" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe(CARD.firstMessage);
+
+    // Card's Lorebook tab entry: Source code block + Copy
+    await user.click(screen.getByRole("tab", { name: "Lorebook (25)" }));
+    const lbPanel = screen.getByRole("tabpanel");
+    const entryButtons = within(lbPanel).getAllByRole("button", { expanded: false });
+    await user.click(entryButtons[0] as HTMLElement);
+    expect(lbPanel.querySelector("[data-text=source]")?.tagName).toBe("PRE");
+    await user.click(
+      within(lbPanel).getByRole("button", { name: "Copy Entry name 0" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe("Content of entry 0.");
+    cardView.unmount();
+
+    // Standalone lorebook page shares EntryRow Source code block + Copy
+    renderApp("/posts/12");
+    await screen.findByRole("heading", { name: "The Gullrock Ledger", level: 1 });
+    const list = screen.getByTestId("lorebook-entries");
+    const firstEntry = within(list).getAllByRole("button", { expanded: false })[0];
+    await user.click(firstEntry as HTMLElement);
+    expect(list.querySelector("[data-text=source]")?.tagName).toBe("PRE");
+    await user.click(within(list).getByRole("button", { name: "Copy Entry name 0" }));
+    expect(await navigator.clipboard.readText()).toBe("Content of entry 0.");
+  });
 });
