@@ -1,4 +1,4 @@
-/** No page of the app scrolls sideways on narrow viewports (375, 640, 768 px). */
+/** No page of the app scrolls sideways on narrow or wide viewports (375, 640, 768, 1280, 2560 px). */
 import { expect, test } from "@playwright/test";
 import {
   BULK_TAG,
@@ -52,13 +52,13 @@ test("the main pages do not scroll sideways at 375 px", async ({ page, request }
   }
 });
 
-test("the header and sections do not scroll sideways at 375, 640 and 768 px with a 31-letter user name", async ({
+test("the header and sections do not scroll sideways at 375, 640, 768, 1280 and 2560 px with a 31-letter user name", async ({
   page,
   request,
 }) => {
   await ensureUser(request, LONG_USER);
   await logIn(page, LONG_USER);
-  for (const width of [375, 640, 768]) {
+  for (const width of [375, 640, 768, 1280, 2560]) {
     await page.setViewportSize({ width, height: 812 });
     for (const path of ["/", "/library", "/cards", "/lorebooks"]) {
       await page.goto(path);

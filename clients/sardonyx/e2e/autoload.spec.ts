@@ -6,8 +6,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { BULK_COUNT, BULK_TAG } from "./support.ts";
 
-// a row of posts without cards at the tests' 1280 px: 240 + 8 + 20, and 20 between
-const ROW_AT_1280 = 288;
+// a row of Library tiles in default Large at 1280 px: 2 cols across ~1012 px
+// (~500 px wide, 667 px tall, + 12 px gap = ~679 px)
+const ROW_AT_1280 = 700;
 
 /** The "n of total" of the list, and where the window is. */
 async function where(page: Page) {
@@ -27,7 +28,7 @@ test("opens at `at`, and comes back there from a post", async ({ page }) => {
   expect(opened.scrollY).toBeGreaterThan(0);
 
   // scroll a little further, let the place settle into the address
-  await page.evaluate(() => window.scrollBy(0, 700));
+  await page.evaluate(() => window.scrollBy(0, 1000));
   await expect(page).not.toHaveURL(/at=120\b/);
   // the place in the address is the first result in view, once scrolling
   // has rested (a scroll may arrive in steps: wait for the last)
