@@ -9782,6 +9782,10 @@
               }
             ],
             "title": "Mimetype"
+          },
+          "listed": {
+            "type": "boolean",
+            "title": "Listed"
           }
         },
         "additionalProperties": false,

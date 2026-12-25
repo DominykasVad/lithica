@@ -73,15 +73,15 @@ from lithica.modules.cards.model import (
 CardNotFoundError = replacement.CardNotFoundError
 
 
-class CardAvatar(resources.Resource):
+class CardImagePost(resources.Resource):
     id: int
     thumbnail_url: str | None
     content_url: str | None
     mime_type: str | None
 
 
-class CardImagePost(CardAvatar):
-    pass
+class CardAvatar(CardImagePost):
+    listed: bool
 
 
 class CardFileImage(resources.Resource):
@@ -309,6 +309,7 @@ def avatar_resource(post: model.Post | None) -> dict[str, object] | None:
         "thumbnailUrl": posts.get_post_thumbnail_url(post),
         "contentUrl": posts.get_post_content_url(post),
         "mimeType": post.mime_type,
+        "listed": post.listed,
     }
 
 

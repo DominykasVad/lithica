@@ -2334,6 +2334,8 @@ export interface components {
             contentUrl?: string | null;
             /** Mimetype */
             mimeType?: string | null;
+            /** Listed */
+            listed?: boolean;
         };
         /** CardDataCreated */
         CardDataCreated: {
