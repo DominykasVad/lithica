@@ -44,7 +44,7 @@ import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
 import { MediaPicture } from "./MediaPicture";
-import { neighbourSearch, useNeighbours } from "./neighbours";
+import { neighbourSearch, useNeighbours, usePreloadNeighbours } from "./neighbours";
 import { PostActions } from "./PostActions";
 import {
   type Card,
@@ -109,13 +109,19 @@ function Picture({
   post,
   avatar,
   title,
+  onFullSizeChange,
 }: {
   post: Post;
   avatar?: Card["avatar"];
   title: string;
+  onFullSizeChange?(full: boolean): void;
 }) {
   const [full, setFull] = useState(false);
   const { hidden, reveal } = useNsfwHidden(post);
+  useEffect(() => {
+    onFullSizeChange?.(full);
+    return () => onFullSizeChange?.(false);
+  }, [full, onFullSizeChange]);
   const media = avatar
     ? {
         isVideo: Boolean(avatar.mimeType?.startsWith("video/") && avatar.contentUrl),
@@ -416,16 +422,26 @@ function Facts({ post }: { post: Post }) {
   );
 }
 
-// a key typed into a field is the field's; arrows in a tab list are the tabs'
-function typingIn(target: EventTarget | null): boolean {
+// a key typed into a field, video, tab list or open dialog belongs there
+function ignoreArrows(target: EventTarget | null): boolean {
+  if (
+    document.querySelector("[role=dialog], [role=alertdialog], dialog[open]") !== null
+  ) {
+    return true;
+  }
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.tagName === "VIDEO") {
+    return true;
+  }
   if (!(target instanceof HTMLElement)) {
     return false;
   }
   return (
     target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
-    target.closest("[role=tablist], [role=radiogroup], [role=listbox], [role=menu]") !==
-      null
+    ["INPUT", "TEXTAREA", "SELECT", "VIDEO"].includes(target.tagName) ||
+    target.closest(
+      "video, [role=tablist], [role=radiogroup], [role=listbox], [role=menu], [role=dialog], [role=alertdialog], dialog[open]",
+    ) !== null
   );
 }
 
@@ -437,6 +453,8 @@ function PrevNext({
   from,
   aroundSearch,
   dense = false,
+  keysDisabled = false,
+  currentLoaded = false,
 }: {
   id: number;
   section: Section;
@@ -444,19 +462,23 @@ function PrevNext({
   from: LibrarySearch;
   aroundSearch: string;
   dense?: boolean;
+  keysDisabled?: boolean;
+  currentLoaded?: boolean;
 }) {
   const navigate = useNavigate();
   const { prev, next } = useNeighbours(id, search, aroundSearch);
+  usePreloadNeighbours(currentLoaded, prev, next, siteUrl);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
+        keysDisabled ||
         event.defaultPrevented ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey ||
-        typingIn(event.target)
+        ignoreArrows(event.target)
       ) {
         return;
       }
@@ -481,7 +503,7 @@ function PrevNext({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prev, next, navigate, from, section.to]);
+  }, [prev, next, navigate, from, section.to, keysDisabled]);
 
   const remember = (event: MouseEvent<HTMLAnchorElement>, pos: number | undefined) => {
     if (
@@ -699,6 +721,7 @@ function CardParts({
   onTab,
   from,
   section,
+  onFullSizeChange,
 }: {
   post: Post;
   fields: string;
@@ -706,6 +729,7 @@ function CardParts({
   onTab(tab: string): void;
   from: LibrarySearch;
   section: Section;
+  onFullSizeChange(full: boolean): void;
 }) {
   const id = post.id ?? 0;
   const param = String(id);
@@ -897,9 +921,11 @@ function CardParts({
     <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
       <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
         <Picture
+          key={post.id}
           post={post}
           avatar={card.data.avatar}
           title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
+          onFullSizeChange={onFullSizeChange}
         />
         <CardHeader
           card={card.data}
@@ -1113,12 +1139,16 @@ function MediaLayout({
   fields,
   from,
   section,
+  onFullSizeChange,
+  onLoaded,
 }: {
   post: Post;
   title: string;
   fields: string;
   from: LibrarySearch;
   section: Section;
+  onFullSizeChange(full: boolean): void;
+  onLoaded(): void;
 }) {
   const canShare = useCanShareLinks(post);
   const [shareOpen, setShareOpen] = useState(false);
@@ -1159,7 +1189,13 @@ function MediaLayout({
           />
         </div>
       </aside>
-      <MediaPicture key={post.id} post={post} title={title} />
+      <MediaPicture
+        key={post.id}
+        post={post}
+        title={title}
+        onFullSizeChange={onFullSizeChange}
+        onLoaded={onLoaded}
+      />
     </div>
   );
 }
@@ -1172,6 +1208,8 @@ function Breadcrumb({
   aroundSearch,
   from,
   heading = false,
+  keysDisabled = false,
+  currentLoaded = false,
 }: {
   title: string;
   id: number | null;
@@ -1181,6 +1219,8 @@ function Breadcrumb({
   from: LibrarySearch;
   /** render the post title as the page's h1 (media post layout) */
   heading?: boolean;
+  keysDisabled?: boolean;
+  currentLoaded?: boolean;
 }) {
   return (
     <nav
@@ -1218,6 +1258,8 @@ function Breadcrumb({
           from={from}
           aroundSearch={aroundSearch}
           dense={heading}
+          keysDisabled={keysDisabled}
+          currentLoaded={currentLoaded}
         />
       ) : null}
     </nav>
@@ -1232,6 +1274,12 @@ export function PostPage() {
   const from = fromLibrary(search);
   const id = Number(param);
   const valid = Number.isSafeInteger(id) && id > 0;
+  const [fullSizePostId, setFullSizePostId] = useState<number | null>(null);
+  const [loadedPostId, setLoadedPostId] = useState<number | null>(null);
+  const fullSize = fullSizePostId === id;
+  const onFullSizeChange = (full: boolean) => setFullSizePostId(full ? id : null);
+  const onLoaded = () => setLoadedPostId(id);
+
   const info = useQuery(infoQuery);
   const modules = useModules();
   const hasCards = modules.includes("cards");
@@ -1306,6 +1354,8 @@ export function PostPage() {
         aroundSearch={aroundSearch}
         from={from}
         heading={isMedia}
+        keysDisabled={fullSize}
+        currentLoaded={loadedPostId === id}
       />
       {isLorebook ? (
         <CardsOnly>
@@ -1327,6 +1377,7 @@ export function PostPage() {
             onTab={onTab}
             from={from}
             section={section}
+            onFullSizeChange={onFullSizeChange}
           />
         </CardsOnly>
       ) : (
@@ -1336,6 +1387,8 @@ export function PostPage() {
           fields={fields}
           from={from}
           section={section}
+          onFullSizeChange={onFullSizeChange}
+          onLoaded={onLoaded}
         />
       )}
     </main>

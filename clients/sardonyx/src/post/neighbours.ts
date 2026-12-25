@@ -1,15 +1,74 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { useIsNsfwHidden } from "@/app/nsfw";
 import { type LibrarySearch, librarySearch } from "@/library/search";
 import { hasRandomSort } from "@/search/sort";
 import { aroundQuery, neighboursQuery, type Post } from "./queries";
 import type { PostSearch } from "./search";
 
+/** Largest neighbour image preloaded in the background (10 MiB). */
+export const MAX_PRELOAD_BYTES = 10 * 1024 * 1024;
+
 export interface Neighbour {
   post: Post;
   /** The neighbour's 0-based position in the search, when navigating by position. */
   pos?: number;
+}
+
+/**
+ * Returns the relative content URL to preload for a neighbour post, or null if
+ * it should not be preloaded (video/non-image, > 10 MiB, unknown size, or
+ * hidden NSFW).
+ */
+export function preloadUrl(
+  post: Post | null | undefined,
+  isHidden: (post: { id?: number; nsfw?: boolean }) => boolean,
+): string | null {
+  if (!post?.contentUrl) {
+    return null;
+  }
+  if (post.type !== "image" && post.type !== "animation") {
+    return null;
+  }
+  if (post.fileSize == null || post.fileSize > MAX_PRELOAD_BYTES) {
+    return null;
+  }
+  if (isHidden(post)) {
+    return null;
+  }
+  return post.contentUrl;
+}
+
+/**
+ * Preload eligible Previous/Next pictures once the current post's media has
+ * loaded. Never preloads videos, images over 10 MiB, or hidden NSFW posts.
+ */
+export function usePreloadNeighbours(
+  ready: boolean,
+  prev: Neighbour | null,
+  next: Neighbour | null,
+  resolveUrl: (url: string) => string,
+): void {
+  const isHidden = useIsNsfwHidden();
+  const prevUrl = ready ? preloadUrl(prev?.post, isHidden) : null;
+  const nextUrl = ready ? preloadUrl(next?.post, isHidden) : null;
+  const preloaded = useRef(new Set<string>());
+
+  useEffect(() => {
+    for (const url of [prevUrl, nextUrl]) {
+      if (!url) {
+        continue;
+      }
+      const href = resolveUrl(url);
+      if (preloaded.current.has(href)) {
+        continue;
+      }
+      preloaded.current.add(href);
+      const img = new Image();
+      img.src = href;
+    }
+  }, [prevUrl, nextUrl, resolveUrl]);
 }
 
 /** The search params for moving to a Previous/Next neighbour. */
