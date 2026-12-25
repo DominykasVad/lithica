@@ -57,6 +57,7 @@ import {
 } from "./queries";
 import { ShareLinks, ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
 import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
+import { UsedIn } from "./UsedIn";
 
 // The URLs of the API, which may be relative to the site: resolved against
 // where the app is, never against the page.
@@ -1139,6 +1140,7 @@ function MediaLayout({
   fields,
   from,
   section,
+  hasCards,
   onFullSizeChange,
   onLoaded,
 }: {
@@ -1147,6 +1149,7 @@ function MediaLayout({
   fields: string;
   from: LibrarySearch;
   section: Section;
+  hasCards: boolean;
   onFullSizeChange(full: boolean): void;
   onLoaded(): void;
 }) {
@@ -1179,6 +1182,7 @@ function MediaLayout({
             />
           ) : null}
         </div>
+        <UsedIn postId={post.id ?? 0} hasCards={hasCards} />
         <div className="flex flex-col gap-2 border-border border-t py-2.5">
           <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
           <TagGroups
@@ -1387,6 +1391,7 @@ export function PostPage() {
           fields={fields}
           from={from}
           section={section}
+          hasCards={hasCards}
           onFullSizeChange={onFullSizeChange}
           onLoaded={onLoaded}
         />

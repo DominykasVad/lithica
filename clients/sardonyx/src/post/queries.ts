@@ -161,6 +161,21 @@ export function typedRelationsQuery(id: number) {
   });
 }
 
+/** Outgoing typed relations of a post (e.g. cards that use a media picture). */
+export function outgoingTypedRelationsQuery(id: number) {
+  return queryOptions({
+    queryKey: ["post", id, "typed-relations", "out"],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/post/{post_id}/typed-relations", {
+          params: { path: { post_id: id }, query: { direction: "out" } },
+          signal,
+        }),
+      ),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export const VERSIONS_PAGE_SIZE = 100;
 
 /** Paged document versions of a post, newest first, 100 per page. */
