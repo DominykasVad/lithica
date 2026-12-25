@@ -142,8 +142,13 @@ function textChunk(keyword: string, json: unknown): Buffer {
 }
 
 /** A PNG card: the picture, with the card in a `chara` (V2) or `ccv3` (V3) chunk. */
-export function pngCard(card: { spec: string }, seed: number): Buffer {
-  const png = picture(seed);
+export function pngCard(
+  card: { spec: string },
+  seed: number,
+  width = 96,
+  height = 128,
+): Buffer {
+  const png = picture(seed, width, height);
   const end = png.length - 12; // the IEND chunk
   const keyword = card.spec === "chara_card_v3" ? "ccv3" : "chara";
   return Buffer.concat([
