@@ -130,9 +130,7 @@ def test_import_of_the_sample_cards(admin, library, user, capsys):
     output = capsys.readouterr().out
     assert "%d created, 0 skipped" % len(samples) in output
     assert "0 failed" in output
-    imported = (
-        db.session.query(model.Post).filter(model.Post.mime_type.is_not(None)).all()
-    )
+    imported = db.session.query(model.Post).filter_by(kind="card").all()
     # one post per card, each with its card and at least its creator as a tag
     assert len(imported) == len(samples)
     for post in imported:

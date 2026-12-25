@@ -235,6 +235,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/{user_name}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get user settings
+         * @description Retrieves the authenticated user's per-account settings.
+         *
+         *     Only the account itself may read its settings (never an app token,
+         *     another user or an administrator).
+         *
+         *     Errors:
+         *
+         *     - caller is not the account itself (403)
+         */
+        get: operations["get_user_settings"];
+        /**
+         * Update user settings
+         * @description Merges named per-account settings for the authenticated user. A null
+         *     value removes that setting. Updates are all or nothing and return the
+         *     account's full settings.
+         *
+         *     Only the account itself may edit its settings (never an app token,
+         *     another user or an administrator).
+         *
+         *     Errors:
+         *
+         *     - a setting name or value is invalid, or the account would exceed 64
+         *       settings (400)
+         *     - caller is not the account itself (403)
+         */
+        put: operations["update_user_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user-tokens/{user_name}": {
         parameters: {
             query?: never;
@@ -3604,6 +3646,13 @@ export interface components {
             /** Favoritepostcount */
             favoritePostCount?: number;
         };
+        /** UserSettings */
+        UserSettings: {
+            /** Values */
+            values?: {
+                [key: string]: string | boolean | number;
+            };
+        };
         /** UserToken */
         UserToken: {
             /**
@@ -4101,6 +4150,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Empty"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_user_settings: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                user_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettings"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_user_settings: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                user_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    values: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettings"];
                 };
             };
             /** @description The request was refused. */

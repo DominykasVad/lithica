@@ -73,6 +73,10 @@ class User(Resource):
     favorite_post_count: int
 
 
+class UserSettings(Resource):
+    values: dict[str, str | bool | int]
+
+
 class UserToken(Resource):
     id: int = Field(description="Names the token in the paths of its routes.")
     user: MicroUser

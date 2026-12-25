@@ -314,6 +314,7 @@ def _gets(site: Site) -> dict[str, Sequence[tuple[str, Mapping[str, Any], bool |
         ],
         "GET /users": [("/users", {}, False)],
         "GET /user/{user_name}": [("/user/the_admin", {}, False)],
+        "GET /user/{user_name}/settings": [("/user/the_admin/settings", {}, False)],
         "GET /user-tokens/{user_name}": [("/user-tokens/the_admin", {}, False)],
         "GET /app-tokens/{user_name}": [("/app-tokens/the_admin", {}, False)],
         "GET /password-reset/{user_name}": [("/password-reset/the_admin", {}, False)],
@@ -516,6 +517,9 @@ def _writes(site: Site, read_asset: Any) -> dict[str, list[dict[str, Any]]]:
         ],
         "PUT /user/{user_name}": [
             {"path": "/user/the_admin", "body": {"version": 999}}
+        ],
+        "PUT /user/{user_name}/settings": [
+            {"path": "/user/the_admin/settings", "body": {"values": {}}}
         ],
         "DELETE /user/{user_name}": [
             {"path": "/user/the_admin", "body": {"version": 999}}
