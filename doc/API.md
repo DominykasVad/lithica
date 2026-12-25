@@ -391,7 +391,9 @@ This means the client must then send `{"version": 2}` back too. If the client
 fails to do so, the server will reject the request notifying about missing
 parameter. If someone has edited the post in the mean time, the server will
 reject the request as well, in which case the client is encouraged to notify
-the user about the situation.
+the user about the situation. A `PUT` request that names nothing to change
+(only `version`) is refused as a `ValidationError` (or `AuthError` with an
+app token).
 
 
 ## Modules
