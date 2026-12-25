@@ -73,7 +73,7 @@ export function LibraryFilterPanel({
           }
         }}
         wrapperClassName="block w-full"
-        className="h-10 bg-background text-sm md:h-7 md:text-xs"
+        className="h-10 bg-background text-base md:h-7 md:text-xs"
       >
         {filters.type.state === "custom" ? (
           <option value="custom" disabled>
@@ -100,7 +100,7 @@ export function LibraryFilterPanel({
           }
         }}
         wrapperClassName="block w-full"
-        className="h-10 bg-background text-sm md:h-7 md:text-xs"
+        className="h-10 bg-background text-base md:h-7 md:text-xs"
       >
         {filters.safety.state === "custom" ? (
           <option value="custom" disabled>

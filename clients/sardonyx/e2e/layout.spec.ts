@@ -67,3 +67,27 @@ test("the header and sections do not scroll sideways at 375, 640, 768, 1280 and 
     }
   }
 });
+
+test("inputs and selects in Library and Cards are at least 16 px at 390 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await logIn(page);
+  for (const path of ["/library", "/cards"]) {
+    await page.goto(path);
+    await page.getByRole("button", { name: /^Filters and tags/ }).click();
+    const sizes = await page
+      .locator("main input:not([type=checkbox]):not([type=radio]), main select")
+      .evaluateAll((elements) =>
+        elements.map((el) => ({
+          tag: el.tagName.toLowerCase(),
+          id: el.id,
+          size: Number.parseFloat(getComputedStyle(el).fontSize),
+        })),
+      );
+    expect(sizes.length, path).toBeGreaterThanOrEqual(5);
+    for (const one of sizes) {
+      expect(one.size, `${path} ${one.tag}#${one.id}`).toBeGreaterThanOrEqual(16);
+    }
+  }
+});

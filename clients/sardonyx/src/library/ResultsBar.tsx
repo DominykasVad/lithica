@@ -96,7 +96,7 @@ export function ResultsBar({
                   onSort(value as SortValue);
                 }
               }}
-              className="h-10 text-sm md:h-7 md:text-xs"
+              className="h-10 text-base md:h-7 md:text-xs"
             >
               {sort === "custom" ? (
                 <option value="custom" disabled>
@@ -157,7 +157,7 @@ export function ResultsBar({
               const value = event.target.value;
               onPerPage(value === "auto" ? "auto" : (Number(value) as PerPage));
             }}
-            className={dense ? "h-10 text-sm md:h-7 md:text-xs" : "h-9 text-sm"}
+            className={dense ? "h-10 text-base md:h-7 md:text-xs" : "h-9 text-sm"}
           >
             {PER_PAGE_CHOICES.map((choice) => (
               <option key={choice} value={String(choice)}>

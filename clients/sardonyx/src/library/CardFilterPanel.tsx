@@ -73,7 +73,7 @@ function TextFilter({
               commit();
             }
           }}
-          className="h-10 bg-background px-2 text-sm shadow-none md:h-7 md:text-xs dark:bg-background"
+          className="h-10 bg-background px-2 text-base shadow-none md:h-7 md:text-xs dark:bg-background"
         />
         <Custom control={control} />
       </div>
@@ -206,7 +206,7 @@ export function CardFilterPanel({
           }
         }}
         wrapperClassName="block w-full"
-        className="h-10 bg-background text-sm md:h-7 md:text-xs"
+        className="h-10 bg-background text-base md:h-7 md:text-xs"
       >
         {filters.lorebook.state === "custom" ? (
           <option value="custom" disabled>

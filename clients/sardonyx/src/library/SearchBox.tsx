@@ -42,7 +42,7 @@ export function SearchBox({
         placeholder={dense ? "tags, -tags, sort:…" : undefined}
         className={dense ? "flex-[1_1_260px]" : "flex-[1_1_420px]"}
         inputClassName={
-          dense ? "h-10 rounded-md px-2.5 text-sm md:h-7 md:text-xs" : undefined
+          dense ? "h-10 rounded-md px-2.5 text-base md:h-7 md:text-xs" : undefined
         }
       />
       <Button
