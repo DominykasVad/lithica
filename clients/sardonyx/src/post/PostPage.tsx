@@ -19,6 +19,7 @@ import {
 } from "@/app/sections";
 import { useDocumentTitle } from "@/app/title";
 import { groupImages } from "@/card/CardImagesTab";
+import { CardLightbox, type LightboxState } from "@/card/CardLightbox";
 import { CardPictures, hasCardMainMedia } from "@/card/CardPictures";
 import { CardViewer } from "@/card/CardViewer";
 import { LorebookParts } from "@/card/LorebookPage";
@@ -556,6 +557,12 @@ function CardParts({
   const canShare = useCanShareLinks(post);
   const [exportOpen, setExportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<{
+    postId: number;
+    state: LightboxState;
+    opener: HTMLElement | null;
+  } | null>(null);
+  const activeLightbox = lightbox?.postId === id ? lightbox : null;
   const [keptNotice, setKeptNotice] = useState<{
     postId: number;
     keptPostId: number;
@@ -774,6 +781,26 @@ function CardParts({
         avatar={card.data.avatar}
         title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
         gallery={gallery}
+        onOpenMain={(opener) =>
+          setLightbox({ postId: id, state: { kind: "main" }, opener })
+        }
+        onOpenGallery={(index, opener) =>
+          setLightbox({ postId: id, state: { kind: "gallery", index }, opener })
+        }
+      />
+      <CardLightbox
+        state={activeLightbox?.state ?? null}
+        post={post}
+        avatar={card.data.avatar}
+        title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
+        gallery={gallery}
+        opener={activeLightbox?.opener ?? null}
+        onChange={(next) =>
+          setLightbox((current) =>
+            current && current.postId === id ? { ...current, state: next } : current,
+          )
+        }
+        onClose={() => setLightbox(null)}
       />
 
       <section

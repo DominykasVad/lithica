@@ -196,7 +196,7 @@ function Editor({
         }),
       ),
     onSuccess: (saved) => {
-      savedPost(client, saved);
+      savedPost(client, saved, changed);
       onDone();
     },
   });
