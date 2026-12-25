@@ -42,9 +42,9 @@ import { CardExportDialog } from "./CardExportDialog";
 import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
+import { neighbourSearch, useNeighbours } from "./neighbours";
 import { PostActions } from "./PostActions";
 import {
-  aroundQuery,
   type Card,
   cardDocumentVersionQuery,
   cardQuery,
@@ -360,17 +360,17 @@ function typingIn(target: EventTarget | null): boolean {
 /** Links to the post before and after in the search, and the arrow keys. */
 function PrevNext({
   id,
+  search,
   from,
   aroundSearch,
 }: {
   id: number;
+  search: PostSearch;
   from: LibrarySearch;
   aroundSearch: string;
 }) {
   const navigate = useNavigate();
-  const around = useQuery(aroundQuery(id, aroundSearch));
-  const prev = around.data?.prev?.id;
-  const next = around.data?.next?.id;
+  const { prev, next } = useNeighbours(id, search, aroundSearch);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -384,15 +384,20 @@ function PrevNext({
       ) {
         return;
       }
-      const to =
+      const target =
         event.key === "ArrowLeft"
           ? prev
           : event.key === "ArrowRight"
             ? next
             : undefined;
-      if (to !== undefined) {
+      if (target?.post.id !== undefined) {
         event.preventDefault();
-        navigate({ to: "/posts/$id", params: { id: String(to) }, search: from });
+        navigate({
+          to: "/posts/$id",
+          params: { id: String(target.post.id) },
+          search: neighbourSearch(from, target.pos),
+          replace: true,
+        });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -403,22 +408,24 @@ function PrevNext({
     "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
   return (
     <span className="ml-auto flex gap-2">
-      {prev !== undefined ? (
+      {prev?.post.id !== undefined ? (
         <Link
           to="/posts/$id"
-          params={{ id: String(prev) }}
-          search={from}
+          params={{ id: String(prev.post.id) }}
+          search={neighbourSearch(from, prev.pos)}
+          replace
           className={pill}
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           Previous
         </Link>
       ) : null}
-      {next !== undefined ? (
+      {next?.post.id !== undefined ? (
         <Link
           to="/posts/$id"
-          params={{ id: String(next) }}
-          search={from}
+          params={{ id: String(next.post.id) }}
+          search={neighbourSearch(from, next.pos)}
+          replace
           className={pill}
         >
           Next
@@ -1000,12 +1007,14 @@ function Breadcrumb({
   title,
   id,
   section,
+  search,
   aroundSearch,
   from,
 }: {
   title: string;
   id: number | null;
   section: Section | null;
+  search?: PostSearch;
   aroundSearch?: string;
   from: LibrarySearch;
 }) {
@@ -1023,8 +1032,8 @@ function Breadcrumb({
       </Link>
       <span aria-hidden>/</span>
       <span>{title}</span>
-      {id !== null && aroundSearch !== undefined ? (
-        <PrevNext id={id} from={from} aroundSearch={aroundSearch} />
+      {id !== null && search !== undefined && aroundSearch !== undefined ? (
+        <PrevNext id={id} search={search} from={from} aroundSearch={aroundSearch} />
       ) : null}
     </nav>
   );
@@ -1101,6 +1110,7 @@ export function PostPage() {
         title={title}
         id={id}
         section={section}
+        search={search}
         aroundSearch={aroundSearch}
         from={from}
       />

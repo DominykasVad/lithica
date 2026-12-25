@@ -342,6 +342,7 @@ export function AutoResults({
                   post={post}
                   layout={layout}
                   from={librarySearch(q, at)}
+                  pos={index}
                 />
               ) : (
                 <TilePlaceholder key={`at-${index}`} layout={layout} />

@@ -9,9 +9,20 @@ import {
   useNsfwNamesHidden,
 } from "@/app/nsfw";
 import { cn } from "@/lib/utils";
+import type { PostSearch } from "@/post/search";
 import { CARD_CAPTION_HEIGHT, type TileLayout } from "./layout";
 import type { Post } from "./posts";
 import type { LibrarySearch } from "./search";
+
+function tileSearch(
+  from: LibrarySearch | undefined,
+  pos: number | undefined,
+): PostSearch {
+  if (pos === undefined) {
+    return from ?? {};
+  }
+  return { ...(from ?? {}), pos };
+}
 
 // The thumbnail's URL as the API gives it, which may be relative to the
 // site: it is resolved against where the app is, never against the page.
@@ -129,10 +140,12 @@ function LegacyPostTile({
   post,
   layout,
   from,
+  pos,
 }: {
   post: Post;
   layout: TileLayout;
   from?: LibrarySearch;
+  pos?: number;
 }) {
   const { card, lorebook } = post;
   const thumbnail = card?.avatar?.thumbnailUrl ?? post.thumbnailUrl;
@@ -145,7 +158,7 @@ function LegacyPostTile({
       <Link
         to="/posts/$id"
         params={{ id: String(post.id) }}
-        search={from ?? {}}
+        search={tileSearch(from, pos)}
         className="group flex flex-col gap-2 rounded-xl text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         style={{ width: layout.tileWidth, height: layout.tileHeight }}
       >
@@ -228,21 +241,24 @@ export function PostTile({
   post,
   layout,
   from,
+  pos,
 }: {
   post: Post;
   layout: TileLayout;
   from?: LibrarySearch;
+  pos?: number;
 }) {
   const { hidden, reveal } = useNsfwHidden(post);
   const namesHidden = useNsfwNamesHidden(post);
 
   if (layout.mode === "legacy") {
-    return <LegacyPostTile post={post} layout={layout} from={from} />;
+    return <LegacyPostTile post={post} layout={layout} from={from} pos={pos} />;
   }
 
   const { card } = post;
   const thumbnail = card?.avatar?.thumbnailUrl ?? post.thumbnailUrl;
   const badge = exceptionBadge(post, layout.mode);
+  const linkSearch = tileSearch(from, pos);
 
   if (layout.mode === "media") {
     return (
@@ -250,7 +266,7 @@ export function PostTile({
         <Link
           to="/posts/$id"
           params={{ id: String(post.id) }}
-          search={from ?? {}}
+          search={linkSearch}
           aria-label={mediaLabel(post)}
           className="group relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded bg-card text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -293,7 +309,7 @@ export function PostTile({
       <Link
         to="/posts/$id"
         params={{ id: String(post.id) }}
-        search={from ?? {}}
+        search={linkSearch}
         className="group flex w-full min-w-0 flex-col overflow-hidden rounded bg-card text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden bg-secondary">

@@ -186,7 +186,7 @@ export function PagedResults({
               // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
               <TilePlaceholder key={i} layout={layout} />
             ))
-          : results.map((post) => (
+          : results.map((post, index) => (
               <PostTile
                 key={post.id}
                 post={post}
@@ -199,6 +199,7 @@ export function PagedResults({
                       )
                 }
                 from={librarySearch(q, offset)}
+                pos={offset + index}
               />
             ))}
       </div>

@@ -201,7 +201,7 @@ describe("the library", () => {
     await waitFor(() => expect(tiles()).toHaveLength(4));
     const [plain, card] = tiles();
     expect(plain).toHaveTextContent("Post 1");
-    expect(plain).toHaveAttribute("href", "/posts/1");
+    expect(plain).toHaveAttribute("href", "/posts/1?pos=0");
     expect(card).toHaveTextContent("Card 2");
     expect(card).toHaveTextContent("ashwyn");
     expect(card).not.toHaveTextContent("greetings");
@@ -411,8 +411,8 @@ describe("page mode", () => {
     expect(params(asked as Sent).get("limit")).toBe("50");
     // the URL says which page it is
     expect(search(view).at).toBe(100);
-    // the link carries the search and the page, for the way back
-    expect(tiles()[0]).toHaveAttribute("href", "/posts/101?at=100");
+    // the link carries the search, the page and the post's position
+    expect(tiles()[0]).toHaveAttribute("href", "/posts/101?at=100&pos=100");
   });
 
   it("pages with a history entry each, from the top, and back returns", async () => {
@@ -620,7 +620,7 @@ describe("auto load", () => {
     const user = userEvent.setup();
     await waitFor(() => expect(paths()).toContain("/posts/251"));
     const tile = tiles().find(
-      (one) => one.getAttribute("href") === "/posts/251?at=250",
+      (one) => one.getAttribute("href") === "/posts/251?at=250&pos=250",
     );
     await user.click(tile as HTMLElement);
     expect(

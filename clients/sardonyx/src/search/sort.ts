@@ -29,6 +29,15 @@ function sortTokens(query: string): Token[] {
   return tokens(query).filter((token) => parts(token.text).key === "sort");
 }
 
+/** True when `query` contains any `sort:random` token (with any direction or negation). */
+export function hasRandomSort(query: string): boolean {
+  return sortTokens(query).some((token) => {
+    const { value } = parts(token.text);
+    const name = unescapeValue(value.split(",")[0] ?? "").toLowerCase();
+    return name === "random";
+  });
+}
+
 /** Which sort choice `query` represents, or `"custom"` if it cannot be shown. */
 export function readSort(query: string): SortState {
   const owned = sortTokens(query);

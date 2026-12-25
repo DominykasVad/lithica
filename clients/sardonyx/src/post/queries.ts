@@ -58,17 +58,53 @@ export function postQuery(id: number, fields: string) {
   });
 }
 
-/** The posts before and after this one in the search it was opened from. */
+/** The fields needed to link and preload Previous/Next neighbours. */
+export const NEIGHBOUR_FIELDS = "id,type,fileSize,contentUrl,nsfw";
+
+/** The posts before and after this one in the search it was opened from (by post id). */
 export function aroundQuery(id: number, q: string) {
   return queryOptions({
     queryKey: ["post", id, "around", q],
     queryFn: ({ signal }) =>
       unwrap(
         api.GET("/post/{post_id}/around", {
-          params: { path: { post_id: String(id) }, query: { query: q, fields: "id" } },
+          params: {
+            path: { post_id: String(id) },
+            query: { query: q, fields: NEIGHBOUR_FIELDS },
+          },
           signal,
         }),
       ),
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/**
+ * The slice around `pos` in a search (`pos - 1` .. `pos + 1`, or `0..1` at
+ * the start). Uses its own query key prefix (not `["posts"]`) so editing the
+ * open post never invalidates or refetches its neighbours.
+ */
+export function neighboursQuery(id: number, q: string, pos: number) {
+  const offset = pos > 0 ? pos - 1 : 0;
+  const limit = pos > 0 ? 3 : 2;
+  return queryOptions({
+    queryKey: ["post-neighbours", id, q, pos],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/posts", {
+          params: {
+            query: { query: q, offset, limit, fields: NEIGHBOUR_FIELDS },
+          },
+          signal,
+        }),
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
