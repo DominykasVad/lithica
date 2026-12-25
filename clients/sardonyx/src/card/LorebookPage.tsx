@@ -15,7 +15,7 @@ import { HiddenText, useNsfwHidden } from "@/app/nsfw";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useTileLayout, withCaptions } from "@/library/layout";
+import { useTileLayout } from "@/library/layout";
 import { Paging } from "@/library/Paging";
 import { PostTile, TilePlaceholder } from "@/library/PostTile";
 import { usePerPage } from "@/library/perPage";
@@ -110,7 +110,7 @@ function LinkedCards({
   const [perPage] = usePerPage();
   const pageSize = perPage === "auto" ? BATCH : perPage;
   const grid = useRef<HTMLDivElement>(null);
-  const layout = useTileLayout(grid);
+  const layout = useTileLayout(grid, "card", "small");
   const lastPage = Math.max(0, Math.ceil(cardIds.length / pageSize) - 1);
   const pageIndex = Math.min(Math.floor((search.cardsAt ?? 0) / pageSize), lastPage);
   const offset = pageIndex * pageSize;
@@ -136,10 +136,10 @@ function LinkedCards({
           {cards.isError ? <ApiErrorMessage error={cards.error} /> : null}
           <div
             ref={grid}
-            className="grid items-start justify-start"
+            className="grid w-full"
             style={{
-              gridTemplateColumns: `repeat(auto-fill, ${layout.tileWidth}px)`,
-              gap: 20,
+              gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
+              gap: layout.gap,
             }}
           >
             {cards.isPending
@@ -151,11 +151,7 @@ function LinkedCards({
                   ),
                 )
               : (cards.data?.results ?? []).map((cardPost) => (
-                  <PostTile
-                    key={cardPost.id}
-                    post={cardPost}
-                    layout={withCaptions(layout, "card")}
-                  />
+                  <PostTile key={cardPost.id} post={cardPost} layout={layout} />
                 ))}
           </div>
           <Paging

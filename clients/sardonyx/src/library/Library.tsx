@@ -19,6 +19,7 @@ import { tileFields } from "./posts";
 import { Failed } from "./ResultsBar";
 import { SearchBox } from "./SearchBox";
 import { type LibrarySearch, librarySearch } from "./search";
+import { useTileSize } from "./tileSize";
 
 function filterCount(count: number): string {
   return count ? `Filters (${count})` : "Filters";
@@ -38,6 +39,7 @@ export function Library({
   const { q = "", at = 0 } = urlSearch;
   const navigate = useNavigate();
   const [perPage, setPerPage] = usePerPage();
+  const [tileSize, setTileSize] = useTileSize();
   const info = useQuery(infoQuery);
   // below md the filters fold away behind a button, so the results come first
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -96,6 +98,7 @@ export function Library({
 
   // the fields and kind filter depend on the modules: wait for the site to say
   const known = hasInfo || infoFailed;
+  const dense = section.kind !== "lorebook";
   const fields = tileFields(hasCards);
   const apiQuery = scopedQuery(q, section, hasCards);
   const showCardFilters = section.kind === "card" && hasCards;
@@ -103,9 +106,20 @@ export function Library({
     available.length > 1 ? available.filter((one) => one.to !== section.to) : [];
 
   return (
-    <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-4 py-6 sm:px-8">
+    <main
+      className={
+        dense
+          ? "flex flex-col gap-2.5 px-4 pt-2.5 pb-5 text-sm md:text-xs"
+          : "mx-auto flex max-w-[1360px] flex-col gap-5 px-4 py-6 sm:px-8"
+      }
+    >
       <h1 className="sr-only">{section.name}</h1>
-      <SearchBox value={draft} onChange={setDraft} onSubmit={() => search(draft)}>
+      <SearchBox
+        value={draft}
+        onChange={setDraft}
+        onSubmit={() => search(draft)}
+        dense={dense}
+      >
         {showCardFilters ? (
           <Button
             type="button"
@@ -113,13 +127,19 @@ export function Library({
             aria-expanded={filtersOpen}
             aria-controls={filtersId}
             onClick={() => setFiltersOpen((open) => !open)}
-            className="h-12 rounded-xl px-5 md:hidden"
+            className="h-10 rounded-md px-3 text-sm md:hidden"
           >
             {filterCount(countFilters(draft))}
           </Button>
         ) : null}
       </SearchBox>
-      <div className="flex flex-col gap-5 md:flex-row md:items-start md:gap-7">
+      <div
+        className={
+          dense
+            ? "flex flex-col gap-3 md:flex-row md:items-start md:gap-4"
+            : "flex flex-col gap-5 md:flex-row md:items-start md:gap-7"
+        }
+      >
         {showCardFilters ? (
           <CardFilterPanel
             id={filtersId}
@@ -128,7 +148,14 @@ export function Library({
             className={filtersOpen ? undefined : "max-md:hidden"}
           />
         ) : null}
-        <section aria-label="Results" className="flex min-w-0 flex-1 flex-col gap-4">
+        <section
+          aria-label="Results"
+          className={
+            dense
+              ? "flex min-w-0 flex-1 flex-col gap-2.5"
+              : "flex min-w-0 flex-1 flex-col gap-4"
+          }
+        >
           {known ? (
             perPage === "auto" ? (
               <AutoResults
@@ -140,6 +167,8 @@ export function Library({
                 at={at}
                 fields={fields}
                 onPerPage={choose}
+                tileSize={tileSize}
+                onTileSize={setTileSize}
               />
             ) : (
               <PagedResults
@@ -151,6 +180,8 @@ export function Library({
                 size={perPage}
                 fields={fields}
                 onPerPage={choose}
+                tileSize={tileSize}
+                onTileSize={setTileSize}
               />
             )
           ) : null}

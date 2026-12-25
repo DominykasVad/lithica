@@ -2,27 +2,43 @@ import { Link } from "@tanstack/react-router";
 import type { Section, SectionPath } from "@/app/sections";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
 import { librarySearch } from "./search";
+import { TILE_SIZE_LABELS, TILE_SIZES, type TileSize } from "./tileSize";
 
 const LABELS: Record<string, string> = { 50: "50", 100: "100", auto: "Auto load" };
 
-/** How many results there are, links to the other sections, and the list mode. */
+/**
+ * How many results there are, links to the other sections, and the list
+ * controls (tile size on dense lists, and per page).
+ */
 export function ResultsBar({
   total,
   perPage,
   onPerPage,
   q = "",
   others = [],
+  dense = false,
+  tileSize,
+  onTileSize,
 }: {
   total: number | null;
   perPage: PerPage;
   onPerPage(next: PerPage): void;
   q?: string;
   others?: readonly Section[];
+  dense?: boolean;
+  tileSize?: TileSize;
+  onTileSize?(next: TileSize): void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div
+      className={cn(
+        "flex flex-wrap items-center",
+        dense ? "gap-x-3.5 gap-y-1.5" : "gap-3",
+      )}
+    >
       <p className="text-muted-foreground" aria-live="polite">
         {total === null ? (
           "Searching…"
@@ -36,7 +52,10 @@ export function ResultsBar({
       {q.trim() && others.length > 0 ? (
         <nav
           aria-label="Same search in"
-          className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
+          className={cn(
+            "flex flex-wrap items-center gap-2 text-muted-foreground",
+            dense ? "text-sm md:text-xs" : "text-sm",
+          )}
         >
           <span>Same search in</span>
           {others.map((other) => (
@@ -51,23 +70,70 @@ export function ResultsBar({
           ))}
         </nav>
       ) : null}
-      <label className="ml-auto flex items-center gap-2 text-sm">
-        Per page
-        <select
-          value={String(perPage)}
-          onChange={(event) => {
-            const value = event.target.value;
-            onPerPage(value === "auto" ? "auto" : (Number(value) as PerPage));
-          }}
-          className="h-9 rounded-md border border-control-border bg-card px-2 text-foreground"
+      <div
+        className={cn(
+          "ml-auto flex flex-wrap items-center",
+          dense ? "gap-x-3.5 gap-y-1.5" : "gap-3",
+        )}
+      >
+        {dense && tileSize && onTileSize ? (
+          // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
+          <div
+            role="group"
+            aria-label="Tile size"
+            className="flex items-center gap-1.5 text-sm md:text-xs"
+          >
+            <span>Tiles</span>
+            <span className="inline-flex overflow-hidden rounded-md border border-control-border">
+              {TILE_SIZES.map((choice, index) => {
+                const active = tileSize === choice;
+                return (
+                  <button
+                    key={choice}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onTileSize(choice)}
+                    className={cn(
+                      "h-10 cursor-pointer px-3 outline-none focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:h-[26px] md:px-2.5",
+                      index > 0 && "border-control-border border-l",
+                      active
+                        ? "bg-primary font-semibold text-primary-foreground"
+                        : "bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
+                    )}
+                  >
+                    {TILE_SIZE_LABELS[choice]}
+                  </button>
+                );
+              })}
+            </span>
+          </div>
+        ) : null}
+        <label
+          className={cn(
+            "flex items-center gap-1.5",
+            dense ? "text-sm md:text-xs" : "gap-2 text-sm",
+          )}
         >
-          {PER_PAGE_CHOICES.map((choice) => (
-            <option key={choice} value={String(choice)}>
-              {LABELS[String(choice)]}
-            </option>
-          ))}
-        </select>
-      </label>
+          Per page
+          <select
+            value={String(perPage)}
+            onChange={(event) => {
+              const value = event.target.value;
+              onPerPage(value === "auto" ? "auto" : (Number(value) as PerPage));
+            }}
+            className={cn(
+              "rounded-md border border-control-border bg-card px-2 text-foreground",
+              dense ? "h-10 md:h-7" : "h-9",
+            )}
+          >
+            {PER_PAGE_CHOICES.map((choice) => (
+              <option key={choice} value={String(choice)}>
+                {LABELS[String(choice)]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </div>
   );
 }

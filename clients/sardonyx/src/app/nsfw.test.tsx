@@ -250,7 +250,7 @@ describe("a NSFW card's name and creator", () => {
       .setup()
       .click(within(one).getByRole("button", { name: "Show this post" }));
     expect(tile(7)).toHaveTextContent("Velvet Name");
-    expect(tile(7)).toHaveTextContent("by Hidden Maker");
+    expect(tile(7)).toHaveTextContent("Hidden Maker");
   });
 
   it("are shown on a site that does not, the picture still blurred", async () => {
@@ -259,7 +259,7 @@ describe("a NSFW card's name and creator", () => {
     const one = await tileOf();
     expect(blurred(one)).toBe(true);
     expect(one).toHaveTextContent("Velvet Name");
-    expect(one).toHaveTextContent("by Hidden Maker");
+    expect(one).toHaveTextContent("Hidden Maker");
     expect(one).not.toHaveTextContent("NSFW card");
   });
 
