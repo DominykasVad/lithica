@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from lithica import db, search
@@ -113,3 +115,42 @@ def test_auth_dependent_queries_differ_by_user(user_factory, input):
 
     hashes.append(_query_key(executor, input, 1, 1, second))
     assert len(set(hashes)) == 2
+
+
+def test_sort_puts_nulls_last_in_both_directions_and_breaks_ties_by_newest(
+    post_factory,
+):
+    executor = search.Executor(search.configs.PostSearchConfig())
+    post1 = post_factory(id=1)
+    post2 = post_factory(id=2)
+    post3 = post_factory(id=3)
+    post4 = post_factory(id=4)
+    post5 = post_factory(id=5)
+    # posts 1 and 5 have no edit time; posts 2 and 4 share the same edit time
+    post1.last_edit_time = None
+    post2.last_edit_time = datetime(2026, 1, 10)
+    post3.last_edit_time = datetime(2026, 1, 20)
+    post4.last_edit_time = datetime(2026, 1, 10)
+    post5.last_edit_time = None
+    db.session.add_all([post1, post2, post3, post4, post5])
+    db.session.flush()
+
+    _, desc_posts = executor.execute("sort:edit-date", 0, 10)
+    assert desc_posts == [post3, post4, post2, post5, post1]
+
+    _, asc_posts = executor.execute("sort:edit-date,asc", 0, 10)
+    assert asc_posts == [post4, post2, post3, post5, post1]
+
+    # file-less posts have no canvas dimensions: area sort puts them last too
+    post1.canvas_width, post1.canvas_height = None, None
+    post2.canvas_width, post2.canvas_height = 200, 100
+    post3.canvas_width, post3.canvas_height = 400, 300
+    post4.canvas_width, post4.canvas_height = 100, 200
+    post5.canvas_width, post5.canvas_height = None, None
+    db.session.flush()
+
+    _, area_desc = executor.execute("sort:area", 0, 10)
+    assert area_desc == [post3, post4, post2, post5, post1]
+
+    _, area_asc = executor.execute("sort:area,asc", 0, 10)
+    assert area_asc == [post4, post2, post3, post5, post1]

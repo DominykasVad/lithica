@@ -2,15 +2,17 @@ import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUp } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Section } from "@/app/sections";
 import { Button } from "@/components/ui/button";
-import { type Captions, GAP, useTileLayout, withCaptions } from "./layout";
+import type { SortState, SortValue } from "@/search/sort";
+import { useTileLayout } from "./layout";
 import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
 import { BATCH, fetchPosts, type Post } from "./posts";
 import { Failed, NoResults, ResultsBar } from "./ResultsBar";
 import { librarySearch } from "./search";
+import type { TileSize } from "./tileSize";
 
 const PLACEHOLDERS = 12;
 // how long scrolling rests before the position is written into the URL
@@ -43,6 +45,10 @@ export function AutoResults({
   at,
   fields,
   onPerPage,
+  sort,
+  onSort,
+  tileSize,
+  onTileSize,
 }: {
   section: Section;
   q: string;
@@ -51,15 +57,17 @@ export function AutoResults({
   at: number;
   fields: string;
   onPerPage(next: PerPage): void;
+  sort: SortState;
+  onSort(next: SortValue): void;
+  tileSize: TileSize;
+  onTileSize(next: TileSize): void;
 }) {
   const navigate = useNavigate();
   const list = useRef<HTMLDivElement>(null);
-  // The rows' height, fixed for the search (the list needs it before the
-  // rows are drawn): captions for cards when the first batch to arrive has
-  // a card, one line when it has none. That batch is also the one that
-  // gives the total, so the list scrolls to `at` with the height it keeps.
-  const captions = useRef<Captions | null>(null);
-  const tileLayout = useTileLayout(list);
+  const dense = section.kind !== "lorebook";
+  const layout = useTileLayout(list, section.kind, tileSize);
+  const { columns, gap, rowHeight } = layout;
+
   // loading starts with the batch that holds `at` when the list opens
   const [start] = useState(() => Math.floor(at / BATCH));
   const [asked, setAsked] = useState<number[]>(() => [start]);
@@ -87,19 +95,6 @@ export function AutoResults({
     }
   }
   const total = known.current?.total ?? null;
-  // decided in the render that first has a batch, before the list has a
-  // row: the list never holds rows of another height
-  if (captions.current === null) {
-    const first = batches.find((batch) => batch.data !== undefined)?.data;
-    if (first) {
-      captions.current = first.results?.some((post) => post.card || post.lorebook)
-        ? "card"
-        : "plain";
-    }
-  }
-  const layout = withCaptions(tileLayout, captions.current ?? "card");
-  const { columns } = layout;
-  const rowHeight = layout.tileHeight + GAP;
 
   const byIndex = useMemo(() => {
     const found = new Map<number, Post>();
@@ -120,15 +115,13 @@ export function AutoResults({
     overscan: 2,
     scrollMargin,
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured anew when the layout changes
-  useEffect(() => {
-    virtualizer.measure();
-  }, [virtualizer, rowHeight, columns]);
 
   const items = virtualizer.getVirtualItems();
   const scrolled = Math.max(0, (virtualizer.scrollOffset ?? 0) - scrollMargin);
   const firstVisible =
-    rows > 0 ? Math.min(rows - 1, Math.floor(scrolled / rowHeight)) * columns : 0;
+    rows > 0
+      ? Math.min(rows - 1, Math.floor((scrolled + 0.5) / rowHeight)) * columns
+      : 0;
   const viewHeight = virtualizer.scrollRect?.height ?? window.innerHeight;
   const lastVisible =
     rows > 0
@@ -147,14 +140,58 @@ export function AutoResults({
     heading.current = null;
   }
 
+  // Track the layout and anchor post across tile size changes and window resizes.
+  const prevLayout = useRef({ columns, rowHeight });
+  const anchor = useRef(at);
+  const layoutChanged =
+    prevLayout.current.columns !== columns ||
+    prevLayout.current.rowHeight !== rowHeight;
+
+  useEffect(() => {
+    if (layoutChanged) {
+      return;
+    }
+    if (written.current === null) {
+      anchor.current = at;
+    } else if (heading.current === null) {
+      anchor.current = firstVisible;
+    }
+  }, [at, firstVisible, layoutChanged]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure and keep the first visible post in view when the layout changes
+  useLayoutEffect(() => {
+    const prev = prevLayout.current;
+    if (prev.columns === columns && prev.rowHeight === rowHeight) {
+      return;
+    }
+    prevLayout.current = { columns, rowHeight };
+    virtualizer.measure();
+    if (!rows || total === null || written.current === null) {
+      return;
+    }
+    const targetPost = Math.min(anchor.current, total - 1);
+    if (targetPost <= 0) {
+      return;
+    }
+    const newRow = Math.floor(targetPost / columns);
+    const targetOffset = scrollMargin + newRow * rowHeight;
+    if (Math.abs(targetOffset - window.scrollY) < 1) {
+      return;
+    }
+    heading.current = targetOffset;
+    virtualizer.scrollToIndex(newRow, { align: "start" });
+    heading.current = virtualizer.scrollElement?.scrollY ?? targetOffset;
+  }, [virtualizer, rowHeight, columns]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls once per new `at`
   useEffect(() => {
     if (!rows || total === null || at === written.current) {
       return;
     }
     written.current = at;
+    anchor.current = at;
     const row = Math.floor(Math.min(at, total - 1) / columns);
-    const target = at > 0 ? (virtualizer.getOffsetForIndex(row, "start")?.[0] ?? 0) : 0;
+    const target = at > 0 ? scrollMargin + row * rowHeight : 0;
     if (Math.abs(target - scrollOffset) < 1) {
       return;
     }
@@ -245,9 +282,24 @@ export function AutoResults({
         onPerPage={onPerPage}
         q={q}
         others={others}
+        dense={dense}
+        sort={sort}
+        onSort={onSort}
+        tileSize={tileSize}
+        onTileSize={onTileSize}
       />
       {pending ? (
-        <div className="flex flex-wrap" style={{ gap: GAP }}>
+        <div
+          className={dense ? "grid w-full" : "flex flex-wrap"}
+          style={
+            dense
+              ? {
+                  gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                  gap,
+                }
+              : { gap }
+          }
+        >
           {Array.from({ length: PLACEHOLDERS }, (_, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
             <TilePlaceholder key={i} layout={layout} />
@@ -259,15 +311,22 @@ export function AutoResults({
         ref={list}
         data-testid="auto-list"
         className="relative w-full"
-        style={{ height: virtualizer.getTotalSize() }}
+        style={{ height: rows * rowHeight }}
       >
         {items.map((item) => (
           <div
             key={item.key}
-            className="absolute top-0 left-0 flex w-full"
+            className={
+              dense
+                ? "absolute top-0 left-0 grid w-full"
+                : "absolute top-0 left-0 flex w-full"
+            }
             style={{
               height: rowHeight,
-              gap: GAP,
+              gap,
+              ...(dense
+                ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+                : {}),
               transform: `translateY(${item.start - scrollMargin}px)`,
             }}
           >

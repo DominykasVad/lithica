@@ -2,13 +2,16 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
+import { denseLayoutFor, legacyLayoutFor } from "./layout";
 
-// What the tests' window gives the list: 1024 px wide (five columns of
-// 180 px tiles with 20 px between), 768 px high; a row is 332 px.
-const ROW = 332;
-// a row of posts without cards: their caption is one line, not three
-const PLAIN_ROW = 288;
-const COLUMNS = 5;
+// What the tests' window gives the list: 1024 px wide, 768 px high, Large
+// tiles by default (2 columns in Library and Cards; 5 in legacy Lorebooks).
+const MEDIA_LAYOUT = denseLayoutFor(1024, 1024, "media", "large");
+const CARD_LAYOUT = denseLayoutFor(1024, 1024, "card", "large");
+const LEGACY_LAYOUT = legacyLayoutFor(1024, 1024, "card");
+const ROW = MEDIA_LAYOUT.rowHeight;
+const CARD_ROW = CARD_LAYOUT.rowHeight;
+const COLUMNS = MEDIA_LAYOUT.columns;
 
 function params(sent: Sent): URLSearchParams {
   return new URLSearchParams(sent.path.split("?")[1] ?? "");
@@ -110,10 +113,14 @@ function library({
   } as never);
 }
 
-// the requests the app kept: not those it let go of
+// the list requests the app kept: not aborted ones, and not the tag menu's own request
 const postRequests = (sent: Sent[]) =>
   sent.filter(
-    (one) => one.method === "GET" && one.path.startsWith("/posts?") && !one.aborted,
+    (one) =>
+      one.method === "GET" &&
+      one.path.startsWith("/posts?") &&
+      !one.aborted &&
+      params(one).get("fields") !== "id,tags,nsfw",
   );
 
 const offsetsAsked = (sent: Sent[]) =>
@@ -172,7 +179,7 @@ describe("the library", () => {
     );
   });
 
-  it("on a site without cards: no filters and no card field", async () => {
+  it("on a site without cards: no card filters and no card field, Library filters still work", async () => {
     const sent = library({ cards: false });
     renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
@@ -180,10 +187,12 @@ describe("the library", () => {
       "id,kind,type,thumbnailUrl,nsfw",
     );
     expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
-    // a tile without a card: the post's number and its type
-    expect(tiles()[0]).toHaveTextContent("IMAGE");
-    expect(tiles()[0]).toHaveTextContent("Post 1");
+    expect(
+      screen.getByRole("complementary", { name: "Library filters" }),
+    ).toBeInTheDocument();
+    // a tile in Library: no caption and no image badge; accessible name is its post number
+    expect(tiles()[0]).toHaveAccessibleName("Post 1");
+    expect(tiles()[0]).not.toHaveTextContent("IMAGE");
   });
 
   it("shows a card's summary on its tile, and the post without one", async () => {
@@ -194,89 +203,108 @@ describe("the library", () => {
     expect(plain).toHaveTextContent("Post 1");
     expect(plain).toHaveAttribute("href", "/posts/1");
     expect(card).toHaveTextContent("Card 2");
-    expect(card).toHaveTextContent("by ashwyn");
-    expect(card).toHaveTextContent("3 greetings · lorebook 42");
-    expect(card).toHaveTextContent("PNG");
+    expect(card).toHaveTextContent("ashwyn");
+    expect(card).not.toHaveTextContent("greetings");
+    expect(card).not.toHaveTextContent("lorebook");
+    expect(card).not.toHaveTextContent("PNG");
     const picture = card?.querySelector("img");
     expect(picture).toHaveAttribute("loading", "lazy");
-    expect(picture).toHaveAttribute("width", "180");
-    expect(picture).toHaveAttribute("height", "240");
     expect(picture?.getAttribute("src")).toBe(
       new URL("/data/generated-thumbnails/2.jpg", document.baseURI).href,
     );
   });
 
-  it("shows card avatar thumbnails, file-less card badges, and lorebook tiles", async () => {
+  it("shows card avatar thumbnails on Cards and legacy lorebook tiles on Lorebooks", async () => {
     fakeSite({
       "GET /info": { body: { ...INFO, modules: ["cards"], nsfwHidesNames: true } },
-      "GET /posts": {
-        body: {
-          query: "",
-          offset: 0,
-          limit: 100,
-          total: 4,
-          results: [
-            {
-              id: 10,
-              kind: "card",
-              type: null,
-              thumbnailUrl: null,
-              nsfw: false,
-              card: {
-                name: "Fileless Hero",
-                creator: "ashwyn",
-                spec: "v3",
-                format: null,
-                avatar: {
-                  id: 99,
-                  thumbnailUrl: "data/generated-thumbnails/99.jpg",
-                  contentUrl: "data/posts/99.png",
-                  mimeType: "image/png",
+      "GET /posts": (sent: Sent) => {
+        const query = params(sent).get("query") ?? "";
+        if (query.includes("kind:lorebook")) {
+          return {
+            body: {
+              query,
+              offset: 0,
+              limit: 100,
+              total: 3,
+              results: [
+                {
+                  id: 11,
+                  kind: "lorebook",
+                  type: null,
+                  thumbnailUrl: null,
+                  nsfw: false,
+                  card: null,
+                  lorebook: { name: "World Atlas", entryCount: 14 },
                 },
-                greetingCount: 1,
-                lorebookEntryCount: 0,
+                {
+                  id: 12,
+                  kind: "lorebook",
+                  type: null,
+                  thumbnailUrl: null,
+                  nsfw: false,
+                  card: null,
+                  lorebook: { name: "", entryCount: 0 },
+                },
+                {
+                  id: 13,
+                  kind: "lorebook",
+                  type: null,
+                  thumbnailUrl: null,
+                  nsfw: true,
+                  card: null,
+                  lorebook: { name: "Secret Book", entryCount: 7 },
+                },
+              ],
+            },
+          };
+        }
+        return {
+          body: {
+            query,
+            offset: 0,
+            limit: 100,
+            total: 1,
+            results: [
+              {
+                id: 10,
+                kind: "card",
+                type: null,
+                thumbnailUrl: null,
+                nsfw: false,
+                card: {
+                  name: "Fileless Hero",
+                  creator: "ashwyn",
+                  spec: "v3",
+                  format: null,
+                  avatar: {
+                    id: 99,
+                    thumbnailUrl: "data/generated-thumbnails/99.jpg",
+                    contentUrl: "data/posts/99.png",
+                    mimeType: "image/png",
+                  },
+                  greetingCount: 1,
+                  lorebookEntryCount: 0,
+                },
+                lorebook: null,
               },
-              lorebook: null,
-            },
-            {
-              id: 11,
-              kind: "lorebook",
-              type: null,
-              thumbnailUrl: null,
-              nsfw: false,
-              card: null,
-              lorebook: { name: "World Atlas", entryCount: 14 },
-            },
-            {
-              id: 12,
-              kind: "lorebook",
-              type: null,
-              thumbnailUrl: null,
-              nsfw: false,
-              card: null,
-              lorebook: { name: "", entryCount: 0 },
-            },
-            {
-              id: 13,
-              kind: "lorebook",
-              type: null,
-              thumbnailUrl: null,
-              nsfw: true,
-              card: null,
-              lorebook: { name: "Secret Book", entryCount: 7 },
-            },
-          ],
-        },
+            ],
+          },
+        };
       },
     });
-    renderApp("/cards");
-    await waitFor(() => expect(tiles()).toHaveLength(4));
-    const [fileless, book, unnamed, nsfwBook] = tiles();
-    expect(fileless).toHaveTextContent("CARD");
+    const cardsView = renderApp("/cards");
+    await waitFor(() => expect(tiles()).toHaveLength(1));
+    const [fileless] = tiles();
+    expect(fileless).not.toHaveTextContent("CARD");
     expect(fileless).toHaveTextContent("Fileless Hero");
     expect(fileless?.querySelector("img")?.getAttribute("src")).toBe(
       new URL("/data/generated-thumbnails/99.jpg", document.baseURI).href,
     );
+    cardsView.unmount();
+
+    renderApp("/lorebooks");
+    await waitFor(() => expect(tiles()).toHaveLength(3));
+    const [book, unnamed, nsfwBook] = tiles();
     expect(book).toHaveTextContent("LOREBOOK");
     expect(book).toHaveTextContent("World Atlas");
     expect(book).toHaveTextContent("14 entries");
@@ -363,7 +391,7 @@ describe("the per page setting", () => {
     // to auto load: at stays, and the list opens there
     await user.selectOptions(screen.getByLabelText("Per page"), "auto");
     await waitFor(() => expect(offsetsAsked(sent).at(-1)).toBe(100));
-    await waitFor(() => expect(window.scrollY).toBe((150 / COLUMNS) * ROW));
+    await waitFor(() => expect(window.scrollY).toBeCloseTo((150 / COLUMNS) * ROW, 0));
     expect(search(view).at).toBe(150);
     // to pages of 100: the page that holds it
     await user.selectOptions(screen.getByLabelText("Per page"), "100");
@@ -451,21 +479,22 @@ describe("auto load", () => {
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
     // the batch in view, then one ahead
     await waitFor(() => expect(offsetsAsked(sent)).toEqual([0, 100]));
-    // three rows fill the window, two more are drawn ahead: 25 of 100
-    expect(tiles()).toHaveLength(5 * COLUMNS);
+    // two rows fill the 768 px window, two more are drawn ahead: 8 of 100
+    expect(tiles()).toHaveLength(4 * COLUMNS);
     expect(screen.getByText("1 of 1000")).toBeInTheDocument();
 
-    await scrollTo(18 * ROW);
+    const rowAt100 = 100 / COLUMNS;
+    await scrollTo(rowAt100 * ROW);
     await waitFor(() => expect(offsetsAsked(sent)).toEqual([0, 100, 200]));
     await waitFor(() => expect(paths()).toContain("/posts/101"));
     expect(tiles().length).toBeLessThanOrEqual(7 * COLUMNS);
-    expect(screen.getByText(`${18 * COLUMNS + 1} of 1000`)).toBeInTheDocument();
+    expect(screen.getByText(`${rowAt100 * COLUMNS + 1} of 1000`)).toBeInTheDocument();
   });
 
   it("opens at `at`: that batch first, scrolled to; earlier ones when scrolled up to", async () => {
     const sent = library({ total: 1000 });
     renderApp("/library?at=250");
-    await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * ROW));
+    await waitFor(() => expect(window.scrollY).toBeCloseTo((250 / COLUMNS) * ROW, 0));
     expect(offsetsAsked(sent)[0]).toBe(200);
     await waitFor(() => expect(paths()).toContain("/posts/251"));
     // then one batch each way, and nothing before the list got there
@@ -515,13 +544,15 @@ describe("auto load", () => {
     await waitFor(() => expect(offsetsAsked(sent)).toEqual([0, 100]));
     // posts were added meanwhile: the next batch says so
     total = 1500;
-    await scrollTo(18 * ROW);
+    const rowAt100 = 100 / COLUMNS;
+    await scrollTo(rowAt100 * ROW);
     await waitFor(() => expect(offsetsAsked(sent)).toContain(200));
     await waitFor(() =>
-      expect(screen.getByText(`${18 * COLUMNS + 1} of 1500`)).toBeInTheDocument(),
+      expect(screen.getByText(`${rowAt100 * COLUMNS + 1} of 1500`)).toBeInTheDocument(),
     );
-    expect(screen.getByTestId("auto-list").style.height).toBe(
-      `${(1500 / COLUMNS) * ROW}px`,
+    expect(Number.parseFloat(screen.getByTestId("auto-list").style.height)).toBeCloseTo(
+      (1500 / COLUMNS) * ROW,
+      0,
     );
   });
 
@@ -552,17 +583,18 @@ describe("auto load", () => {
     await waitFor(() => expect(offsetsAsked(sent)).toEqual([0, 100]));
     expect(screen.queryByRole("alert")).toBeNull();
     // the failed batch is in the window from here on (an alert only then)
-    await scrollTo(18 * ROW);
+    const rowAt98 = 98 / COLUMNS;
+    await scrollTo(rowAt98 * ROW);
     expect(await screen.findByRole("alert")).toHaveTextContent("Try later.");
     const hrefs = paths;
     // the rows of the first batch are still there
-    expect(hrefs()).toContain("/posts/96");
+    expect(hrefs()).toContain("/posts/99");
     expect(hrefs()).not.toContain("/posts/101");
 
     failing = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(hrefs()).toContain("/posts/101"));
-    expect(hrefs()).toContain("/posts/96");
+    expect(hrefs()).toContain("/posts/99");
     // asked again, once; the rest as scrolled to
     expect(offsetsAsked(sent).filter((offset) => offset === 100)).toHaveLength(2);
     await waitFor(() =>
@@ -597,7 +629,7 @@ describe("auto load", () => {
     await user.click(screen.getByRole("link", { name: "Back to Library" }));
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
     await waitFor(() => expect(search(view).at).toBe(250));
-    await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * ROW));
+    await waitFor(() => expect(window.scrollY).toBeCloseTo((250 / COLUMNS) * ROW, 0));
   });
 });
 
@@ -710,31 +742,36 @@ describe("card filters", () => {
     renderApp(`/cards?q=${encodeURIComponent("sea card-spec:v2 card-greetings:2..4")}`);
     const user = userEvent.setup();
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
+    const sidebar = panel.parentElement as HTMLElement;
     // one set and one custom: both filter
-    const button = screen.getByRole("button", { name: "Filters (2)" });
-    expect(button).toHaveAttribute("aria-controls", panel.id);
+    const button = screen.getByRole("button", { name: "Filters and tags (2)" });
+    expect(button).toHaveAttribute("aria-controls", sidebar.id);
     expect(button).toHaveAttribute("aria-expanded", "false");
     // hidden by the stylesheet below md, a side panel from md on
-    expect(panel).toHaveClass("max-md:hidden");
+    expect(sidebar).toHaveClass("max-md:hidden");
     expect(button).toHaveClass("md:hidden");
 
     await user.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(panel).not.toHaveClass("max-md:hidden");
+    expect(sidebar).not.toHaveClass("max-md:hidden");
     await user.click(button);
-    expect(panel).toHaveClass("max-md:hidden");
+    expect(sidebar).toHaveClass("max-md:hidden");
   });
 
   it("are counted as typed, and the button says none when there are none", async () => {
     library();
     renderApp("/cards?q=sea");
     const user = userEvent.setup();
-    expect(await screen.findByRole("button", { name: "Filters" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Filters and tags" }),
+    ).toBeInTheDocument();
     await user.type(
       screen.getByRole("combobox", { name: "Search query" }),
       " card-format:png",
     );
-    expect(screen.getByRole("button", { name: "Filters (1)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Filters and tags (1)" }),
+    ).toBeInTheDocument();
   });
 
   it("are read from the query text, custom where they cannot show it", async () => {
@@ -745,8 +782,8 @@ describe("card filters", () => {
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
     expect(within(panel).getByRole("checkbox", { name: "V2" })).toBeChecked();
     expect(within(panel).getByRole("checkbox", { name: "V1" })).not.toBeChecked();
-    expect(within(panel).getByRole("radio", { name: "With lorebook" })).toBeChecked();
-    const greetings = within(panel).getByLabelText(/Greetings, at least/);
+    expect(within(panel).getByLabelText("Lorebook")).toHaveValue("yes");
+    const greetings = within(panel).getByLabelText("Greetings");
     expect(greetings).toHaveValue(null);
     expect(greetings.closest("div")).toHaveTextContent("custom");
     // the old Kind control is gone
@@ -772,9 +809,9 @@ describe("card filters", () => {
         "sea  -nsfw card-format:charx card-creator:Ann*Marie",
       ),
     );
-    await user.click(within(panel).getByRole("radio", { name: "Without" }));
+    await user.selectOptions(within(panel).getByLabelText("Lorebook"), "no");
     await waitFor(() => expect(search(view).q).toMatch(/card-lorebook:no$/));
-    const greetings = within(panel).getByLabelText(/Greetings, at least/);
+    const greetings = within(panel).getByLabelText("Greetings");
     await user.type(greetings, "2");
     fireEvent.blur(greetings);
     await waitFor(() => expect(search(view).q).toMatch(/card-greetings:2\.\.$/));
@@ -793,13 +830,16 @@ describe("card filters", () => {
     const lib = renderApp("/library");
     await screen.findByRole("search");
     expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
+    expect(
+      screen.getByRole("complementary", { name: "Library filters" }),
+    ).toBeInTheDocument();
     lib.unmount();
 
     library();
     renderApp("/lorebooks");
     await screen.findByRole("search");
     expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Library filters" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
   });
 });
@@ -957,8 +997,8 @@ describe("sections", () => {
     const user = userEvent.setup();
     const box = await screen.findByRole("combobox", { name: "Search query" });
     await user.type(box, "unsent draft");
-    await user.click(screen.getByRole("button", { name: "Filters" }));
-    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+    await user.click(screen.getByRole("button", { name: "Filters and tags" }));
+    expect(screen.getByRole("button", { name: "Filters and tags" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -978,7 +1018,7 @@ describe("sections", () => {
     );
     await waitFor(() => expect(view.router.state.location.pathname).toBe("/cards"));
     expect(screen.getByRole("combobox", { name: "Search query" })).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Filters and tags" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -1068,56 +1108,46 @@ describe("sections", () => {
 });
 
 describe("the height of rows", () => {
-  const tileHeights = () => tiles().map((tile) => Number.parseFloat(tile.style.height));
-
-  it("in page mode, is a card's caption only for a tile of a card", async () => {
-    pageMode(50);
-    library();
-    renderApp("/library");
-    await waitFor(() => expect(tiles().length).toBe(50));
-    // the even posts are not cards, the odd ones are
-    expect(tileHeights().slice(0, 4)).toEqual([268, 312, 268, 312]);
-  });
-
-  it("in auto load, is one line for a search whose first batch has no card", async () => {
-    library({ total: 1000, cardsFrom: 10_000 });
+  it("in Library, comes from the section and tile size, not the first batch", async () => {
+    library({ total: 1000 });
     renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
     const row = screen.getByTestId("auto-list").firstElementChild as HTMLElement;
-    expect(row.style.height).toBe(`${PLAIN_ROW}px`);
-    expect(screen.getByTestId("auto-list").style.height).toBe(
-      `${(1000 / COLUMNS) * PLAIN_ROW}px`,
+    expect(Number.parseFloat(row.style.height)).toBeCloseTo(ROW, 1);
+    expect(Number.parseFloat(screen.getByTestId("auto-list").style.height)).toBeCloseTo(
+      (1000 / COLUMNS) * ROW,
+      0,
     );
   });
 
-  it("in auto load, opens at `at` with the height it keeps", async () => {
-    const sent = library({ total: 1000, cardsFrom: 300 });
-    renderApp("/library?at=250");
-    await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * PLAIN_ROW));
-    await waitFor(() => expect(paths()).toContain("/posts/251"));
-    // later batches, with cards (from 300 on) or not, change nothing of it
-    await waitFor(() => expect(offsetsAsked(sent)).toEqual([200, 100, 300]));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
-    expect(window.scrollY).toBe((250 / COLUMNS) * PLAIN_ROW);
-    expect(screen.getByTestId("auto-list").style.height).toBe(
-      `${(1000 / COLUMNS) * PLAIN_ROW}px`,
-    );
-  });
-
-  it("in auto load, keeps a card's caption when the first batch has a card", async () => {
+  it("in Cards, includes the one-line caption height", async () => {
     library({ total: 1000 });
     renderApp("/cards?at=250");
-    await waitFor(() => expect(window.scrollY).toBe((250 / COLUMNS) * ROW));
+    await waitFor(() =>
+      expect(window.scrollY).toBeCloseTo((250 / COLUMNS) * CARD_ROW, 0),
+    );
+    expect(Number.parseFloat(screen.getByTestId("auto-list").style.height)).toBeCloseTo(
+      (1000 / COLUMNS) * CARD_ROW,
+      0,
+    );
   });
 
-  it("on a site without cards, is one line", async () => {
+  it("in Lorebooks, keeps the legacy tile height and columns", async () => {
+    library({ total: 1000 });
+    renderApp("/lorebooks");
+    await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
+    expect(Number.parseFloat(screen.getByTestId("auto-list").style.height)).toBe(
+      (1000 / LEGACY_LAYOUT.columns) * LEGACY_LAYOUT.rowHeight,
+    );
+  });
+
+  it("on a site without cards, uses the Library tile height", async () => {
     library({ total: 1000, cards: false });
     renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
-    expect(screen.getByTestId("auto-list").style.height).toBe(
-      `${(1000 / COLUMNS) * PLAIN_ROW}px`,
+    expect(Number.parseFloat(screen.getByTestId("auto-list").style.height)).toBeCloseTo(
+      (1000 / COLUMNS) * ROW,
+      0,
     );
   });
 });

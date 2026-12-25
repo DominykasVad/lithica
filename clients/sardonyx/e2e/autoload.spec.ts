@@ -6,8 +6,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { BULK_COUNT, BULK_TAG } from "./support.ts";
 
-// a row of posts without cards at the tests' 1280 px: 240 + 8 + 20, and 20 between
-const ROW_AT_1280 = 288;
+// a row of Library tiles in default Large at 1280 px: 2 cols across ~1012 px
+// (~500 px wide, 667 px tall, + 12 px gap = ~679 px)
+const ROW_AT_1280 = 700;
 
 /** The "n of total" of the list, and where the window is. */
 async function where(page: Page) {
@@ -27,7 +28,7 @@ test("opens at `at`, and comes back there from a post", async ({ page }) => {
   expect(opened.scrollY).toBeGreaterThan(0);
 
   // scroll a little further, let the place settle into the address
-  await page.evaluate(() => window.scrollBy(0, 700));
+  await page.evaluate(() => window.scrollBy(0, 1000));
   await expect(page).not.toHaveURL(/at=120\b/);
   // the place in the address is the first result in view, once scrolling
   // has rested (a scroll may arrive in steps: wait for the last)
@@ -67,4 +68,71 @@ test("shows the start of the list when scrolled up to it", async ({ page }) => {
   await expect
     .poll(() => first.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
+});
+
+/** Indices (0-based in the page's results) of the tiles in the first row currently in view. */
+async function firstRowInView(page: Page): Promise<number[]> {
+  return page
+    .getByRole("region", { name: "Results" })
+    .locator('a[href^="/posts/"]')
+    .evaluateAll((links) => {
+      const boxes = links.map((link, index) => ({
+        index,
+        rect: link.getBoundingClientRect(),
+      }));
+      const visible = boxes.filter((one) => one.rect.bottom > 1);
+      const first = visible[0];
+      if (!first) {
+        return [];
+      }
+      // tiles on the same visual row share the same top (within 2 px)
+      return visible
+        .filter((one) => Math.abs(one.rect.top - first.rect.top) <= 2)
+        .map((one) => one.index);
+    });
+}
+
+test("page mode keeps the first post in view across resizes and tile size changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/library?q=${BULK_TAG}`);
+  await page.getByLabel("Per page").selectOption("100");
+  const links = page
+    .getByRole("region", { name: "Results" })
+    .locator('a[href^="/posts/"]');
+  await expect(links).toHaveCount(100);
+
+  // scroll down well into the page
+  await page.evaluate(() => window.scrollTo(0, 3000));
+  await expect
+    .poll(() => firstRowInView(page).then((row) => row[0] ?? 0))
+    .toBeGreaterThan(0);
+  const initialRow = await firstRowInView(page);
+  const anchorPost = initialRow[0] as number;
+
+  // resize 1440 -> 1000 px: anchor post stays in the first row in view
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect.poll(() => firstRowInView(page)).toContain(anchorPost);
+
+  // resize back 1000 -> 1440 px: anchor post stays in the first row in view
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(() => firstRowInView(page)).toContain(anchorPost);
+
+  // change tile size via the button's click handler (without scrolling up to it)
+  await page
+    .getByRole("group", { name: "Tile size" })
+    .getByRole("button", { name: "Small" })
+    .evaluate((button) => (button as HTMLButtonElement).click());
+  await expect.poll(() => firstRowInView(page)).toContain(anchorPost);
+
+  // phone portrait -> landscape (390 -> 760 px)
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  await expect
+    .poll(() => firstRowInView(page).then((row) => row[0] ?? 0))
+    .toBeGreaterThan(0);
+  const phoneAnchor = (await firstRowInView(page))[0] as number;
+  await page.setViewportSize({ width: 760, height: 844 });
+  await expect.poll(() => firstRowInView(page)).toContain(phoneAnchor);
 });

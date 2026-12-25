@@ -115,7 +115,7 @@ Settled in phase 5, for `clients/sardonyx`.
 - **Image.** nginx passes `/api/` on as sent (still encoded) and resolves the server at each request; gzip for JSON, JS, CSS and SVG from 1 KB, uploads and downloads sent as stored. Served at the root of its host: no base path; a `BASE_URL` with a path is warned about at start and ignored. Dev stack: the image on port 8082; `pnpm dev` proxies to the stack's client on 8080 (`LITHICA_URL`).
 - **Session.** `sardonyx.session`: sessionStorage, the token expires in 24 h; "remember me": localStorage, 90 days. The session ends on an `InvalidTokenError` only, by its name; a refused privilege (`AuthError`) leaves it. Logout forgets the token here first, then deletes it on the site; a failure there is shown, not fatal.
 - **Look.** Theme light, dark, system or Dracula, per browser (`sardonyx.theme`), applied by `public/theme.js` (no inline script under the CSP). The palette is neutral greys with a red accent from the design reference, with the roles `link`, `macro`, `ok`, `warn` and `header*` for the title bar; components use roles only, and serif is used only in the name. Every theme passes `src/app/palette.test.ts`: text roles reach 4.5:1 on their backgrounds, control edges (`--control-border`) 3:1 (WCAG 1.4.11). Dracula: `.dracula` with `.dark`, destructive `#ff7979`, control edges `#8087a8`. Errors: everything a request throws is an `ApiError` (title, description, status), shown by one component. The design reference in `docs/design/` is read-only, outside lint, the image and CI.
-- **Library.** `/posts` (`/` stays the start page); one URL for both modes, `?q=<query>&at=<offset of the first result>`. "Per page" 50, 100 or Auto load, per browser (`sardonyx.perPage`, default Auto load). A page change or a new search pushes a history entry; scrolling in auto load replaces `at`. Auto load asks 100 at a time, batches aligned to multiples of 100, one query per batch keyed by offset, the batches in the window ±1 asked once scrolling rests 150 ms, the total of the newest answer; the row height is fixed per search from its first batch (cards or not); the place a scroll goes is taken when it is made. Below `sm` the header's pages fold into a menu, below `md` the card filters behind "Filters (n)".
+- **Library.** `/library`, `/cards` and `/lorebooks` (`/` stays the start page, `/posts` redirects); one URL for both modes, `?q=<query>&at=<offset of the first result>`. "Per page" 50, 100 or Auto load, per browser (`sardonyx.perPage`, default Auto load). Tile sizes Small, Medium and Large (default Large), per browser (`sardonyx.tileSize`); columns scale from grid width (`max(2, round((width + gap) / (target + gap)))`, below 640 px 3/2/1). A page change or a new search pushes a history entry; scrolling in auto load replaces `at`. Auto load asks 100 at a time, batches aligned to multiples of 100, one query per batch keyed by offset, the batches in the window ±1 asked once scrolling rests 150 ms, the total of the newest answer; the row height comes from the section and tile size, and size changes or window resizes keep the first visible post in view; the place a scroll goes is taken when it is made. Library and Cards have sorting (written into the search line), filters (type and safety in Library; creator, spec, file, lorebook and greetings in Cards) and a tag menu (up to 40 tags of the first 100 posts, grouped by category, excluded plain tags first, hidden creators omitted under `nsfwHidesNames`). Below `md` the header's pages fold into a menu, and filters and tags fold behind "Filters and tags" / "Filters and tags (n)".
 - **Search.** The query text is the only truth: card filters are read from it and change only their own `card-*` tokens; the creator filter writes spaces as `*` and shows `*` as a space. Completion: the token at the cursor; `<prefix>* sort:usages`, 10, after 150 ms; the tag escaped.
 - **Post page and card text.** URL `?q=&at=&tab=` (q and at are the way back and prev/next; tab replaces). Tags shown once: the post's, by category; the default category has no heading. Card text modes Readable, Source and Styled per browser (`sardonyx.cardText`, default Readable; old "formatted"/"plain" read as readable/source). Markdown without a raw-HTML plugin; images as `[image: alt]`, never loaded; Readable shows HTML as its text. Links show their URL; only http(s) is a link (new tab, `noopener noreferrer nofollow ugc`). Macros `{{…}}` shown as written in the macro role, never replaced. Lorebook URL `?filter=&kind=` (replace; filter once typing rests 300 ms); mode: constant = always active, selective flag + secondary keys = selective, else keyword.
 - **Download.** Fetched with the session, saved as `Content-Disposition` names it, else `<id>.<ext>`; the token goes only to the page's origin; the blob URL is revoked 60 s after the click.
@@ -306,6 +306,8 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-12-22 — 8.1 — Lorebooks is its own section beside Library and Cards (0009 named two).
 - 2026-12-22 — 8.1 — Post addresses stay `/posts/<id>`; only lists have section addresses (links stay independent of kind).
 - 2026-12-23 — look — Neutral greys instead of cream and brown; red only as accent (pictures keep their colours).
+- 2026-12-25 — 8.2a — Tiles stay 3:4; portraits fill them, other shapes show whole (auto load needs rows of one height).
+- 2026-12-25 — 8.2a — The tag menu shows the first 100 posts' tags (stays put while scrolling).
 
 ---
 
@@ -472,7 +474,13 @@ admin; settings per account. Design: decision 0009 (which supersedes 0007) in
 
 - **8.1 Shell with sections:** navigation, and a list per section. A post
   keeps `/posts/<id>` whatever its kind.
-- **8.2 Library section:** a picture-first grid and media page.
+- **8.2a Library and Cards lists:** dense grid, tile sizes, sorting, filters,
+  tag menu.
+- **8.2b Media page:** picture-first, previous and next in the list's order.
+- **8.2c Card page:** details, large picture with gallery, and text side by
+  side on wide windows.
+- **8.2d Lorebooks:** the list as a table (name, entries, tags, date edited)
+  and the lorebook page.
 - **8.3 Settings per account:** per page, theme and Show NSFW, kept on the
   server.
 - **8.4 Release `v0.6.0`.**

@@ -61,6 +61,19 @@ test("search with text and card filters", async ({ page }) => {
   await filters.getByLabel("CHARX").check();
   await expect(results(page).getByText("Tidewarden")).toBeVisible();
   await expect(results(page).getByText("Lantern Signal")).toHaveCount(0);
+
+  // the lorebook dropdown writes card-lorebook:yes / card-lorebook:no
+  await search(page, "e2e_maker");
+  await filters.getByLabel("Lorebook").selectOption("yes");
+  await expect(page.getByRole("search").getByLabel("Search query")).toHaveValue(
+    /card-lorebook:yes/,
+  );
+  await expect(results(page).getByText("Harbour Keeper")).toBeVisible();
+  await filters.getByLabel("Lorebook").selectOption("no");
+  await expect(page.getByRole("search").getByLabel("Search query")).toHaveValue(
+    /card-lorebook:no/,
+  );
+  await expect(results(page).getByText("Harbour Keeper")).toHaveCount(0);
 });
 
 for (const [name, spec, format] of [

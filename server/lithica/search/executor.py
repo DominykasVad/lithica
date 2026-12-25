@@ -152,9 +152,9 @@ class Executor:
                 column, default_order = self.config.sort_columns[sort_token.name]
                 order = _get_order(sort_token.order, default_order)
                 if order == sort_token.SORT_ASC:
-                    db_query = db_query.order_by(column.asc())
+                    db_query = db_query.order_by(column.asc().nulls_last())
                 elif order == sort_token.SORT_DESC:
-                    db_query = db_query.order_by(column.desc())
+                    db_query = db_query.order_by(column.desc().nulls_last())
 
         db_query = self.config.finalize_query(db_query)
         return db_query

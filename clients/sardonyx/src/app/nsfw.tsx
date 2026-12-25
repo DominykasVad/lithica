@@ -133,6 +133,25 @@ export function useNsfwNamesHidden(
   return hidden && info.data?.nsfwHidesNames === true;
 }
 
+/**
+ * Returns a predicate saying whether a given post's names (and creator tags)
+ * are currently hidden under `nsfwHidesNames`. Useful when filtering lists of
+ * posts without calling a hook per post.
+ */
+export function useIsNsfwNamesHidden(): (post: {
+  id?: number;
+  nsfw?: boolean;
+}) => boolean {
+  const { show, revealed } = useNsfwContext();
+  const info = useQuery(infoQuery);
+  const hidesNames = info.data?.nsfwHidesNames === true;
+  return (post) =>
+    hidesNames &&
+    post.nsfw === true &&
+    !show &&
+    !(post.id !== undefined && revealed.has(post.id));
+}
+
 /** How a hidden picture is drawn: blurred past knowing, larger so its edges stay soft. */
 export const BLURRED = "scale-110 blur-2xl";
 
@@ -152,19 +171,30 @@ export function NsfwCover({
   return (
     <div
       className={cn(
-        "absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/40 p-2 text-center",
+        "absolute inset-0 flex flex-col items-center justify-center bg-background/40 text-center",
+        compact ? "gap-1.5 p-1.5" : "gap-2 p-2",
         className,
       )}
       style={style}
     >
-      <span className="inline-flex items-center gap-1 rounded-md bg-card px-2 py-0.5 font-semibold text-card-foreground text-xs">
-        <EyeOff className="size-3.5" aria-hidden />
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 rounded-md bg-card font-semibold text-card-foreground",
+          compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-0.5 text-xs",
+        )}
+      >
+        <EyeOff className={compact ? "size-3" : "size-3.5"} aria-hidden />
         NSFW
       </span>
       <Button
         type="button"
         variant="secondary"
-        size={compact ? "sm" : "default"}
+        size={compact ? "xs" : "default"}
+        className={
+          compact
+            ? "h-auto min-h-10 max-w-full whitespace-normal px-2 py-1 text-[11px] leading-tight md:min-h-0"
+            : undefined
+        }
         onClick={(event) => {
           // a tile's cover is over its link: revealing does not open the post
           event.preventDefault();

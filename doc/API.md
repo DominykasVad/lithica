@@ -1581,6 +1581,9 @@ be of following form:
 | `sort:<style>`    | sort style tokens | sort the results                           |
 | `special:<value>` | special tokens    | filters usually tied to the logged in user |
 
+Entries without a value for a `sort:` column come last in both ascending and
+descending order.
+
 Most of anonymous and named tokens support ranged and composite values that
 take following form:
 

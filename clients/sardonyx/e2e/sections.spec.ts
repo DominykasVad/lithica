@@ -4,7 +4,16 @@
  * matching section.
  */
 import { expect, type Locator, test } from "@playwright/test";
-import { BULK_TAG, cardLorebook, cardPost, logIn, postId } from "./support.ts";
+import { picture } from "./cards.ts";
+import {
+  ADMIN,
+  api,
+  BULK_TAG,
+  cardLorebook,
+  cardPost,
+  logIn,
+  postId,
+} from "./support.ts";
 
 const postTile = (results: Locator, id: number) =>
   results.locator(`a[href="/posts/${id}"], a[href^="/posts/${id}?"]`);
@@ -74,4 +83,82 @@ test("each section shows only its kind and /posts redirects to the matching sect
     "aria-current",
     "page",
   );
+});
+
+async function uploadShape(
+  request: Parameters<typeof api>[0],
+  name: string,
+  seed: number,
+  width: number,
+  height: number,
+  tag: string,
+): Promise<number> {
+  const made = await api(request, "POST", "/posts", {
+    user: ADMIN,
+    multipart: {
+      metadata: JSON.stringify({ safety: "safe", tags: [tag] }),
+      content: {
+        name,
+        mimeType: "image/png",
+        buffer: picture(seed, width, height),
+      },
+    },
+  });
+  if (made.status === 200) {
+    return made.body.id as number;
+  }
+  return postId(request, tag);
+}
+
+test("portrait pictures fill 3:4 tiles and landscape pictures are shown whole", async ({
+  page,
+  request,
+}) => {
+  const tag = "e2e_tile_shapes";
+  const portraitId = await uploadShape(
+    request,
+    "portrait.png",
+    9101,
+    300,
+    400,
+    `${tag}_p`,
+  );
+  const landscapeId = await uploadShape(
+    request,
+    "landscape.png",
+    9102,
+    480,
+    270,
+    `${tag}_l`,
+  );
+  await logIn(page);
+  await page.goto(
+    `/library?q=${encodeURIComponent(`id:${portraitId},${landscapeId}`)}`,
+  );
+
+  const results = page.getByRole("region", { name: "Results" });
+  const portraitImg = postTile(results, portraitId).locator("img");
+  const landscapeImg = postTile(results, landscapeId).locator("img");
+  await expect(portraitImg).toBeVisible();
+  await expect(landscapeImg).toBeVisible();
+
+  await expect
+    .poll(() =>
+      portraitImg.evaluate((img: HTMLImageElement) => ({
+        loaded: img.naturalWidth > 0,
+        fit: getComputedStyle(img).objectFit,
+        opacity: getComputedStyle(img).opacity,
+      })),
+    )
+    .toEqual({ loaded: true, fit: "cover", opacity: "1" });
+
+  await expect
+    .poll(() =>
+      landscapeImg.evaluate((img: HTMLImageElement) => ({
+        loaded: img.naturalWidth > 0,
+        fit: getComputedStyle(img).objectFit,
+        opacity: getComputedStyle(img).opacity,
+      })),
+    )
+    .toEqual({ loaded: true, fit: "contain", opacity: "1" });
 });
