@@ -58,8 +58,8 @@ export function postQuery(id: number, fields: string) {
   });
 }
 
-/** The fields needed to link and preload Previous/Next neighbours. */
-export const NEIGHBOUR_FIELDS = "id,type,fileSize,contentUrl,nsfw";
+/** The fields needed to link, prefetch and preload Previous/Next neighbours. */
+export const NEIGHBOUR_FIELDS = "id,kind,type,fileSize,contentUrl,nsfw";
 
 /** The posts before and after this one in the search it was opened from (by post id). */
 export function aroundQuery(id: number, q: string) {

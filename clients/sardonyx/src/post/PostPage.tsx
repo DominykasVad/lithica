@@ -376,6 +376,7 @@ function PrevNext({
   from,
   aroundSearch,
   fields,
+  hasCards = false,
   dense = false,
   keysDisabled = false,
   currentLoaded = false,
@@ -386,13 +387,14 @@ function PrevNext({
   from: LibrarySearch;
   aroundSearch: string;
   fields: string;
+  hasCards?: boolean;
   dense?: boolean;
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
   const navigate = useNavigate();
   const { prev, next } = useNeighbours(id, search, aroundSearch);
-  usePrefetchNeighbourPosts(prev, next, fields);
+  usePrefetchNeighbourPosts(prev, next, fields, hasCards);
   usePreloadNeighbours(currentLoaded, prev, next, siteUrl);
 
   useEffect(() => {
@@ -1193,6 +1195,7 @@ function Breadcrumb({
   aroundSearch,
   fields,
   from,
+  hasCards = false,
   dense = false,
   heading = false,
   keysDisabled = false,
@@ -1205,6 +1208,7 @@ function Breadcrumb({
   aroundSearch?: string;
   fields?: string;
   from: LibrarySearch;
+  hasCards?: boolean;
   /** dense media/card layout */
   dense?: boolean;
   /** render the post title as the page's h1 (media post layout) */
@@ -1251,6 +1255,7 @@ function Breadcrumb({
           from={from}
           aroundSearch={aroundSearch}
           fields={fields}
+          hasCards={hasCards}
           dense={dense}
           keysDisabled={keysDisabled}
           currentLoaded={currentLoaded}
@@ -1349,6 +1354,7 @@ export function PostPage() {
         aroundSearch={aroundSearch}
         fields={fields}
         from={from}
+        hasCards={hasCards}
         dense={isDense}
         heading={isMedia}
         keysDisabled={fullSize}
