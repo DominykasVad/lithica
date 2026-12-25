@@ -25,6 +25,7 @@ from lithica.model.snapshot import Snapshot
 from lithica.model.tag import Tag, TagImplication, TagName, TagSuggestion
 from lithica.model.tag_category import TagCategory
 from lithica.model.user import PasswordResetToken, User, UserToken
+from lithica.model.user_setting import UserSetting
 
 from lithica.model import util  # isort: skip  (needs the models above)
 from lithica.model.post import add_relation_count  # isort: skip
