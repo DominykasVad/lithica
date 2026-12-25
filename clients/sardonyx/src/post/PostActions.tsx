@@ -148,12 +148,14 @@ function Editor({
   fields,
   postFields,
   canCreateTags,
+  compact = false,
   onDone,
 }: {
   post: Post;
   fields: readonly EditField[];
   postFields: string;
   canCreateTags: boolean;
+  compact?: boolean;
   onDone(): void;
 }) {
   const id = useId();
@@ -209,7 +211,11 @@ function Editor({
       ref={form}
       aria-label={`Edit post ${postId}`}
       onKeyDown={escapeCancels(onDone)}
-      className="flex flex-col gap-4 rounded-xl border bg-card p-4"
+      className={
+        compact
+          ? "flex flex-col gap-3 rounded-md border border-border bg-background p-2.5"
+          : "flex flex-col gap-4 rounded-xl border bg-card p-4"
+      }
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !save.isPending) {
@@ -239,6 +245,11 @@ function Editor({
             multiline
             value={draft.tags}
             onChange={(tags) => setDraft((now) => ({ ...now, tags }))}
+            inputClassName={
+              compact
+                ? "rounded-md px-2.5 py-2 text-base md:text-xs"
+                : "text-base md:text-sm"
+            }
           />
           {canCreateTags ? null : (
             <p className="text-muted-foreground text-xs">
@@ -255,10 +266,10 @@ function Editor({
             onValueChange={(value) =>
               setDraft((now) => ({ ...now, safety: value as Safety }))
             }
-            className="flex flex-wrap gap-4"
+            className="flex flex-wrap gap-x-3 gap-y-1"
           >
             {SAFETIES.map((one) => (
-              <div key={one} className="flex items-center gap-2">
+              <div key={one} className="flex min-h-10 items-center gap-2 md:min-h-0">
                 <RadioGroupItem id={`${id}-${one}`} value={one} />
                 <Label htmlFor={`${id}-${one}`} className="font-normal">
                   {SAFETY_LABELS[one]}
@@ -281,12 +292,16 @@ function Editor({
               setDraft((now) => ({ ...now, source: event.target.value }))
             }
             rows={3}
-            className="w-full rounded-xl border border-control-border bg-card px-3 py-2 text-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={
+              compact
+                ? "w-full rounded-md border border-control-border bg-card px-2.5 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-xs"
+                : "w-full rounded-xl border border-control-border bg-card px-3 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+            }
           />
         </div>
       ) : null}
       {fields.includes("listed") ? (
-        <div className="flex items-center gap-2">
+        <div className="flex min-h-10 items-center gap-2 md:min-h-0">
           <Switch
             id={`${id}-listed`}
             checked={draft.listed}
@@ -308,14 +323,23 @@ function Editor({
       ) : null}
       {reload.isError ? <ApiErrorMessage error={reload.error} /> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={!dirty || save.isPending}>
+        <Button
+          type="submit"
+          disabled={!dirty || save.isPending}
+          className={compact ? "h-10 md:h-7 md:text-xs" : undefined}
+        >
           {save.isPending ? "Saving…" : "Save"}
         </Button>
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onDone}
+          className={compact ? "h-10 md:h-7 md:text-xs" : undefined}
+        >
           Cancel
         </Button>
         {dirty ? null : (
-          <span className="text-muted-foreground text-sm">Nothing changed yet.</span>
+          <span className="text-muted-foreground text-xs">Nothing changed yet.</span>
         )}
       </div>
     </form>
@@ -398,10 +422,16 @@ function DeleteConfirmation({
           variant="destructive"
           disabled={remove.isPending}
           onClick={() => remove.mutate()}
+          className="h-10 md:h-8"
         >
           {remove.isPending ? "Deleting…" : `Delete ${what}`}
         </Button>
-        <Button ref={cancel} variant="outline" onClick={onCancel}>
+        <Button
+          ref={cancel}
+          variant="outline"
+          onClick={onCancel}
+          className="h-10 md:h-8"
+        >
           Cancel
         </Button>
       </div>
@@ -420,6 +450,8 @@ export function PostActions({
   postFields,
   from,
   backTo,
+  compact = false,
+  onShare,
 }: {
   post: Post;
   /** the card's name, for the confirmation of a delete */
@@ -427,6 +459,10 @@ export function PostActions({
   postFields: string;
   from: LibrarySearch;
   backTo: SectionPath;
+  /** dense media-page bar: Edit, Share and Delete side by side */
+  compact?: boolean;
+  /** present when the user may open the Share links dialog from the bar */
+  onShare?(): void;
 }) {
   const can = usePrivileges();
   const fields = editableFields(can);
@@ -446,8 +482,76 @@ export function PostActions({
     returnTo.current = which;
     setOpen(null);
   };
-  if (!fields.length && !canDelete) {
+  if (!fields.length && !canDelete && !onShare) {
     return null;
+  }
+  if (compact) {
+    const showBar = open === null;
+    const compactBtn =
+      "h-10 min-w-0 flex-1 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent";
+    return (
+      <div className="flex flex-col gap-2">
+        {showBar ? (
+          <div className="flex gap-1.5">
+            {fields.length ? (
+              <Button
+                ref={editButton}
+                type="button"
+                variant="outline"
+                aria-label={`Edit ${listed(fields)}`}
+                className={compactBtn}
+                onClick={() => setOpen("edit")}
+              >
+                Edit
+              </Button>
+            ) : null}
+            {onShare ? (
+              <Button
+                type="button"
+                variant="outline"
+                className={compactBtn}
+                onClick={onShare}
+              >
+                Share
+              </Button>
+            ) : null}
+            {canDelete ? (
+              <Button
+                ref={deleteButton}
+                type="button"
+                variant="outline"
+                aria-label="Delete post"
+                className={`${compactBtn} text-destructive hover:text-destructive`}
+                onClick={() => setOpen("delete")}
+              >
+                Delete
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {open === "edit" ? (
+          <Editor
+            key={post.id}
+            post={post}
+            fields={fields}
+            postFields={postFields}
+            canCreateTags={can?.("tags:create") ?? false}
+            compact
+            onDone={() => close("edit")}
+          />
+        ) : null}
+        {open === "delete" ? (
+          <DeleteConfirmation
+            post={post}
+            name={name}
+            postFields={postFields}
+            from={from}
+            backTo={backTo}
+            onCancel={() => close("delete")}
+          />
+        ) : null}
+      </div>
+    );
   }
   return (
     <div className="flex flex-col gap-2">

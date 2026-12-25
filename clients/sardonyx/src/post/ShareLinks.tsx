@@ -9,6 +9,12 @@ import { usePrivileges } from "@/app/privileges";
 import { useAuth } from "@/auth/AuthProvider";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Post } from "./queries";
@@ -146,7 +152,11 @@ export function ShareLinkRow({
           role="alertdialog"
           aria-labelledby={`${id}-title`}
           onKeyDown={(event) => {
-            if (event.key === "Escape" && !revoke.isPending) close();
+            if (event.key === "Escape" && !revoke.isPending) {
+              event.preventDefault();
+              event.stopPropagation();
+              close();
+            }
           }}
           className="flex flex-col gap-2 rounded-xl border border-destructive p-3"
         >
@@ -174,23 +184,62 @@ export function ShareLinkRow({
   );
 }
 
-export function ShareLinks({ post }: { post: Post }) {
+/** Whether the current user may view or create share links for this post. */
+export function useCanShareLinks(post: Post): boolean {
   const { user } = useAuth();
   const can = usePrivileges();
-  if (
-    !post.contentUrl ||
-    !user ||
-    !(
-      can?.("shareLinks:create") ||
-      can?.("shareLinks:list:self") ||
-      can?.("shareLinks:list:any")
-    )
-  )
-    return null;
+  return Boolean(
+    post.contentUrl &&
+      user &&
+      (can?.("shareLinks:create") ||
+        can?.("shareLinks:list:self") ||
+        can?.("shareLinks:list:any")),
+  );
+}
+
+export function ShareLinks({ post }: { post: Post }) {
+  if (!useCanShareLinks(post)) return null;
   return <PostShareLinks key={post.id} post={post} />;
 }
 
-function PostShareLinks({ post }: { post: Post }) {
+/** Modal dialog for share links on the media post page. */
+export function ShareLinksDialog({
+  post,
+  open,
+  onOpenChange,
+}: {
+  post: Post;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="max-h-[85vh] overflow-y-auto"
+        onEscapeKeyDown={(event) => {
+          if (
+            document.querySelector('[data-slot="dialog-content"] [role="alertdialog"]')
+          ) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Share links</DialogTitle>
+        </DialogHeader>
+        {open ? <PostShareLinks key={post.id} post={post} hideHeading /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PostShareLinks({
+  post,
+  hideHeading = false,
+}: {
+  post: Post;
+  hideHeading?: boolean;
+}) {
   const can = usePrivileges();
   const info = useQuery(infoQuery);
   const client = useQueryClient();
@@ -234,7 +283,7 @@ function PostShareLinks({ post }: { post: Post }) {
   const minimum = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   return (
     <section aria-label="Share links" className="flex min-w-0 flex-col gap-3">
-      <h2 className="font-semibold">Share links</h2>
+      {hideHeading ? null : <h2 className="font-semibold">Share links</h2>}
       {list.isError ? <ApiErrorMessage error={list.error} /> : null}
       {mayList && list.isPending ? (
         <p className="text-muted-foreground text-sm">Loading share links…</p>

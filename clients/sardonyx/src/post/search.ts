@@ -6,11 +6,13 @@ export type Kind = (typeof KINDS)[number];
 
 /**
  * Where a post page is: the library's search and place it was opened
- * from (`q`, `at`: the way back, and what previous and next go through),
- * the card viewer's tab, and (for a lorebook post) its entry filter,
- * entry kind and linked-cards offset.
+ * from (`q`, `at`: the way back), the post's 0-based position in those
+ * results (`pos`, for Previous/Next in the search's own order), the card
+ * viewer's tab, and (for a lorebook post) its entry filter, entry kind
+ * and linked-cards offset.
  */
 export interface PostSearch extends LibrarySearch {
+  pos?: number;
   tab?: string;
   filter?: string;
   kind?: Exclude<Kind, "all">;
@@ -47,7 +49,7 @@ export function parseCompare(value: unknown): [number, number] | null {
   return a < b ? [a, b] : [b, a];
 }
 
-function parseVersion(value: unknown): number | undefined {
+function parseNonNegativeInt(value: unknown): number | undefined {
   if (typeof value === "number") {
     return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
   }
@@ -59,6 +61,7 @@ function parseVersion(value: unknown): number | undefined {
 }
 
 export function validatePostSearch(search: Record<string, unknown>): PostSearch {
+  const pos = parseNonNegativeInt(search.pos);
   const tab = typeof search.tab === "string" && search.tab ? search.tab : undefined;
   const filter =
     typeof search.filter === "string" && search.filter ? search.filter : undefined;
@@ -68,11 +71,12 @@ export function validatePostSearch(search: Record<string, unknown>): PostSearch 
   const rawCardsAt = Number(search.cardsAt);
   const cardsAt =
     Number.isSafeInteger(rawCardsAt) && rawCardsAt > 0 ? rawCardsAt : undefined;
-  const version = parseVersion(search.version);
+  const version = parseNonNegativeInt(search.version);
   const pair = parseCompare(search.compare);
   const compare = pair ? formatCompare(pair[0], pair[1]) : undefined;
   return {
     ...validateLibrarySearch(search),
+    pos,
     tab,
     filter,
     kind,

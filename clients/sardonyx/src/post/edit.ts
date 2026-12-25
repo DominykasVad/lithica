@@ -149,10 +149,17 @@ export function savedPost(client: QueryClient, post: Post): void {
   client.invalidateQueries({ queryKey: ["posts"] });
 }
 
-/** A deleted post out of what the app keeps: its page, and every list. */
+/** A deleted post out of what the app keeps: its page, kept neighbours, and every list. */
 export function deletedPost(client: QueryClient, id: number): void {
   client.removeQueries({ queryKey: ["post", id] });
   client.removeQueries({ queryKey: ["card", id] });
+  client.removeQueries({ queryKey: ["post-neighbours"] });
+  client.removeQueries({
+    predicate: (query) =>
+      Array.isArray(query.queryKey) &&
+      query.queryKey[0] === "post" &&
+      query.queryKey[2] === "around",
+  });
   client.setQueriesData<unknown>({ queryKey: ["posts"] }, (old: unknown) =>
     isPostList(old)
       ? {

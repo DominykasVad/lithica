@@ -134,6 +134,16 @@ export function useNsfwNamesHidden(
 }
 
 /**
+ * Returns a predicate saying whether a given post is currently hidden
+ * (NSFW while Show NSFW is off and the post has not been revealed).
+ */
+export function useIsNsfwHidden(): (post: { id?: number; nsfw?: boolean }) => boolean {
+  const { show, revealed } = useNsfwContext();
+  return (post) =>
+    post.nsfw === true && !show && !(post.id !== undefined && revealed.has(post.id));
+}
+
+/**
  * Returns a predicate saying whether a given post's names (and creator tags)
  * are currently hidden under `nsfwHidesNames`. Useful when filtering lists of
  * posts without calling a hook per post.

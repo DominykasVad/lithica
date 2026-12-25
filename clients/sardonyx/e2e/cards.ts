@@ -235,3 +235,98 @@ export function zipBomb(): Buffer {
     { name: "assets/other/zeros.bin", data: Buffer.alloc(10 * 1024 * 1024) },
   ]);
 }
+
+/**
+ * A minimal baseline grayscale JPEG with raw pixel dimensions `width x height`
+ * and an EXIF Orientation=6 (90° CW) tag, so browsers display it upright at
+ * `height x width`. Each `seed` makes a distinct file checksum via a COM chunk.
+ */
+export function jpegOrientation6(seed: number, width = 1600, height = 900): Buffer {
+  const comment = Buffer.from(`lithica-e2e-${seed}`, "ascii");
+  const com = Buffer.alloc(4 + comment.length);
+  com[0] = 0xff;
+  com[1] = 0xfe;
+  com.writeUInt16BE(2 + comment.length, 2);
+  comment.copy(com, 4);
+
+  // EXIF APP1: big-endian TIFF header + 1 IFD0 entry (Orientation = 6)
+  const app1 = Buffer.from([
+    0xff,
+    0xe1,
+    0x00,
+    0x22,
+    0x45,
+    0x78,
+    0x69,
+    0x66,
+    0x00,
+    0x00, // "Exif\0\0"
+    0x4d,
+    0x4d,
+    0x00,
+    0x2a,
+    0x00,
+    0x00,
+    0x00,
+    0x08, // MM, 42, offset 8
+    0x00,
+    0x01, // 1 entry
+    0x01,
+    0x12,
+    0x00,
+    0x03,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x06,
+    0x00,
+    0x00, // Orientation=6
+    0x00,
+    0x00,
+    0x00,
+    0x00, // next IFD = 0
+  ]);
+
+  const dqt = Buffer.concat([
+    Buffer.from([0xff, 0xdb, 0x00, 0x43, 0x00]),
+    Buffer.alloc(64, 0x10),
+  ]);
+
+  const sof0 = Buffer.alloc(13);
+  sof0[0] = 0xff;
+  sof0[1] = 0xc0;
+  sof0.writeUInt16BE(11, 2);
+  sof0[4] = 8; // precision
+  sof0.writeUInt16BE(height, 5);
+  sof0.writeUInt16BE(width, 7);
+  sof0[9] = 1; // 1 component (Y)
+  sof0[10] = 1;
+  sof0[11] = 0x11;
+  sof0[12] = 0;
+
+  const dhtDc = Buffer.from([
+    0xff, 0xc4, 0x00, 0x14, 0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00,
+  ]);
+  const dhtAc = Buffer.from([
+    0xff, 0xc4, 0x00, 0x14, 0x10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00,
+  ]);
+  const sos = Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00]);
+
+  const mcus = Math.ceil(width / 8) * Math.ceil(height / 8);
+  const scan = Buffer.alloc(Math.ceil((mcus * 2) / 8), 0x00);
+
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    com,
+    app1,
+    dqt,
+    sof0,
+    dhtDc,
+    dhtAc,
+    sos,
+    scan,
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}

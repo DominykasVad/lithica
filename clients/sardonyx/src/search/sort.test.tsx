@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
-import { readSort, writeSort } from "./sort";
+import { hasRandomSort, readSort, writeSort } from "./sort";
 
 describe("sort query tokens", () => {
   it("reads every known choice and defaults to Newest", () => {
@@ -43,6 +43,15 @@ describe("sort query tokens", () => {
     expect(writeSort("sort:id,asc coastal", "")).toBe("coastal");
     expect(writeSort("coastal sort:score sort:area -nsfw", "")).toBe("coastal -nsfw");
     expect(writeSort("coastal  -nsfw", "")).toBe("coastal  -nsfw");
+  });
+
+  it("detects sort:random with any case, direction, or negation", () => {
+    expect(hasRandomSort("")).toBe(false);
+    expect(hasRandomSort("coastal sort:id,asc")).toBe(false);
+    expect(hasRandomSort("sort:random")).toBe(true);
+    expect(hasRandomSort("coastal SORT:RANDOM kind:media")).toBe(true);
+    expect(hasRandomSort("sort:random,asc")).toBe(true);
+    expect(hasRandomSort("-sort:random")).toBe(true);
   });
 });
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Download } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { API_BASE_URL } from "@/api/client";
 import { infoQuery, useModules } from "@/app/info";
 import {
@@ -27,6 +27,7 @@ import { CardsOnly } from "@/components/CardsOnly";
 import { Button } from "@/components/ui/button";
 import { formatSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { writeReturnAt } from "@/library/returnAt";
 import type { LibrarySearch } from "@/library/search";
 import { writeFilter } from "@/search/cardFilters";
 import { escapeValue } from "@/search/query";
@@ -42,9 +43,15 @@ import { CardExportDialog } from "./CardExportDialog";
 import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
+import { MediaPicture } from "./MediaPicture";
+import {
+  neighbourSearch,
+  useNeighbours,
+  usePrefetchNeighbourPosts,
+  usePreloadNeighbours,
+} from "./neighbours";
 import { PostActions } from "./PostActions";
 import {
-  aroundQuery,
   type Card,
   cardDocumentVersionQuery,
   cardQuery,
@@ -53,8 +60,9 @@ import {
   postFields,
   postQuery,
 } from "./queries";
-import { ShareLinks } from "./ShareLinks";
+import { ShareLinks, ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
 import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
+import { UsedIn } from "./UsedIn";
 
 // The URLs of the API, which may be relative to the site: resolved against
 // where the app is, never against the page.
@@ -107,13 +115,19 @@ function Picture({
   post,
   avatar,
   title,
+  onFullSizeChange,
 }: {
   post: Post;
   avatar?: Card["avatar"];
   title: string;
+  onFullSizeChange?(full: boolean): void;
 }) {
   const [full, setFull] = useState(false);
   const { hidden, reveal } = useNsfwHidden(post);
+  useEffect(() => {
+    onFullSizeChange?.(full);
+    return () => onFullSizeChange?.(false);
+  }, [full, onFullSizeChange]);
   const media = avatar
     ? {
         isVideo: Boolean(avatar.mimeType?.startsWith("video/") && avatar.contentUrl),
@@ -200,11 +214,14 @@ function TagGroups({
   tags,
   to,
   hideCreators,
+  compact = false,
 }: {
   tags: NonNullable<Post["tags"]>;
   to: SectionPath;
   /** a NSFW card's creator is hidden: the `creator` category is left out */
   hideCreators: boolean;
+  /** dense media-column style */
+  compact?: boolean;
 }) {
   const categories = useQuery(categoriesQuery);
   // in the categories' order once the site has said it (or could not)
@@ -230,16 +247,32 @@ function TagGroups({
     .filter((group) => group.tags.length > 0)
     .filter((group) => !(hideCreators && group.name === CREATOR_CATEGORY));
   if (!groups.length) {
-    return <p className="text-muted-foreground text-sm">No tags.</p>;
+    return (
+      <p className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}>
+        No tags.
+      </p>
+    );
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col", compact ? "gap-2" : "gap-3")}>
       {groups.map((group) => (
         <section
           key={group.name}
           aria-label={group.isDefault ? "Tags" : `Tags: ${group.name || "no category"}`}
         >
-          {group.isDefault ? null : (
+          {group.isDefault ? null : compact ? (
+            <h3 className="mb-1 flex items-center gap-1.5 font-normal text-[11px] text-muted-foreground">
+              {group.color ? (
+                <span
+                  aria-hidden
+                  data-color={group.color}
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: group.color }}
+                />
+              ) : null}
+              {group.name || "no category"}
+            </h3>
+          ) : (
             <h3 className="mb-1.5 flex items-center gap-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
               {group.color ? (
                 <span
@@ -252,23 +285,34 @@ function TagGroups({
               {group.name || "no category"}
             </h3>
           )}
-          <ul className="flex flex-wrap gap-1.5">
+          <ul className={cn("flex flex-wrap", compact ? "gap-1" : "gap-1.5")}>
             {group.tags.map((tag) => {
               const name = tag.names?.[0] ?? "";
               return (
-                <li key={name}>
+                <li key={name} className="max-w-full">
                   <Link
                     to={to}
                     search={{ q: escapeValue(name) }}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
+                    className={
+                      compact
+                        ? "inline-flex min-h-10 max-w-full items-center gap-1 rounded-[5px] bg-secondary px-2 py-1 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
+                        : "inline-flex max-w-full items-center gap-1.5 rounded-2xl bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
+                    }
                     style={
-                      group.color
+                      !compact && group.color
                         ? { boxShadow: `inset 3px 0 0 ${group.color}` }
                         : undefined
                     }
                   >
-                    {name}
-                    <span className="text-muted-foreground text-xs">{tag.usages}</span>
+                    <span className="min-w-0 wrap-anywhere">{name}</span>{" "}
+                    <span
+                      className={cn(
+                        "shrink-0 text-muted-foreground",
+                        compact ? "text-[11px]" : "text-xs",
+                      )}
+                    >
+                      {tag.usages}
+                    </span>
                   </Link>
                 </li>
               );
@@ -315,6 +359,46 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function MediaFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+/** Dense label-left, value-right facts for media posts (dimensions + file size on one line). */
+function MediaFacts({ post }: { post: Post }) {
+  const created = formatDate(post.creationTime);
+  const edited = formatDate(post.lastEditTime);
+  const sizeParts = [
+    post.canvasWidth && post.canvasHeight
+      ? `${post.canvasWidth} × ${post.canvasHeight}`
+      : null,
+    post.fileSize != null ? formatSize(post.fileSize) : null,
+  ].filter(Boolean);
+  return (
+    <section aria-label="Facts" className="py-2.5">
+      <dl className="flex flex-col gap-1">
+        {sizeParts.length ? (
+          <MediaFact label="Size">{sizeParts.join(", ")}</MediaFact>
+        ) : null}
+        <MediaFact label="Safety">{post.safety ?? "unknown"}</MediaFact>
+        <MediaFact label="Listed">{post.listed === false ? "No" : "Yes"}</MediaFact>
+        <MediaFact label="Uploaded by">{post.user?.name ?? "Anonymous"}</MediaFact>
+        {created ? <MediaFact label="Uploaded">{created}</MediaFact> : null}
+        {edited ? <MediaFact label="Last edited">{edited}</MediaFact> : null}
+        {post.source?.trim() ? (
+          <MediaFact label="Source">
+            <Source source={post.source} />
+          </MediaFact>
+        ) : null}
+      </dl>
+    </section>
+  );
+}
+
 function Facts({ post }: { post: Post }) {
   const created = formatDate(post.creationTime);
   const edited = formatDate(post.lastEditTime);
@@ -344,81 +428,131 @@ function Facts({ post }: { post: Post }) {
   );
 }
 
-// a key typed into a field is the field's; arrows in a tab list are the tabs'
-function typingIn(target: EventTarget | null): boolean {
+// a key typed into a field, video, tab list or open dialog belongs there
+function ignoreArrows(target: EventTarget | null): boolean {
+  if (
+    document.querySelector("[role=dialog], [role=alertdialog], dialog[open]") !== null
+  ) {
+    return true;
+  }
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.tagName === "VIDEO") {
+    return true;
+  }
   if (!(target instanceof HTMLElement)) {
     return false;
   }
   return (
     target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
-    target.closest("[role=tablist], [role=radiogroup], [role=listbox], [role=menu]") !==
-      null
+    ["INPUT", "TEXTAREA", "SELECT", "VIDEO"].includes(target.tagName) ||
+    target.closest(
+      "video, [role=tablist], [role=radiogroup], [role=listbox], [role=menu], [role=dialog], [role=alertdialog], dialog[open]",
+    ) !== null
   );
 }
 
 /** Links to the post before and after in the search, and the arrow keys. */
 function PrevNext({
   id,
+  section,
+  search,
   from,
   aroundSearch,
+  fields,
+  dense = false,
+  keysDisabled = false,
+  currentLoaded = false,
 }: {
   id: number;
+  section: Section;
+  search: PostSearch;
   from: LibrarySearch;
   aroundSearch: string;
+  fields: string;
+  dense?: boolean;
+  keysDisabled?: boolean;
+  currentLoaded?: boolean;
 }) {
   const navigate = useNavigate();
-  const around = useQuery(aroundQuery(id, aroundSearch));
-  const prev = around.data?.prev?.id;
-  const next = around.data?.next?.id;
+  const { prev, next } = useNeighbours(id, search, aroundSearch);
+  usePrefetchNeighbourPosts(prev, next, fields);
+  usePreloadNeighbours(currentLoaded, prev, next, siteUrl);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
+        keysDisabled ||
         event.defaultPrevented ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey ||
-        typingIn(event.target)
+        ignoreArrows(event.target)
       ) {
         return;
       }
-      const to =
+      const target =
         event.key === "ArrowLeft"
           ? prev
           : event.key === "ArrowRight"
             ? next
             : undefined;
-      if (to !== undefined) {
+      if (target?.post.id !== undefined) {
         event.preventDefault();
-        navigate({ to: "/posts/$id", params: { id: String(to) }, search: from });
+        if (target.pos !== undefined) {
+          writeReturnAt(section.to, from.q ?? "", target.pos);
+        }
+        navigate({
+          to: "/posts/$id",
+          params: { id: String(target.post.id) },
+          search: neighbourSearch(from, target.pos),
+          replace: true,
+        });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prev, next, navigate, from]);
+  }, [prev, next, navigate, from, section.to, keysDisabled]);
 
-  const pill =
-    "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
+  const remember = (event: MouseEvent<HTMLAnchorElement>, pos: number | undefined) => {
+    if (
+      pos !== undefined &&
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      writeReturnAt(section.to, from.q ?? "", pos);
+    }
+  };
+
+  const pill = dense
+    ? "inline-flex min-h-10 items-center gap-1 rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]"
+    : "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
   return (
     <span className="ml-auto flex gap-2">
-      {prev !== undefined ? (
+      {prev?.post.id !== undefined ? (
         <Link
           to="/posts/$id"
-          params={{ id: String(prev) }}
-          search={from}
+          params={{ id: String(prev.post.id) }}
+          search={neighbourSearch(from, prev.pos)}
+          replace
+          onClick={(event) => remember(event, prev.pos)}
           className={pill}
         >
           <ArrowLeft className="size-3.5" aria-hidden />
           Previous
         </Link>
       ) : null}
-      {next !== undefined ? (
+      {next?.post.id !== undefined ? (
         <Link
           to="/posts/$id"
-          params={{ id: String(next) }}
-          search={from}
+          params={{ id: String(next.post.id) }}
+          search={neighbourSearch(from, next.pos)}
+          replace
+          onClick={(event) => remember(event, next.pos)}
           className={pill}
         >
           Next
@@ -433,11 +567,13 @@ function DownloadButton({
   post,
   card,
   hideName = false,
+  compact = false,
   className,
 }: {
   post: Post;
   card: Card | null;
   hideName?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
   const id = post.id ?? 0;
@@ -455,15 +591,21 @@ function DownloadButton({
       ? `Download ${card.name}.${card.format ?? "png"}`
       : card
         ? "Download the card"
-        : "Download the original";
+        : compact
+          ? "Download original"
+          : "Download the original";
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Button
-        className="h-11 rounded-xl"
+        className={
+          compact
+            ? "h-10 rounded-md font-semibold text-sm md:h-[30px] md:text-[13px]"
+            : "h-11 rounded-xl"
+        }
         disabled={save.isPending || !post.contentUrl}
         onClick={() => save.mutate()}
       >
-        <Download />
+        {compact ? null : <Download />}
         <span className="truncate">{label}</span>
       </Button>
       {save.isError ? <ApiErrorMessage error={save.error} /> : null}
@@ -588,6 +730,7 @@ function CardParts({
   onTab,
   from,
   section,
+  onFullSizeChange,
 }: {
   post: Post;
   fields: string;
@@ -595,6 +738,7 @@ function CardParts({
   onTab(tab: string): void;
   from: LibrarySearch;
   section: Section;
+  onFullSizeChange(full: boolean): void;
 }) {
   const id = post.id ?? 0;
   const param = String(id);
@@ -784,11 +928,13 @@ function CardParts({
 
   return (
     <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+      <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
         <Picture
+          key={post.id}
           post={post}
           avatar={card.data.avatar}
           title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
+          onFullSizeChange={onFullSizeChange}
         />
         <CardHeader
           card={card.data}
@@ -894,7 +1040,7 @@ function LorebookLayout({
 
   return (
     <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="flex flex-col gap-5 lg:w-[340px] lg:shrink-0">
+      <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
         <PostActions
           post={post}
           name={namesHidden ? null : post.lorebook?.name || null}
@@ -996,35 +1142,141 @@ function PostDetails({
   );
 }
 
+function MediaLayout({
+  post,
+  title,
+  fields,
+  from,
+  section,
+  hasCards,
+  onFullSizeChange,
+  onLoaded,
+}: {
+  post: Post;
+  title: string;
+  fields: string;
+  from: LibrarySearch;
+  section: Section;
+  hasCards: boolean;
+  onFullSizeChange(full: boolean): void;
+  onLoaded(): void;
+}) {
+  const canShare = useCanShareLinks(post);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  return (
+    <div className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start">
+      <aside
+        aria-label="Details"
+        className="flex w-full min-w-0 flex-col rounded-md bg-card px-2.5 lg:w-[240px] lg:shrink-0"
+      >
+        <MediaFacts post={post} />
+        <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
+          <DownloadButton post={post} card={null} compact />
+          <PostActions
+            post={post}
+            name={null}
+            postFields={fields}
+            from={from}
+            backTo={section.to}
+            compact
+            onShare={canShare ? () => setShareOpen(true) : undefined}
+          />
+          {canShare ? (
+            <ShareLinksDialog
+              post={post}
+              open={shareOpen}
+              onOpenChange={setShareOpen}
+            />
+          ) : null}
+        </div>
+        <UsedIn postId={post.id ?? 0} hasCards={hasCards} />
+        <div className="flex flex-col gap-2 border-border border-t py-2.5">
+          <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
+          <TagGroups
+            tags={post.tags ?? []}
+            to={section.to}
+            hideCreators={false}
+            compact
+          />
+        </div>
+      </aside>
+      <MediaPicture
+        key={post.id}
+        post={post}
+        title={title}
+        onFullSizeChange={onFullSizeChange}
+        onLoaded={onLoaded}
+      />
+    </div>
+  );
+}
+
 function Breadcrumb({
   title,
   id,
   section,
+  search,
   aroundSearch,
+  fields,
   from,
+  heading = false,
+  keysDisabled = false,
+  currentLoaded = false,
 }: {
   title: string;
   id: number | null;
   section: Section | null;
+  search?: PostSearch;
   aroundSearch?: string;
+  fields?: string;
   from: LibrarySearch;
+  /** render the post title as the page's h1 (media post layout) */
+  heading?: boolean;
+  keysDisabled?: boolean;
+  currentLoaded?: boolean;
 }) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
+      className={
+        heading
+          ? "flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground"
+          : "mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
+      }
     >
       <Link
         to={section ? section.to : "/posts"}
         search={from}
-        className="text-link underline-offset-4 hover:underline"
+        className={cn(
+          "text-link underline-offset-4 hover:underline",
+          heading && "inline-flex min-h-10 items-center md:min-h-0 md:py-0.5",
+        )}
       >
         {section ? `Back to ${section.name}` : "Back"}
       </Link>
       <span aria-hidden>/</span>
-      <span>{title}</span>
-      {id !== null && aroundSearch !== undefined ? (
-        <PrevNext id={id} from={from} aroundSearch={aroundSearch} />
+      {heading ? (
+        <h1 className="min-w-0 flex-1 font-normal text-foreground">{title}</h1>
+      ) : (
+        <span>{title}</span>
+      )}
+      {id !== null &&
+      section !== null &&
+      search !== undefined &&
+      aroundSearch !== undefined &&
+      fields !== undefined ? (
+        <PrevNext
+          id={id}
+          section={section}
+          search={search}
+          from={from}
+          aroundSearch={aroundSearch}
+          fields={fields}
+          dense={heading}
+          keysDisabled={keysDisabled}
+          currentLoaded={currentLoaded}
+        />
       ) : null}
     </nav>
   );
@@ -1038,6 +1290,12 @@ export function PostPage() {
   const from = fromLibrary(search);
   const id = Number(param);
   const valid = Number.isSafeInteger(id) && id > 0;
+  const [fullSizePostId, setFullSizePostId] = useState<number | null>(null);
+  const [loadedPostId, setLoadedPostId] = useState<number | null>(null);
+  const fullSize = fullSizePostId === id;
+  const onFullSizeChange = (full: boolean) => setFullSizePostId(full ? id : null);
+  const onLoaded = () => setLoadedPostId(id);
+
   const info = useQuery(infoQuery);
   const modules = useModules();
   const hasCards = modules.includes("cards");
@@ -1095,14 +1353,26 @@ export function PostPage() {
   const section = sectionOfPost(data, modules);
   const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
   const hasCard = hasCards && data.card != null;
+  const isMedia = !isLorebook && !hasCard;
   return (
-    <main className="mx-auto max-w-[1360px] px-4 py-6 sm:px-8">
+    <main
+      className={
+        isMedia
+          ? "flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs"
+          : "mx-auto max-w-[1360px] px-4 py-6 sm:px-8"
+      }
+    >
       <Breadcrumb
         title={title}
         id={id}
         section={section}
+        search={search}
         aroundSearch={aroundSearch}
+        fields={fields}
         from={from}
+        heading={isMedia}
+        keysDisabled={fullSize}
+        currentLoaded={loadedPostId === id}
       />
       {isLorebook ? (
         <CardsOnly>
@@ -1124,27 +1394,20 @@ export function PostPage() {
             onTab={onTab}
             from={from}
             section={section}
+            onFullSizeChange={onFullSizeChange}
           />
         </CardsOnly>
       ) : (
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-          <div className="flex min-w-0 flex-1 justify-center">
-            <Picture post={data} title={title} />
-          </div>
-          <aside className="flex flex-col gap-5 lg:w-80 lg:shrink-0">
-            <h1 className="font-semibold text-3xl">{title}</h1>
-            <DownloadButton post={data} card={null} />
-            <PostActions
-              post={data}
-              name={null}
-              postFields={fields}
-              from={from}
-              backTo={section.to}
-            />
-            <ShareLinks post={data} />
-            <PostDetails post={data} sectionTo={section.to} hideCreators={false} />
-          </aside>
-        </div>
+        <MediaLayout
+          post={data}
+          title={title}
+          fields={fields}
+          from={from}
+          section={section}
+          hasCards={hasCards}
+          onFullSizeChange={onFullSizeChange}
+          onLoaded={onLoaded}
+        />
       )}
     </main>
   );
