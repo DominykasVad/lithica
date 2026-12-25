@@ -175,7 +175,7 @@ describe("the library", () => {
     );
   });
 
-  it("on a site without cards: no filters and no card field", async () => {
+  it("on a site without cards: no card filters and no card field, Library filters still work", async () => {
     const sent = library({ cards: false });
     renderApp("/library");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
@@ -183,7 +183,9 @@ describe("the library", () => {
       "id,kind,type,thumbnailUrl,nsfw",
     );
     expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
+    expect(
+      screen.getByRole("complementary", { name: "Library filters" }),
+    ).toBeInTheDocument();
     // a tile in Library: no caption and no image badge; accessible name is its post number
     expect(tiles()[0]).toHaveAccessibleName("Post 1");
     expect(tiles()[0]).not.toHaveTextContent("IMAGE");
@@ -736,19 +738,20 @@ describe("card filters", () => {
     renderApp(`/cards?q=${encodeURIComponent("sea card-spec:v2 card-greetings:2..4")}`);
     const user = userEvent.setup();
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
+    const sidebar = panel.parentElement as HTMLElement;
     // one set and one custom: both filter
     const button = screen.getByRole("button", { name: "Filters (2)" });
-    expect(button).toHaveAttribute("aria-controls", panel.id);
+    expect(button).toHaveAttribute("aria-controls", sidebar.id);
     expect(button).toHaveAttribute("aria-expanded", "false");
     // hidden by the stylesheet below md, a side panel from md on
-    expect(panel).toHaveClass("max-md:hidden");
+    expect(sidebar).toHaveClass("max-md:hidden");
     expect(button).toHaveClass("md:hidden");
 
     await user.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(panel).not.toHaveClass("max-md:hidden");
+    expect(sidebar).not.toHaveClass("max-md:hidden");
     await user.click(button);
-    expect(panel).toHaveClass("max-md:hidden");
+    expect(sidebar).toHaveClass("max-md:hidden");
   });
 
   it("are counted as typed, and the button says none when there are none", async () => {
@@ -771,8 +774,8 @@ describe("card filters", () => {
     const panel = await screen.findByRole("complementary", { name: "Card filters" });
     expect(within(panel).getByRole("checkbox", { name: "V2" })).toBeChecked();
     expect(within(panel).getByRole("checkbox", { name: "V1" })).not.toBeChecked();
-    expect(within(panel).getByRole("radio", { name: "With lorebook" })).toBeChecked();
-    const greetings = within(panel).getByLabelText(/Greetings, at least/);
+    expect(within(panel).getByLabelText("Lorebook")).toHaveValue("yes");
+    const greetings = within(panel).getByLabelText("Greetings");
     expect(greetings).toHaveValue(null);
     expect(greetings.closest("div")).toHaveTextContent("custom");
     // the old Kind control is gone
@@ -798,9 +801,9 @@ describe("card filters", () => {
         "sea  -nsfw card-format:charx card-creator:Ann*Marie",
       ),
     );
-    await user.click(within(panel).getByRole("radio", { name: "Without" }));
+    await user.selectOptions(within(panel).getByLabelText("Lorebook"), "no");
     await waitFor(() => expect(search(view).q).toMatch(/card-lorebook:no$/));
-    const greetings = within(panel).getByLabelText(/Greetings, at least/);
+    const greetings = within(panel).getByLabelText("Greetings");
     await user.type(greetings, "2");
     fireEvent.blur(greetings);
     await waitFor(() => expect(search(view).q).toMatch(/card-greetings:2\.\.$/));
@@ -819,13 +822,16 @@ describe("card filters", () => {
     const lib = renderApp("/library");
     await screen.findByRole("search");
     expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
+    expect(
+      screen.getByRole("complementary", { name: "Library filters" }),
+    ).toBeInTheDocument();
     lib.unmount();
 
     library();
     renderApp("/lorebooks");
     await screen.findByRole("search");
     expect(screen.queryByRole("complementary", { name: "Card filters" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Library filters" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
   });
 });

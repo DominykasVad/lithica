@@ -1,15 +1,15 @@
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
+import { Select } from "@/components/Select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { cn } from "@/lib/utils";
 import {
   type Control,
   type FilterName,
   type FilterValues,
   FORMATS,
   type Format,
+  type Lorebook,
   readFilters,
   SPECS,
   type Spec,
@@ -18,43 +18,25 @@ import {
 
 function Custom({ control }: { control: Control<unknown> }) {
   return control.state === "custom" ? (
-    <span className="ml-2 rounded bg-macro px-1.5 font-normal text-macro-foreground text-xs">
+    <span className="w-fit rounded bg-macro px-1 font-normal text-[11px] text-macro-foreground">
       custom
     </span>
   ) : null;
 }
 
-function Group({
-  legend,
-  control,
-  children,
-}: {
-  legend: string;
-  control: Control<unknown>;
-  children: ReactNode;
-}) {
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1.5 font-semibold text-sm">
-        {legend}
-        <Custom control={control} />
-      </legend>
-      {children}
-    </fieldset>
-  );
-}
-
-/** A text field that writes its filter when it is left or Enter is pressed. */
+/** A compact row text field that writes its filter on blur or Enter. */
 function TextFilter({
   label,
   control,
   shown,
+  placeholder,
   type = "text",
   onCommit,
 }: {
   label: string;
   control: Control<unknown>;
   shown: string;
+  placeholder: string;
   type?: "text" | "number";
   onCommit(text: string): void;
 }) {
@@ -72,28 +54,30 @@ function TextFilter({
     }
   };
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="font-semibold text-sm">
+    <>
+      <label htmlFor={id} className="text-muted-foreground">
         {label}
-        <Custom control={control} />
       </label>
-      <Input
-        id={id}
-        type={type}
-        min={type === "number" ? 0 : undefined}
-        placeholder={control.state === "custom" ? "custom" : "any"}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            commit();
-          }
-        }}
-        className="h-11 bg-background"
-      />
-    </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <Input
+          id={id}
+          type={type}
+          min={type === "number" ? 0 : undefined}
+          placeholder={control.state === "custom" ? "custom" : placeholder}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            }
+          }}
+          className="h-10 bg-background px-2 text-sm shadow-none md:h-7 md:text-xs dark:bg-background"
+        />
+        <Custom control={control} />
+      </div>
+    </>
   );
 }
 
@@ -113,71 +97,84 @@ function Choices<T extends string>({
   const id = useId();
   const chosen = control.state === "set" ? control.value : [];
   return (
-    <Group legend={legend} control={control}>
-      {options.map((option) => (
-        <div key={option} className="flex items-center gap-2">
-          <Checkbox
-            id={`${id}-${option}`}
-            checked={chosen.includes(option)}
-            onCheckedChange={(checked) =>
-              onChange(
-                options.filter((one) =>
-                  one === option ? checked === true : chosen.includes(one),
-                ),
-              )
-            }
-          />
-          <Label htmlFor={`${id}-${option}`} className="font-normal">
-            {labels[option]}
-          </Label>
-        </div>
-      ))}
-    </Group>
+    <>
+      <span className="text-muted-foreground">{legend}</span>
+      {/* biome-ignore lint/a11y/useSemanticElements: compact horizontal row inside the filters grid */}
+      <div
+        role="group"
+        aria-label={legend}
+        className="flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-1 md:min-h-[22px]"
+      >
+        {options.map((option) => (
+          <div key={option} className="flex items-center gap-1">
+            <Checkbox
+              id={`${id}-${option}`}
+              checked={chosen.includes(option)}
+              onCheckedChange={(checked) =>
+                onChange(
+                  options.filter((one) =>
+                    one === option ? checked === true : chosen.includes(one),
+                  ),
+                )
+              }
+            />
+            <Label
+              htmlFor={`${id}-${option}`}
+              className="font-normal text-sm md:text-xs"
+            >
+              {labels[option]}
+            </Label>
+          </div>
+        ))}
+        <Custom control={control} />
+      </div>
+    </>
   );
 }
 
 const SPEC_LABELS: Record<Spec, string> = { v1: "V1", v2: "V2", v3: "V3" };
 const FORMAT_LABELS: Record<Format, string> = { png: "PNG", charx: "CHARX" };
-const LOREBOOK = [
-  ["any", "Any"],
+const LOREBOOK_OPTIONS: readonly [Lorebook, string][] = [
   ["yes", "With lorebook"],
   ["no", "Without"],
-] as const;
+];
 
 /**
  * The card filters. They read the query text and write into it: changing
  * one replaces only the tokens it owns, and is a new search.
  */
 export function CardFilterPanel({
-  id,
   query,
   onChange,
-  className,
 }: {
-  id?: string;
   query: string;
   onChange(next: string): void;
-  className?: string;
 }) {
-  const name = useId();
+  const id = useId();
   const filters = readFilters(query);
   const set = <Name extends FilterName>(
     filter: Name,
     value: FilterValues[Name] | null,
   ) => onChange(writeFilter(query, filter, value));
-  const lorebook = filters.lorebook.state === "set" ? filters.lorebook.value : null;
+
+  const lorebookValue =
+    filters.lorebook.state === "custom"
+      ? "custom"
+      : filters.lorebook.state === "set"
+        ? filters.lorebook.value
+        : "";
 
   return (
     <aside
-      id={id}
       aria-label="Card filters"
-      className={cn(
-        "flex flex-col gap-5 rounded-2xl border bg-card p-4 md:w-60 md:shrink-0",
-        className,
-      )}
+      className="grid grid-cols-[62px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 py-2.5"
     >
+      <h2 className="col-span-full font-semibold text-[13px] text-foreground">
+        Filters
+      </h2>
       <TextFilter
         label="Creator"
+        placeholder="any"
         control={filters.creator}
         shown={filters.creator.state === "set" ? filters.creator.value : ""}
         onCommit={(text) => set("creator", text.trim() ? text : null)}
@@ -196,27 +193,36 @@ export function CardFilterPanel({
         labels={FORMAT_LABELS}
         onChange={(next) => set("format", next)}
       />
-      <Group legend="Lorebook" control={filters.lorebook}>
-        <RadioGroup
-          // a custom token is none of these: nothing is chosen
-          value={filters.lorebook.state === "custom" ? "" : (lorebook ?? "any")}
-          onValueChange={(value) =>
-            set("lorebook", value === "yes" || value === "no" ? value : null)
+      <label htmlFor={`${id}-lorebook`} className="text-muted-foreground">
+        Lorebook
+      </label>
+      <Select
+        id={`${id}-lorebook`}
+        value={lorebookValue}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (value !== "custom") {
+            set("lorebook", value === "yes" || value === "no" ? value : null);
           }
-          className="gap-2"
-        >
-          {LOREBOOK.map(([value, label]) => (
-            <div key={value} className="flex items-center gap-2">
-              <RadioGroupItem id={`${name}-${value}`} value={value} />
-              <Label htmlFor={`${name}-${value}`} className="font-normal">
-                {label}
-              </Label>
-            </div>
-          ))}
-        </RadioGroup>
-      </Group>
+        }}
+        wrapperClassName="block w-full"
+        className="h-10 bg-background text-sm md:h-7 md:text-xs"
+      >
+        {filters.lorebook.state === "custom" ? (
+          <option value="custom" disabled>
+            Custom
+          </option>
+        ) : null}
+        <option value="">Any</option>
+        {LOREBOOK_OPTIONS.map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </Select>
       <TextFilter
-        label="Greetings, at least"
+        label="Greetings"
+        placeholder="at least"
         type="number"
         control={filters.greetings}
         shown={filters.greetings.state === "set" ? String(filters.greetings.value) : ""}
@@ -225,10 +231,6 @@ export function CardFilterPanel({
           set("greetings", Number.isFinite(count) && count > 0 ? count : null);
         }}
       />
-      <p className="text-muted-foreground text-xs">
-        Filters write into the search line above, so a search can always be copied as
-        text.
-      </p>
     </aside>
   );
 }

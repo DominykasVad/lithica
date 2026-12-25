@@ -10,10 +10,13 @@ import {
   scopedQuery,
 } from "@/app/sections";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { countFilters } from "@/search/cardFilters";
+import { countLibraryFilters } from "@/search/libraryFilters";
 import { readSort, type SortValue, writeSort } from "@/search/sort";
 import { AutoResults } from "./AutoResults";
 import { CardFilterPanel } from "./CardFilterPanel";
+import { LibraryFilterPanel } from "./LibraryFilterPanel";
 import { PagedResults } from "./PagedResults";
 import { type PerPage, usePerPage } from "./perPage";
 import { tileFields } from "./posts";
@@ -105,6 +108,13 @@ export function Library({
   const fields = tileFields(hasCards);
   const apiQuery = scopedQuery(q, section, hasCards);
   const showCardFilters = section.kind === "card" && hasCards;
+  const showLibraryFilters = section.kind === "media";
+  const showSidebar = showCardFilters || showLibraryFilters;
+  const activeFilters = showCardFilters
+    ? countFilters(draft)
+    : showLibraryFilters
+      ? countLibraryFilters(draft)
+      : 0;
   const others =
     available.length > 1 ? available.filter((one) => one.to !== section.to) : [];
 
@@ -123,7 +133,7 @@ export function Library({
         onSubmit={() => search(draft)}
         dense={dense}
       >
-        {showCardFilters ? (
+        {showSidebar ? (
           <Button
             type="button"
             variant="outline"
@@ -132,7 +142,7 @@ export function Library({
             onClick={() => setFiltersOpen((open) => !open)}
             className="h-10 rounded-md px-3 text-sm md:hidden"
           >
-            {filterCount(countFilters(draft))}
+            {filterCount(activeFilters)}
           </Button>
         ) : null}
       </SearchBox>
@@ -143,13 +153,20 @@ export function Library({
             : "flex flex-col gap-5 md:flex-row md:items-start md:gap-7"
         }
       >
-        {showCardFilters ? (
-          <CardFilterPanel
+        {showSidebar ? (
+          <div
             id={filtersId}
-            query={draft}
-            onChange={search}
-            className={filtersOpen ? undefined : "max-md:hidden"}
-          />
+            className={cn(
+              "flex flex-col rounded-md bg-card px-2.5 md:w-[220px] md:shrink-0",
+              !filtersOpen && "max-md:hidden",
+            )}
+          >
+            {showCardFilters ? (
+              <CardFilterPanel query={draft} onChange={search} />
+            ) : (
+              <LibraryFilterPanel query={draft} onChange={search} />
+            )}
+          </div>
         ) : null}
         <section
           aria-label="Results"
