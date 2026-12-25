@@ -192,7 +192,7 @@ export function NsfwCover({
         size={compact ? "xs" : "default"}
         className={
           compact
-            ? "h-auto max-w-full whitespace-normal px-2 py-1 text-[11px] leading-tight"
+            ? "h-auto min-h-10 max-w-full whitespace-normal px-2 py-1 text-[11px] leading-tight md:min-h-0"
             : undefined
         }
         onClick={(event) => {

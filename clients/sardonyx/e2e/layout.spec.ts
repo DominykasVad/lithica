@@ -91,3 +91,64 @@ test("inputs and selects in Library and Cards are at least 16 px at 390 px", asy
     }
   }
 });
+
+test("phone results bar fits in two rows without sideways scrolling and NSFW reveal button is >= 40 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await logIn(page);
+
+  for (const path of [
+    "/library",
+    "/library?q=sort%3Aedit-date",
+    "/library?q=sort%3Ascore",
+    "/cards?q=sort%3Aedit-date",
+    "/cards?q=sort%3Ascore",
+  ]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    expect(await scrollsSideways(page), path).toBe(false);
+  }
+
+  // On /library without "Same search in", the bar is two rows:
+  // row 1 = result count + Tiles, row 2 = Sort + Per page
+  await page.goto("/library");
+  await page.waitForLoadState("networkidle");
+  const results = page.getByRole("region", { name: "Results" });
+  const countBox = await results.locator("p").first().boundingBox();
+  const tilesBox = await results
+    .getByRole("group", { name: "Tile size" })
+    .boundingBox();
+  const sortBox = await results.getByLabel("Sort").boundingBox();
+  const perPageBox = await results.getByLabel("Per page").boundingBox();
+  expect(countBox && tilesBox && sortBox && perPageBox).toBeTruthy();
+  if (countBox && tilesBox && sortBox && perPageBox) {
+    // count and Tiles on row 1 (overlapping vertically)
+    expect(
+      Math.abs(countBox.y + countBox.height / 2 - (tilesBox.y + tilesBox.height / 2)),
+    ).toBeLessThan(12);
+    // Sort and Per page on row 2 (same row, below row 1)
+    expect(Math.abs(sortBox.y - perPageBox.y)).toBeLessThan(4);
+    expect(sortBox.y).toBeGreaterThanOrEqual(tilesBox.y + tilesBox.height);
+    // total bar height stays compact (two rows, well below 120 px)
+    expect(sortBox.y + sortBox.height - tilesBox.y).toBeLessThan(110);
+  }
+
+  // Hidden NSFW tile in Small (3 cols on 375 px -> ~109 px wide):
+  // "Show this post" button is >= 40 px high and stays inside the tile
+  await page.goto("/cards?q=nsfw");
+  await page
+    .getByRole("group", { name: "Tile size" })
+    .getByRole("button", { name: "Small" })
+    .click();
+  const reveal = results.getByRole("button", { name: "Show this post" }).first();
+  await expect(reveal).toBeVisible();
+  const revealBox = await reveal.boundingBox();
+  const tileBox = await reveal.locator("xpath=..").boundingBox();
+  expect(revealBox && tileBox).toBeTruthy();
+  if (revealBox && tileBox) {
+    expect(revealBox.height).toBeGreaterThanOrEqual(40);
+    expect(revealBox.width).toBeLessThanOrEqual(tileBox.width);
+  }
+  expect(await scrollsSideways(page)).toBe(false);
+});

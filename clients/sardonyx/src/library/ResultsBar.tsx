@@ -14,7 +14,12 @@ const LABELS: Record<string, string> = { 50: "50", 100: "100", auto: "Auto load"
 
 /**
  * How many results there are, links to the other sections, and the list
- * controls (tile size on dense lists, and per page).
+ * controls (Sort, tile size on dense lists, and per page).
+ *
+ * Below `md` on dense lists, the bar folds into two rows: result count + Tiles
+ * on the first row, and Sort (with its label for screen readers only) + Per
+ * page sharing the width on the second; "Same search in" takes its own row
+ * when shown.
  */
 export function ResultsBar({
   total,
@@ -40,53 +45,115 @@ export function ResultsBar({
   onTileSize?(next: TileSize): void;
 }) {
   const id = useId();
-  return (
-    <div
-      className={cn(
-        "flex flex-wrap items-center",
-        dense ? "gap-x-3.5 gap-y-1.5" : "gap-3",
-      )}
+
+  const count = (
+    <p
+      className={cn("text-muted-foreground", dense && "max-md:order-1 md:order-1")}
+      aria-live="polite"
     >
-      <p className="text-muted-foreground" aria-live="polite">
-        {total === null ? (
-          "Searching…"
-        ) : (
-          <>
-            <strong className="text-foreground">{total}</strong>{" "}
-            {total === 1 ? "result" : "results"}
-          </>
-        )}
-      </p>
-      {q.trim() && others.length > 0 ? (
-        <nav
-          aria-label="Same search in"
-          className={cn(
-            "flex flex-wrap items-center gap-2 text-muted-foreground",
-            dense ? "text-sm md:text-xs" : "text-sm",
-          )}
-        >
-          <span>Same search in</span>
-          {others.map((other) => (
-            <Link
-              key={other.to}
-              to={other.to}
-              search={librarySearch(q)}
-              className="text-link underline-offset-4 hover:underline"
-            >
-              {other.name}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
-      <div
+      {total === null ? (
+        "Searching…"
+      ) : (
+        <>
+          <strong className="text-foreground">{total}</strong>{" "}
+          {total === 1 ? "result" : "results"}
+        </>
+      )}
+    </p>
+  );
+
+  const sameSearch =
+    q.trim() && others.length > 0 ? (
+      <nav
+        aria-label="Same search in"
         className={cn(
-          "ml-auto flex flex-wrap items-center",
-          dense ? "gap-x-3.5 gap-y-1.5" : "gap-3",
+          "flex flex-wrap items-center gap-2 text-muted-foreground text-sm",
+          dense && "col-span-2 max-md:order-3 md:order-2 md:text-xs",
         )}
       >
-        {dense && sort !== undefined && onSort ? (
-          <div className="flex items-center gap-1.5 text-sm md:text-xs">
-            <label htmlFor={`${id}-sort`}>Sort</label>
+        <span>Same search in</span>
+        {others.map((other) => (
+          <Link
+            key={other.to}
+            to={other.to}
+            search={librarySearch(q)}
+            className="text-link underline-offset-4 hover:underline"
+          >
+            {other.name}
+          </Link>
+        ))}
+      </nav>
+    ) : null;
+
+  if (!dense) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        {count}
+        {sameSearch}
+        <div className="ml-auto flex items-center gap-2 text-sm">
+          <label htmlFor={`${id}-per-page`}>Per page</label>
+          <Select
+            id={`${id}-per-page`}
+            value={String(perPage)}
+            onChange={(event) => {
+              const value = event.target.value;
+              onPerPage(value === "auto" ? "auto" : (Number(value) as PerPage));
+            }}
+            className="h-9 text-sm"
+          >
+            {PER_PAGE_CHOICES.map((choice) => (
+              <option key={choice} value={String(choice)}>
+                {LABELS[String(choice)]}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 md:flex md:flex-wrap md:items-center md:gap-x-3.5 md:gap-y-1.5">
+      {count}
+      {sameSearch}
+      {tileSize && onTileSize ? (
+        // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
+        <div
+          role="group"
+          aria-label="Tile size"
+          className="flex shrink-0 items-center justify-end gap-1.5 text-sm max-md:order-2 md:order-4 md:text-xs"
+        >
+          <span>Tiles</span>
+          <span className="inline-flex overflow-hidden rounded-md border border-control-border">
+            {TILE_SIZES.map((choice, index) => {
+              const active = tileSize === choice;
+              return (
+                <button
+                  key={choice}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onTileSize(choice)}
+                  className={cn(
+                    "h-10 cursor-pointer px-2 text-xs outline-none focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3 sm:text-sm md:h-[26px] md:px-2.5 md:text-xs",
+                    index > 0 && "border-control-border border-l",
+                    active
+                      ? "bg-primary font-semibold text-primary-foreground"
+                      : "bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
+                  )}
+                >
+                  {TILE_SIZE_LABELS[choice]}
+                </button>
+              );
+            })}
+          </span>
+        </div>
+      ) : null}
+      <div className="col-span-2 flex min-w-0 items-center gap-2 max-md:order-4 md:contents">
+        {sort !== undefined && onSort ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:order-3 md:ml-auto md:flex-none md:text-xs">
+            <label htmlFor={`${id}-sort`} className="max-md:sr-only">
+              Sort
+            </label>
             <Select
               id={`${id}-sort`}
               value={sort}
@@ -96,6 +163,7 @@ export function ResultsBar({
                   onSort(value as SortValue);
                 }
               }}
+              wrapperClassName="block min-w-0 flex-1 md:inline-block md:flex-none"
               className="h-10 text-base md:h-7 md:text-xs"
             >
               {sort === "custom" ? (
@@ -111,45 +179,13 @@ export function ResultsBar({
             </Select>
           </div>
         ) : null}
-        {dense && tileSize && onTileSize ? (
-          // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
-          <div
-            role="group"
-            aria-label="Tile size"
-            className="flex items-center gap-1.5 text-sm md:text-xs"
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:order-5 md:flex-none md:text-xs">
+          <label
+            htmlFor={`${id}-per-page`}
+            className="shrink-0 whitespace-nowrap text-xs sm:text-sm md:text-xs"
           >
-            <span>Tiles</span>
-            <span className="inline-flex overflow-hidden rounded-md border border-control-border">
-              {TILE_SIZES.map((choice, index) => {
-                const active = tileSize === choice;
-                return (
-                  <button
-                    key={choice}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onTileSize(choice)}
-                    className={cn(
-                      "h-10 cursor-pointer px-3 outline-none focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:h-[26px] md:px-2.5",
-                      index > 0 && "border-control-border border-l",
-                      active
-                        ? "bg-primary font-semibold text-primary-foreground"
-                        : "bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
-                    )}
-                  >
-                    {TILE_SIZE_LABELS[choice]}
-                  </button>
-                );
-              })}
-            </span>
-          </div>
-        ) : null}
-        <div
-          className={cn(
-            "flex items-center gap-1.5",
-            dense ? "text-sm md:text-xs" : "gap-2 text-sm",
-          )}
-        >
-          <label htmlFor={`${id}-per-page`}>Per page</label>
+            Per page
+          </label>
           <Select
             id={`${id}-per-page`}
             value={String(perPage)}
@@ -157,7 +193,8 @@ export function ResultsBar({
               const value = event.target.value;
               onPerPage(value === "auto" ? "auto" : (Number(value) as PerPage));
             }}
-            className={dense ? "h-10 text-base md:h-7 md:text-xs" : "h-9 text-sm"}
+            wrapperClassName="block min-w-0 flex-1 md:inline-block md:flex-none"
+            className="h-10 text-base md:h-7 md:text-xs"
           >
             {PER_PAGE_CHOICES.map((choice) => (
               <option key={choice} value={String(choice)}>
