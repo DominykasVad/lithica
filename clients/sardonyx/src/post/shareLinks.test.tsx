@@ -82,6 +82,12 @@ function setup({
     },
   });
 }
+async function openShareDialog() {
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Share" }));
+  return user;
+}
+
 describe("post share links", () => {
   it.each([{ anonymous: true }, { privileges: {} }])(
     "hides without an authorized account: %j",
@@ -89,12 +95,14 @@ describe("post share links", () => {
       setup(options);
       renderApp("/posts/5");
       await screen.findByRole("heading", { name: "Post 5" });
+      expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
       expect(screen.queryByRole("region", { name: "Share links" })).toBeNull();
     },
   );
   it("lists notes, creators, dates and absolute URLs for a list-only rank", async () => {
     setup({ privileges: { "shareLinks:list:any": "regular" } });
     renderApp("/posts/5");
+    await openShareDialog();
     await screen.findByText("For a friend");
     const list = screen.getByRole("list", { name: "Post share links" });
     for (const text of [
@@ -172,7 +180,7 @@ describe("post share links", () => {
   it("creates with a bounded note and local end-of-day expiry, then focuses and copies", async () => {
     const sent = setup();
     renderApp("/posts/5");
-    const user = userEvent.setup();
+    const user = await openShareDialog();
     const note = await screen.findByLabelText("Note (optional)");
     await user.type(note, "x".repeat(130));
     expect(note).toHaveValue("x".repeat(128));
@@ -195,7 +203,7 @@ describe("post share links", () => {
   it("confirms before revoking an owned link", async () => {
     const sent = setup();
     renderApp("/posts/5");
-    const user = userEvent.setup();
+    const user = await openShareDialog();
     await user.click(
       (await screen.findAllByRole("button", { name: "Revoke" }))[0] as HTMLElement,
     );
@@ -203,6 +211,8 @@ describe("post share links", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).toBeNull();
+    // outer Share links dialog stays open when Escape cancels revoke confirmation
+    expect(screen.getByRole("region", { name: "Share links" })).toBeInTheDocument();
     await user.click(
       screen.getAllByRole("button", { name: "Revoke" })[0] as HTMLElement,
     );
@@ -213,6 +223,7 @@ describe("post share links", () => {
   it.each([false, true])("respects NSFW sharing enabled=%s", async (allowed) => {
     setup({ nsfw: true, allowed });
     renderApp("/posts/5");
+    await openShareDialog();
     await screen.findByText("For a friend");
     if (allowed)
       expect(screen.getByRole("button", { name: "Create link" })).toBeInTheDocument();
@@ -234,7 +245,7 @@ describe("post share links", () => {
       },
     });
     renderApp("/posts/5");
-    const user = userEvent.setup();
+    const user = await openShareDialog();
     await user.type(await screen.findByLabelText("Note (optional)"), "Only created");
     await user.click(screen.getByRole("button", { name: "Create link" }));
     expect(await screen.findByText("Only created")).toBeInTheDocument();
@@ -254,13 +265,14 @@ describe("post share links", () => {
       },
     });
     renderApp("/posts/5");
+    await openShareDialog();
     await screen.findByText("By other");
     expect(screen.getAllByRole("button", { name: "Revoke" })).toHaveLength(3);
   });
   it("shows API errors", async () => {
     setup({ error: true });
     renderApp("/posts/5");
-    const user = userEvent.setup();
+    const user = await openShareDialog();
     await user.click(await screen.findByRole("button", { name: "Create link" }));
     expect(await screen.findByText("Link limit reached.")).toBeInTheDocument();
   });

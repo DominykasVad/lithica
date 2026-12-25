@@ -48,8 +48,7 @@ describe("the post page", () => {
     const fact = (label: string) =>
       facts.getByText(label, { selector: "dt" }).nextElementSibling;
     expect(fact("Safety")).toHaveTextContent("sketchy");
-    expect(fact("File size")).toHaveTextContent("1.5 MB");
-    expect(fact("Dimensions")).toHaveTextContent("800 × 1200");
+    expect(fact("Size")).toHaveTextContent("800 × 1200, 1.5 MB");
     expect(fact("Uploaded by")).toHaveTextContent("ashwyn");
     expect(fact("Uploaded")).toHaveTextContent("Oct 20, 2026");
     expect(fact("Last edited")).toHaveTextContent("Oct 21, 2026");
@@ -258,6 +257,11 @@ describe("the post page", () => {
   it("shows a picture at full size on a click, and back", async () => {
     site();
     renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Post 5" });
+    const img = main().querySelector("img") as HTMLImageElement;
+    Object.defineProperty(img, "naturalWidth", { value: 2000, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: 1500, configurable: true });
+    fireEvent.load(img);
     const user = userEvent.setup();
     const picture = await screen.findByRole("button", {
       name: "Show the picture at full size",
@@ -355,9 +359,7 @@ describe("downloading", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: /Download the original/ }),
-    );
+    await user.click(await screen.findByRole("button", { name: /Download original/ }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]?.name).toBe("sea wall.png");
     expect(new Uint8Array((await saved[0]?.blob?.arrayBuffer()) ?? [])).toEqual(bytes);
@@ -372,7 +374,7 @@ describe("downloading", () => {
     renderApp("/posts/5");
     await userEvent
       .setup()
-      .click(await screen.findByRole("button", { name: /Download the original/ }));
+      .click(await screen.findByRole("button", { name: /Download original/ }));
     await waitFor(() => expect(saved[0]?.name).toBe("5.png"));
   });
 
@@ -438,7 +440,7 @@ describe("downloading", () => {
     renderApp("/posts/5");
     await userEvent
       .setup()
-      .click(await screen.findByRole("button", { name: /Download the original/ }));
+      .click(await screen.findByRole("button", { name: /Download original/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Insufficient privileges to view this post.",
     );

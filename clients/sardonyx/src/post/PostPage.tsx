@@ -43,6 +43,7 @@ import { CardExportDialog } from "./CardExportDialog";
 import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
+import { MediaPicture } from "./MediaPicture";
 import { neighbourSearch, useNeighbours } from "./neighbours";
 import { PostActions } from "./PostActions";
 import {
@@ -54,7 +55,7 @@ import {
   postFields,
   postQuery,
 } from "./queries";
-import { ShareLinks } from "./ShareLinks";
+import { ShareLinks, ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
 import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
 
 // The URLs of the API, which may be relative to the site: resolved against
@@ -201,11 +202,14 @@ function TagGroups({
   tags,
   to,
   hideCreators,
+  compact = false,
 }: {
   tags: NonNullable<Post["tags"]>;
   to: SectionPath;
   /** a NSFW card's creator is hidden: the `creator` category is left out */
   hideCreators: boolean;
+  /** dense media-column style */
+  compact?: boolean;
 }) {
   const categories = useQuery(categoriesQuery);
   // in the categories' order once the site has said it (or could not)
@@ -231,16 +235,32 @@ function TagGroups({
     .filter((group) => group.tags.length > 0)
     .filter((group) => !(hideCreators && group.name === CREATOR_CATEGORY));
   if (!groups.length) {
-    return <p className="text-muted-foreground text-sm">No tags.</p>;
+    return (
+      <p className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}>
+        No tags.
+      </p>
+    );
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col", compact ? "gap-2" : "gap-3")}>
       {groups.map((group) => (
         <section
           key={group.name}
           aria-label={group.isDefault ? "Tags" : `Tags: ${group.name || "no category"}`}
         >
-          {group.isDefault ? null : (
+          {group.isDefault ? null : compact ? (
+            <h3 className="mb-1 flex items-center gap-1.5 font-normal text-[11px] text-muted-foreground">
+              {group.color ? (
+                <span
+                  aria-hidden
+                  data-color={group.color}
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: group.color }}
+                />
+              ) : null}
+              {group.name || "no category"}
+            </h3>
+          ) : (
             <h3 className="mb-1.5 flex items-center gap-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
               {group.color ? (
                 <span
@@ -253,7 +273,7 @@ function TagGroups({
               {group.name || "no category"}
             </h3>
           )}
-          <ul className="flex flex-wrap gap-1.5">
+          <ul className={cn("flex flex-wrap", compact ? "gap-1" : "gap-1.5")}>
             {group.tags.map((tag) => {
               const name = tag.names?.[0] ?? "";
               return (
@@ -261,15 +281,26 @@ function TagGroups({
                   <Link
                     to={to}
                     search={{ q: escapeValue(name) }}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
+                    className={
+                      compact
+                        ? "inline-flex min-h-10 items-center gap-1 rounded-[5px] bg-secondary px-2 py-0.5 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
+                        : "inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
+                    }
                     style={
-                      group.color
+                      !compact && group.color
                         ? { boxShadow: `inset 3px 0 0 ${group.color}` }
                         : undefined
                     }
                   >
                     {name}
-                    <span className="text-muted-foreground text-xs">{tag.usages}</span>
+                    <span
+                      className={cn(
+                        "text-muted-foreground",
+                        compact ? "text-[11px]" : "text-xs",
+                      )}
+                    >
+                      {tag.usages}
+                    </span>
                   </Link>
                 </li>
               );
@@ -313,6 +344,46 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="font-medium">{children}</dd>
     </div>
+  );
+}
+
+function MediaFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+/** Dense label-left, value-right facts for media posts (dimensions + file size on one line). */
+function MediaFacts({ post }: { post: Post }) {
+  const created = formatDate(post.creationTime);
+  const edited = formatDate(post.lastEditTime);
+  const sizeParts = [
+    post.canvasWidth && post.canvasHeight
+      ? `${post.canvasWidth} × ${post.canvasHeight}`
+      : null,
+    post.fileSize != null ? formatSize(post.fileSize) : null,
+  ].filter(Boolean);
+  return (
+    <section aria-label="Facts" className="py-2.5">
+      <dl className="flex flex-col gap-1">
+        {sizeParts.length ? (
+          <MediaFact label="Size">{sizeParts.join(", ")}</MediaFact>
+        ) : null}
+        <MediaFact label="Safety">{post.safety ?? "unknown"}</MediaFact>
+        <MediaFact label="Listed">{post.listed === false ? "No" : "Yes"}</MediaFact>
+        <MediaFact label="Uploaded by">{post.user?.name ?? "Anonymous"}</MediaFact>
+        {created ? <MediaFact label="Uploaded">{created}</MediaFact> : null}
+        {edited ? <MediaFact label="Last edited">{edited}</MediaFact> : null}
+        {post.source?.trim() ? (
+          <MediaFact label="Source">
+            <Source source={post.source} />
+          </MediaFact>
+        ) : null}
+      </dl>
+    </section>
   );
 }
 
@@ -365,12 +436,14 @@ function PrevNext({
   search,
   from,
   aroundSearch,
+  dense = false,
 }: {
   id: number;
   section: Section;
   search: PostSearch;
   from: LibrarySearch;
   aroundSearch: string;
+  dense?: boolean;
 }) {
   const navigate = useNavigate();
   const { prev, next } = useNeighbours(id, search, aroundSearch);
@@ -424,8 +497,9 @@ function PrevNext({
     }
   };
 
-  const pill =
-    "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
+  const pill = dense
+    ? "inline-flex min-h-10 items-center gap-1 rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]"
+    : "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
   return (
     <span className="ml-auto flex gap-2">
       {prev?.post.id !== undefined ? (
@@ -462,11 +536,13 @@ function DownloadButton({
   post,
   card,
   hideName = false,
+  compact = false,
   className,
 }: {
   post: Post;
   card: Card | null;
   hideName?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
   const id = post.id ?? 0;
@@ -484,15 +560,21 @@ function DownloadButton({
       ? `Download ${card.name}.${card.format ?? "png"}`
       : card
         ? "Download the card"
-        : "Download the original";
+        : compact
+          ? "Download original"
+          : "Download the original";
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Button
-        className="h-11 rounded-xl"
+        className={
+          compact
+            ? "h-10 rounded-md font-semibold text-sm md:h-[30px] md:text-[13px]"
+            : "h-11 rounded-xl"
+        }
         disabled={save.isPending || !post.contentUrl}
         onClick={() => save.mutate()}
       >
-        <Download />
+        {compact ? null : <Download />}
         <span className="truncate">{label}</span>
       </Button>
       {save.isError ? <ApiErrorMessage error={save.error} /> : null}
@@ -1025,6 +1107,63 @@ function PostDetails({
   );
 }
 
+function MediaLayout({
+  post,
+  title,
+  fields,
+  from,
+  section,
+}: {
+  post: Post;
+  title: string;
+  fields: string;
+  from: LibrarySearch;
+  section: Section;
+}) {
+  const canShare = useCanShareLinks(post);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  return (
+    <div className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start">
+      <aside
+        aria-label="Details"
+        className="flex w-full flex-col rounded-md bg-card px-2.5 lg:w-[240px] lg:shrink-0"
+      >
+        <MediaFacts post={post} />
+        <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
+          <DownloadButton post={post} card={null} compact />
+          <PostActions
+            post={post}
+            name={null}
+            postFields={fields}
+            from={from}
+            backTo={section.to}
+            compact
+            onShare={canShare ? () => setShareOpen(true) : undefined}
+          />
+          {canShare ? (
+            <ShareLinksDialog
+              post={post}
+              open={shareOpen}
+              onOpenChange={setShareOpen}
+            />
+          ) : null}
+        </div>
+        <div className="flex flex-col gap-2 border-border border-t py-2.5">
+          <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
+          <TagGroups
+            tags={post.tags ?? []}
+            to={section.to}
+            hideCreators={false}
+            compact
+          />
+        </div>
+      </aside>
+      <MediaPicture key={post.id} post={post} title={title} />
+    </div>
+  );
+}
+
 function Breadcrumb({
   title,
   id,
@@ -1032,6 +1171,7 @@ function Breadcrumb({
   search,
   aroundSearch,
   from,
+  heading = false,
 }: {
   title: string;
   id: number | null;
@@ -1039,21 +1179,34 @@ function Breadcrumb({
   search?: PostSearch;
   aroundSearch?: string;
   from: LibrarySearch;
+  /** render the post title as the page's h1 (media post layout) */
+  heading?: boolean;
 }) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
+      className={
+        heading
+          ? "flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground"
+          : "mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
+      }
     >
       <Link
         to={section ? section.to : "/posts"}
         search={from}
-        className="text-link underline-offset-4 hover:underline"
+        className={cn(
+          "text-link underline-offset-4 hover:underline",
+          heading && "inline-flex min-h-10 items-center md:min-h-0 md:py-0.5",
+        )}
       >
         {section ? `Back to ${section.name}` : "Back"}
       </Link>
       <span aria-hidden>/</span>
-      <span>{title}</span>
+      {heading ? (
+        <h1 className="min-w-0 flex-1 font-normal text-foreground">{title}</h1>
+      ) : (
+        <span>{title}</span>
+      )}
       {id !== null &&
       section !== null &&
       search !== undefined &&
@@ -1064,6 +1217,7 @@ function Breadcrumb({
           search={search}
           from={from}
           aroundSearch={aroundSearch}
+          dense={heading}
         />
       ) : null}
     </nav>
@@ -1135,8 +1289,15 @@ export function PostPage() {
   const section = sectionOfPost(data, modules);
   const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
   const hasCard = hasCards && data.card != null;
+  const isMedia = !isLorebook && !hasCard;
   return (
-    <main className="mx-auto max-w-[1360px] px-4 py-6 sm:px-8">
+    <main
+      className={
+        isMedia
+          ? "flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs"
+          : "mx-auto max-w-[1360px] px-4 py-6 sm:px-8"
+      }
+    >
       <Breadcrumb
         title={title}
         id={id}
@@ -1144,6 +1305,7 @@ export function PostPage() {
         search={search}
         aroundSearch={aroundSearch}
         from={from}
+        heading={isMedia}
       />
       {isLorebook ? (
         <CardsOnly>
@@ -1168,24 +1330,13 @@ export function PostPage() {
           />
         </CardsOnly>
       ) : (
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-          <div className="flex min-w-0 flex-1 justify-center">
-            <Picture post={data} title={title} />
-          </div>
-          <aside className="flex flex-col gap-5 lg:w-80 lg:shrink-0">
-            <h1 className="font-semibold text-3xl">{title}</h1>
-            <DownloadButton post={data} card={null} />
-            <PostActions
-              post={data}
-              name={null}
-              postFields={fields}
-              from={from}
-              backTo={section.to}
-            />
-            <ShareLinks post={data} />
-            <PostDetails post={data} sectionTo={section.to} hideCreators={false} />
-          </aside>
-        </div>
+        <MediaLayout
+          post={data}
+          title={title}
+          fields={fields}
+          from={from}
+          section={section}
+        />
       )}
     </main>
   );

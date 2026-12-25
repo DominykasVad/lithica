@@ -73,6 +73,7 @@ test("share links can be created, found on the account and revoked in Sardonyx",
   const post = await upload(request, "ui-share.png", bytes);
   await logIn(page);
   await page.goto(`/posts/${post.id}`);
+  await page.getByRole("button", { name: "Share" }).click();
   const section = page.getByRole("region", { name: "Share links" });
   const note = `UI share ${post.id}`;
   await section.getByLabel("Note (optional)").fill(note);
@@ -93,6 +94,7 @@ test("share links can be created, found on the account and revoked in Sardonyx",
     accountRow.getByRole("link", { name: `Post ${post.id}`, exact: true }),
   ).toBeVisible();
   await page.goto(`/posts/${post.id}`);
+  await page.getByRole("button", { name: "Share" }).click();
   await row.getByRole("button", { name: "Revoke", exact: true }).click();
   await row.getByRole("button", { name: "Confirm revoke" }).click();
   await expect(row).toHaveCount(0);
