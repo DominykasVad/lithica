@@ -26,6 +26,8 @@ export function PagedResults({
   apiQuery,
   others,
   at,
+  urlAt = at,
+  returnTo = null,
   size,
   fields,
   onPerPage,
@@ -39,6 +41,8 @@ export function PagedResults({
   apiQuery: string;
   others: readonly Section[];
   at: number;
+  urlAt?: number;
+  returnTo?: number | null;
   size: 50 | 100;
   fields: string;
   onPerPage(next: PerPage): void;
@@ -53,9 +57,23 @@ export function PagedResults({
   const layout = useTileLayout(grid, section.kind, tileSize);
   const offset = Math.floor(at / size) * size;
 
+  // Capture a position inside the page (or an explicit return note) before
+  // `at` is normalized to `offset`, so once the page renders we scroll to that
+  // post's row after router scrollRestoration runs.
+  const pendingScroll = useRef<{ offset: number; pos: number } | null>(
+    returnTo !== null
+      ? { offset: Math.floor(returnTo / size) * size, pos: returnTo }
+      : at !== offset
+        ? { offset, pos: at }
+        : null,
+  );
+  if (at !== offset) {
+    pendingScroll.current = { offset, pos: at };
+  }
+
   // an offset within a page (from auto load, or a link) becomes its page
   useEffect(() => {
-    if (offset !== at) {
+    if (offset !== urlAt) {
       navigate({
         to: section.to,
         search: librarySearch(q, offset),
@@ -63,7 +81,7 @@ export function PagedResults({
         resetScroll: false,
       });
     }
-  }, [navigate, section.to, q, at, offset]);
+  }, [navigate, section.to, q, urlAt, offset]);
 
   const page = useQuery({
     queryKey: ["posts", "page", section.to, apiQuery, offset, size, fields],
@@ -84,6 +102,53 @@ export function PagedResults({
     anchor.current = 0;
     expectedY.current = null;
   }, [section.to, apiQuery, offset, size]);
+
+  // Scroll to the target post's row after router scrollRestoration has run.
+  useEffect(() => {
+    const pending = pendingScroll.current;
+    if (
+      !pending ||
+      pending.offset !== offset ||
+      !page.isSuccess ||
+      results.length === 0
+    ) {
+      return;
+    }
+    const targetIndex = Math.max(0, Math.min(pending.pos - offset, results.length - 1));
+    const timer = setTimeout(() => {
+      pendingScroll.current = null;
+      const container = grid.current;
+      if (!container) {
+        return;
+      }
+      const firstTile = container.children[0] as HTMLElement | undefined;
+      const targetTile = container.children[targetIndex] as HTMLElement | undefined;
+      let targetY = 0;
+      if (targetIndex > 0) {
+        if (
+          targetTile &&
+          firstTile &&
+          targetTile.getBoundingClientRect().top >
+            firstTile.getBoundingClientRect().top + 1
+        ) {
+          targetY = Math.max(
+            0,
+            targetTile.getBoundingClientRect().top + window.scrollY,
+          );
+        } else if (!targetTile || targetTile.getBoundingClientRect().height === 0) {
+          const row = Math.floor(targetIndex / layout.columns);
+          if (row > 0) {
+            const gridTop = container.getBoundingClientRect().top + window.scrollY;
+            targetY = Math.max(0, gridTop + row * layout.rowHeight);
+          }
+        }
+      }
+      anchor.current = targetIndex;
+      window.scrollTo({ top: targetY });
+      expectedY.current = window.scrollY;
+    });
+    return () => clearTimeout(timer);
+  }, [offset, page.isSuccess, results.length, layout.columns, layout.rowHeight]);
 
   useEffect(() => {
     if (!dense || results.length === 0) {

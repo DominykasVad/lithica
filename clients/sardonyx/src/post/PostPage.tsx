@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Download } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { API_BASE_URL } from "@/api/client";
 import { infoQuery, useModules } from "@/app/info";
 import {
@@ -27,6 +27,7 @@ import { CardsOnly } from "@/components/CardsOnly";
 import { Button } from "@/components/ui/button";
 import { formatSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { writeReturnAt } from "@/library/returnAt";
 import type { LibrarySearch } from "@/library/search";
 import { writeFilter } from "@/search/cardFilters";
 import { escapeValue } from "@/search/query";
@@ -360,11 +361,13 @@ function typingIn(target: EventTarget | null): boolean {
 /** Links to the post before and after in the search, and the arrow keys. */
 function PrevNext({
   id,
+  section,
   search,
   from,
   aroundSearch,
 }: {
   id: number;
+  section: Section;
   search: PostSearch;
   from: LibrarySearch;
   aroundSearch: string;
@@ -392,6 +395,9 @@ function PrevNext({
             : undefined;
       if (target?.post.id !== undefined) {
         event.preventDefault();
+        if (target.pos !== undefined) {
+          writeReturnAt(section.to, from.q ?? "", target.pos);
+        }
         navigate({
           to: "/posts/$id",
           params: { id: String(target.post.id) },
@@ -402,7 +408,21 @@ function PrevNext({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prev, next, navigate, from]);
+  }, [prev, next, navigate, from, section.to]);
+
+  const remember = (event: MouseEvent<HTMLAnchorElement>, pos: number | undefined) => {
+    if (
+      pos !== undefined &&
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      writeReturnAt(section.to, from.q ?? "", pos);
+    }
+  };
 
   const pill =
     "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
@@ -414,6 +434,7 @@ function PrevNext({
           params={{ id: String(prev.post.id) }}
           search={neighbourSearch(from, prev.pos)}
           replace
+          onClick={(event) => remember(event, prev.pos)}
           className={pill}
         >
           <ArrowLeft className="size-3.5" aria-hidden />
@@ -426,6 +447,7 @@ function PrevNext({
           params={{ id: String(next.post.id) }}
           search={neighbourSearch(from, next.pos)}
           replace
+          onClick={(event) => remember(event, next.pos)}
           className={pill}
         >
           Next
@@ -1032,8 +1054,17 @@ function Breadcrumb({
       </Link>
       <span aria-hidden>/</span>
       <span>{title}</span>
-      {id !== null && search !== undefined && aroundSearch !== undefined ? (
-        <PrevNext id={id} search={search} from={from} aroundSearch={aroundSearch} />
+      {id !== null &&
+      section !== null &&
+      search !== undefined &&
+      aroundSearch !== undefined ? (
+        <PrevNext
+          id={id}
+          section={section}
+          search={search}
+          from={from}
+          aroundSearch={aroundSearch}
+        />
       ) : null}
     </nav>
   );

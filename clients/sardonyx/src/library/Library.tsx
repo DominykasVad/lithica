@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { infoQuery } from "@/app/info";
 import { NotFound } from "@/app/Shell";
 import {
@@ -21,6 +21,7 @@ import { PagedResults } from "./PagedResults";
 import { type PerPage, usePerPage } from "./perPage";
 import { tileFields } from "./posts";
 import { Failed } from "./ResultsBar";
+import { clearReturnAt, peekReturnAt } from "./returnAt";
 import { SearchBox } from "./SearchBox";
 import { type LibrarySearch, librarySearch } from "./search";
 import { TagMenu } from "./TagMenu";
@@ -49,6 +50,45 @@ export function Library({
   // below md the filters fold away behind a button, so the results come first
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
+
+  // Browser Back after stepping through posts with Previous/Next returns to
+  // the list's old history entry; read the note left for this list once on
+  // mount and remove any note (matching or for another list) in an effect.
+  const [returnNote, setReturnNote] = useState<{
+    q: string;
+    at: number;
+    fromUrlAt: number | undefined;
+  } | null>(() => {
+    const found = peekReturnAt(section.to, q);
+    return found !== null ? { q, at: found, fromUrlAt: urlSearch.at } : null;
+  });
+  const activeReturnAt =
+    returnNote && returnNote.q === q && urlSearch.at === returnNote.fromUrlAt
+      ? returnNote.at
+      : null;
+  const effectiveAt = activeReturnAt ?? at;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: consume a return note once when the list opens
+  useEffect(() => {
+    clearReturnAt();
+    if (activeReturnAt === null) {
+      return;
+    }
+    const targetUrlAt =
+      perPage === "auto"
+        ? activeReturnAt
+        : Math.floor(activeReturnAt / perPage) * perPage;
+    if (targetUrlAt !== at) {
+      navigate({
+        to: section.to,
+        search: librarySearch(q, targetUrlAt),
+        replace: true,
+        resetScroll: false,
+      });
+    } else {
+      setReturnNote(null);
+    }
+  }, []);
 
   // what is typed but not searched for yet; a new search in the URL replaces it
   const [draft, setDraft] = useState(q);
@@ -192,7 +232,8 @@ export function Library({
                 q={q}
                 apiQuery={apiQuery}
                 others={others}
-                at={at}
+                at={effectiveAt}
+                returnTo={activeReturnAt}
                 fields={fields}
                 onPerPage={choose}
                 sort={sort}
@@ -206,7 +247,9 @@ export function Library({
                 q={q}
                 apiQuery={apiQuery}
                 others={others}
-                at={at}
+                at={effectiveAt}
+                urlAt={at}
+                returnTo={activeReturnAt}
                 size={perPage}
                 fields={fields}
                 onPerPage={choose}

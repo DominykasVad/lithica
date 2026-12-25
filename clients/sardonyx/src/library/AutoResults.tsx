@@ -43,6 +43,7 @@ export function AutoResults({
   apiQuery,
   others,
   at,
+  returnTo = null,
   fields,
   onPerPage,
   sort,
@@ -55,6 +56,7 @@ export function AutoResults({
   apiQuery: string;
   others: readonly Section[];
   at: number;
+  returnTo?: number | null;
   fields: string;
   onPerPage(next: PerPage): void;
   sort: SortState;
@@ -183,6 +185,8 @@ export function AutoResults({
     heading.current = virtualizer.scrollElement?.scrollY ?? targetOffset;
   }, [virtualizer, rowHeight, columns]);
 
+  const forceScroll = useRef(returnTo !== null);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls once per new `at`
   useEffect(() => {
     if (!rows || total === null || at === written.current) {
@@ -192,7 +196,8 @@ export function AutoResults({
     anchor.current = at;
     const row = Math.floor(Math.min(at, total - 1) / columns);
     const target = at > 0 ? scrollMargin + row * rowHeight : 0;
-    if (Math.abs(target - scrollOffset) < 1) {
+    const mustScroll = forceScroll.current;
+    if (!mustScroll && Math.abs(target - scrollOffset) < 1) {
       return;
     }
     heading.current = target;
@@ -201,7 +206,12 @@ export function AutoResults({
     let done = false;
     const timer = setTimeout(() => {
       done = true;
-      virtualizer.scrollToIndex(row, { align: "start" });
+      forceScroll.current = false;
+      if (at === 0) {
+        window.scrollTo({ top: 0 });
+      } else {
+        virtualizer.scrollToIndex(row, { align: "start" });
+      }
       // where the window went is where the list was going: the target
       // above came from the render that had the first batch, which may
       // still have measured the list below the placeholders it replaces
