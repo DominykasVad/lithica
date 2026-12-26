@@ -231,6 +231,96 @@ describe("the post page", () => {
     expect(new URLSearchParams(offAround?.path.split("?")[1]).get("query")).toBe("sea");
   });
 
+  it("hides the breadcrumb name below md when the page shows its own h1, and truncates it otherwise", async () => {
+    // 1) Normal lorebook -> h1 shown, breadcrumb name & slash hidden below md
+    site({
+      "GET /post/12": {
+        body: {
+          ...POST,
+          id: 12,
+          kind: "lorebook",
+          type: null,
+          contentUrl: null,
+          thumbnailUrl: null,
+          lorebook: {
+            name: "The Cartographer's Atlas of the Northern Coast",
+            entryCount: 1,
+          },
+        },
+      },
+      "GET /post/12/around": { body: { prev: null, next: null } },
+      "GET /post/12/document-versions": { body: { total: 0, results: [] } },
+      "GET /modules/cards/lorebook/12": {
+        body: {
+          id: 12,
+          spec: "v3",
+          name: "The Cartographer's Atlas of the Northern Coast",
+          lorebook: {
+            name: "The Cartographer's Atlas of the Northern Coast",
+            entries: [],
+          },
+          cardIds: [],
+        },
+      },
+    });
+    const bookView = renderApp("/posts/12");
+    const bookNav = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    expect(bookNav).toHaveClass("flex-nowrap");
+    expect(
+      within(bookNav).getByText("The Cartographer's Atlas of the Northern Coast"),
+    ).toHaveClass("truncate", "hidden", "md:inline");
+    bookView.unmount();
+
+    // 2) Hidden NSFW lorebook -> no h1, breadcrumb name stays shown and truncated
+    site({
+      "GET /post/12": {
+        body: {
+          ...POST,
+          id: 12,
+          kind: "lorebook",
+          nsfw: true,
+          type: null,
+          contentUrl: null,
+          thumbnailUrl: null,
+          lorebook: {
+            name: "The Cartographer's Atlas of the Northern Coast",
+            entryCount: 1,
+          },
+        },
+      },
+      "GET /post/12/around": { body: { prev: null, next: null } },
+      "GET /post/12/document-versions": { body: { total: 0, results: [] } },
+      "GET /modules/cards/lorebook/12": {
+        body: {
+          id: 12,
+          spec: "v3",
+          name: "The Cartographer's Atlas of the Northern Coast",
+          lorebook: {
+            name: "The Cartographer's Atlas of the Northern Coast",
+            entries: [],
+          },
+          cardIds: [],
+        },
+      },
+    });
+    const hiddenView = renderApp("/posts/12");
+    const hiddenNav = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    const hiddenTitle = within(hiddenNav).getByText(
+      "The Cartographer's Atlas of the Northern Coast",
+    );
+    expect(hiddenTitle).toHaveClass("truncate");
+    expect(hiddenTitle).not.toHaveClass("hidden");
+    hiddenView.unmount();
+
+    // 3) Media post -> keeps Post N as its truncated h1 in the breadcrumb
+    site();
+    renderApp("/posts/5");
+    const mediaNav = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    expect(
+      within(mediaNav).getByRole("heading", { name: "Post 5", level: 1 }),
+    ).toHaveClass("truncate");
+  });
+
   it("leaves the arrow keys to a text field, and to keys with a modifier", async () => {
     site();
     const view = renderApp("/posts/5?q=sea");

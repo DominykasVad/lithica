@@ -418,9 +418,9 @@ function PrevNext({
   };
 
   const pill =
-    "inline-flex min-h-10 items-center gap-1 rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]";
+    "inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]";
   return (
-    <span className="ml-auto flex gap-2">
+    <span className="ml-auto flex shrink-0 gap-1.5 md:gap-2">
       {prev?.post.id !== undefined ? (
         <Link
           to="/posts/$id"
@@ -1176,6 +1176,7 @@ function Breadcrumb({
   from,
   hasCards = false,
   heading = false,
+  hideNameBelowMd = false,
   keysDisabled = false,
   currentLoaded = false,
 }: {
@@ -1189,28 +1190,40 @@ function Breadcrumb({
   hasCards?: boolean;
   /** render the post title as the page's h1 (media post layout) */
   heading?: boolean;
+  /** hide `/` and the name below md when the page shows the name as its own h1 */
+  hideNameBelowMd?: boolean;
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground"
+      className="flex flex-nowrap items-center gap-x-1.5 text-muted-foreground"
     >
       <Link
         to={section ? section.to : "/posts"}
         search={from}
-        className="inline-flex min-h-10 items-center text-link underline-offset-4 hover:underline md:min-h-0 md:py-0.5"
+        className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap text-link underline-offset-4 hover:underline md:min-h-0 md:py-0.5"
       >
         {section ? `Back to ${section.name}` : "Back"}
       </Link>
-      <span aria-hidden>/</span>
+      <span
+        aria-hidden
+        className={cn("shrink-0", hideNameBelowMd && "hidden md:inline")}
+      >
+        /
+      </span>
       {heading ? (
-        <h1 className="min-w-0 flex-1 wrap-anywhere font-normal text-foreground">
-          {title}
-        </h1>
+        <h1 className="min-w-0 flex-1 truncate font-normal text-foreground">{title}</h1>
       ) : (
-        <span className="min-w-0 flex-1 wrap-anywhere">{title}</span>
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            hideNameBelowMd && "hidden md:inline",
+          )}
+        >
+          {title}
+        </span>
       )}
       {id !== null &&
       section !== null &&
@@ -1256,6 +1269,7 @@ export function PostPage() {
     ...postQuery(id, fields),
     enabled: valid && known,
   });
+  const { hidden: nsfwHidden } = useNsfwHidden(post.data);
   const namesHidden = useNsfwNamesHidden(post.data);
   const isLorebook = hasCards && post.data?.kind === "lorebook";
   const title = post.data
@@ -1305,6 +1319,8 @@ export function PostPage() {
   const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
   const hasCard = hasCards && data.card != null;
   const isMedia = !isLorebook && !hasCard;
+  const comparing = parseCompare(search.compare) !== null;
+  const pageShowsNameHeading = hasCard || (isLorebook && !nsfwHidden && !comparing);
   return (
     <main className="flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs">
       <Breadcrumb
@@ -1317,6 +1333,7 @@ export function PostPage() {
         from={from}
         hasCards={hasCards}
         heading={isMedia}
+        hideNameBelowMd={pageShowsNameHeading}
         keysDisabled={fullSize}
         currentLoaded={loadedPostId === id}
       />
