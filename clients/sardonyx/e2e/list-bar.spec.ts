@@ -78,6 +78,41 @@ for (const width of [390, 1440]) {
   });
 }
 
+for (const perPage of ["auto", "50"]) {
+  test(`the bar's controls keep the focus, per page ${perPage}`, async ({ page }) => {
+    await logIn(page);
+    for (const path of ["/library", "/cards", "/lorebooks"]) {
+      await page.goto(path);
+      const results = page.getByRole("region", { name: "Results" });
+      await results.getByLabel("Per page").selectOption(perPage);
+      const sort = results.getByLabel("Sort");
+      await sort.focus();
+      await sort.selectOption({ index: 1 });
+      await expect(page).toHaveURL(/[?&]q=sort/);
+      await expect(results.getByText(/^\d+ results?$/)).toBeVisible();
+      await expect(sort).toBeFocused();
+
+      const other = results.getByLabel("Per page");
+      await other.focus();
+      await other.selectOption("100");
+      await expect(results.getByText(/^\d+ results?$/)).toBeVisible();
+      await expect(other).toBeFocused();
+
+      const nsfw = nsfwSwitch(page);
+      await nsfw.focus();
+      await page.keyboard.press("Space");
+      await expect(nsfw).toBeFocused();
+      if (path !== "/lorebooks") {
+        const small = results.getByRole("button", { name: "Small" });
+        await small.focus();
+        await page.keyboard.press("Enter");
+        await expect(small).toHaveAttribute("aria-pressed", "true");
+        await expect(small).toBeFocused();
+      }
+    }
+  });
+}
+
 test("the results bar is one line from 1024 px", async ({ page }) => {
   await logIn(page);
   for (const width of [1024, 1440, 2560]) {

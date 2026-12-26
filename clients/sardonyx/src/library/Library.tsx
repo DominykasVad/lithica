@@ -26,7 +26,7 @@ import { LibraryFilterPanel } from "./LibraryFilterPanel";
 import { PagedResults } from "./PagedResults";
 import { type PerPage, usePerPage } from "./perPage";
 import { lorebookListFields, tileFields } from "./posts";
-import { Failed } from "./ResultsBar";
+import { Failed, ResultsBar } from "./ResultsBar";
 import { clearReturnAt, peekReturnAt } from "./returnAt";
 import { SearchBox } from "./SearchBox";
 import { ShowNsfwSwitch } from "./ShowNsfwSwitch";
@@ -57,6 +57,8 @@ export function Library({
   // below md the filters fold away behind a button, so the results come first
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
+  // what the list below the bar counts, told by it as soon as it is mounted
+  const [total, setTotal] = useState<number | null>(null);
 
   // Browser Back after stepping through posts with Previous/Next returns to
   // the list's old history entry; read the note left for this list once on
@@ -205,6 +207,22 @@ export function Library({
           />
         </div>
         <section aria-label="Results" className="flex min-w-0 flex-1 flex-col gap-2.5">
+          {/* outside the lists, which are mounted anew for each query and
+              mode: its controls keep the keyboard focus */}
+          {known ? (
+            <ResultsBar
+              total={total}
+              perPage={perPage}
+              onPerPage={choose}
+              q={q}
+              others={others}
+              sort={sort}
+              onSort={chooseSort}
+              sortOptions={sortOptions}
+              tileSize={isLorebooks ? undefined : tileSize}
+              onTileSize={isLorebooks ? undefined : setTileSize}
+            />
+          ) : null}
           {known ? (
             perPage === "auto" ? (
               <AutoResults
@@ -212,34 +230,24 @@ export function Library({
                 section={section}
                 q={q}
                 apiQuery={apiQuery}
-                others={others}
                 at={effectiveAt}
                 returnTo={activeReturnAt}
                 fields={fields}
-                onPerPage={choose}
-                sort={sort}
-                onSort={chooseSort}
-                sortOptions={sortOptions}
                 tileSize={isLorebooks ? undefined : tileSize}
-                onTileSize={isLorebooks ? undefined : setTileSize}
+                onTotal={setTotal}
               />
             ) : (
               <PagedResults
                 section={section}
                 q={q}
                 apiQuery={apiQuery}
-                others={others}
                 at={effectiveAt}
                 urlAt={at}
                 returnTo={activeReturnAt}
                 size={perPage}
                 fields={fields}
-                onPerPage={choose}
-                sort={sort}
-                onSort={chooseSort}
-                sortOptions={sortOptions}
                 tileSize={isLorebooks ? undefined : tileSize}
-                onTileSize={isLorebooks ? undefined : setTileSize}
+                onTotal={setTotal}
               />
             )
           ) : null}

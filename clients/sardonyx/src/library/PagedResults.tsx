@@ -2,14 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Section } from "@/app/sections";
-import type { SortOption, SortState, SortValue } from "@/search/sort";
 import { LorebookRow, LorebookRowPlaceholder, LorebookTable } from "./LorebookTable";
 import { useTileLayout } from "./layout";
 import { Paging } from "./Paging";
 import { PostTile, TilePlaceholder } from "./PostTile";
-import type { PerPage } from "./perPage";
 import { fetchPosts } from "./posts";
-import { Failed, NoResults, PastTheEnd, ResultsBar } from "./ResultsBar";
+import { Failed, NoResults, PastTheEnd } from "./ResultsBar";
 import { librarySearch } from "./search";
 import type { TileSize } from "./tileSize";
 
@@ -25,34 +23,25 @@ export function PagedResults({
   section,
   q,
   apiQuery,
-  others,
   at,
   urlAt = at,
   returnTo = null,
   size,
   fields,
-  onPerPage,
-  sort,
-  onSort,
-  sortOptions,
   tileSize,
-  onTileSize,
+  onTotal,
 }: {
   section: Section;
   q: string;
   apiQuery: string;
-  others: readonly Section[];
   at: number;
   urlAt?: number;
   returnTo?: number | null;
   size: 50 | 100;
   fields: string;
-  onPerPage(next: PerPage): void;
-  sort: SortState;
-  onSort(next: SortValue): void;
-  sortOptions?: readonly SortOption[];
   tileSize?: TileSize;
-  onTileSize?(next: TileSize): void;
+  /** the number of results for the bar above, null until it is known */
+  onTotal(total: number | null): void;
 }) {
   const navigate = useNavigate();
   const box = useRef<HTMLDivElement>(null);
@@ -93,6 +82,7 @@ export function PagedResults({
     queryFn: ({ signal }) => fetchPosts(apiQuery, offset, size, fields, signal),
   });
   const total = page.data?.total ?? null;
+  useLayoutEffect(() => onTotal(total), [onTotal, total]);
   const results = page.data?.results ?? [];
 
   // Remember the first post in view while scrolling with the layout it was
@@ -228,18 +218,6 @@ export function PagedResults({
 
   return (
     <>
-      <ResultsBar
-        total={total}
-        perPage={size}
-        onPerPage={onPerPage}
-        q={q}
-        others={others}
-        sort={sort}
-        onSort={onSort}
-        sortOptions={sortOptions}
-        tileSize={tileSize}
-        onTileSize={onTileSize}
-      />
       {page.isError ? (
         <Failed error={page.error} onRetry={() => page.refetch()} />
       ) : null}
