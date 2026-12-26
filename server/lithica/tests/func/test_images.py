@@ -140,12 +140,18 @@ def test_resize_fill_avatar_preserves_proportions_for_exif_rotated_jpeg():
     assert (image.width, image.height) == (300, 450)
 
 
-def test_resize_fill_preserves_proportions_for_rotated_mp4():
-    im = PILImage.new("RGB", (1280, 720), (255, 255, 255))
-    ImageDraw.Draw(im).ellipse((440, 160, 840, 560), fill=(0, 0, 0))
+def _mp4_with_circle(width: int, height: int, rotation: int | None) -> bytes:
+    im = PILImage.new("RGB", (width, height), (255, 255, 255))
+    radius = min(width, height) * 5 // 18
+    cx, cy = width // 2, height // 2
+    ImageDraw.Draw(im).ellipse(
+        (cx - radius, cy - radius, cx + radius, cy + radius), fill=(0, 0, 0)
+    )
     buf = io.BytesIO()
     im.save(buf, format="PNG")
     raw_mp4 = images.Image(buf.getvalue()).to_mp4()
+    if rotation is None:
+        return raw_mp4
     with (
         tempfile.NamedTemporaryFile(suffix=".mp4") as src_file,
         tempfile.NamedTemporaryFile(suffix=".mp4") as out_file,
@@ -159,7 +165,7 @@ def test_resize_fill_preserves_proportions_for_rotated_mp4():
                 "-loglevel",
                 "error",
                 "-display_rotation",
-                "90",
+                str(rotation),
                 "-i",
                 src_file.name,
                 "-c",
@@ -168,12 +174,94 @@ def test_resize_fill_preserves_proportions_for_rotated_mp4():
             ],
             check=True,
         )
-        rotated_mp4 = out_file.read()
+        return out_file.read()
 
-    image = images.Image(rotated_mp4)
+
+def test_resize_fill_preserves_proportions_for_rotated_mp4():
+    image = images.Image(_mp4_with_circle(1280, 720, 90))
     image.resize_fill(600, 600, enlarge=False, max_side=1200)
     assert (image.width, image.height) == (600, 1067)
     assert isinstance(image.content, bytes)
     circle_w, circle_h = _dark_circle_bbox(image.content)
     assert abs(circle_w - circle_h) <= 2
     assert circle_w > 250
+
+
+def _round_circle(png_bytes: bytes) -> None:
+    circle_w, circle_h = _dark_circle_bbox(png_bytes)
+    assert abs(circle_w - circle_h) <= 2
+    assert circle_w > 100
+
+
+@pytest.mark.parametrize(
+    "orientation,expected",
+    [
+        (1, (800, 400)),
+        (3, (800, 400)),
+        (5, (400, 800)),
+        (6, (400, 800)),
+        (7, (400, 800)),
+        (8, (400, 800)),
+    ],
+)
+def test_size_of_exif_oriented_jpeg_is_as_shown(orientation, expected):
+    image = images.Image(_jpeg_with_circle(800, 400, orientation))
+    assert (image.width, image.height) == expected
+    with PILImage.open(io.BytesIO(image.to_png())) as drawn:
+        assert drawn.size == expected
+
+
+@pytest.mark.parametrize(
+    "rotation,expected", [(None, (1280, 720)), (90, (720, 1280)), (-90, (720, 1280))]
+)
+def test_size_of_rotated_mp4_is_as_shown(rotation, expected):
+    image = images.Image(_mp4_with_circle(1280, 720, rotation))
+    assert (image.width, image.height) == expected
+    with PILImage.open(io.BytesIO(image.to_png())) as drawn:
+        assert drawn.size == expected
+
+
+def test_unreadable_rotation_keeps_the_stored_size():
+    real_execute = images.Image._execute
+
+    def failing_frame_probe(self, cli, *args, **kwargs):
+        if "-show_frames" in cli:
+            raise errors.ProcessingError("no frame")
+        return real_execute(self, cli, *args, **kwargs)
+
+    with patch.object(images.Image, "_execute", failing_frame_probe):
+        image = images.Image(_jpeg_with_circle(800, 400, 6))
+    assert (image.width, image.height) == (800, 400)
+
+
+def test_to_jpeg_of_exif_rotated_jpeg():
+    jpeg = images.Image(_jpeg_with_circle(800, 400, 6)).to_jpeg()
+    with PILImage.open(io.BytesIO(jpeg)) as drawn:
+        assert drawn.size == (400, 800)
+    _round_circle(jpeg)
+
+
+def test_to_mp4_of_rotated_mp4():
+    mp4 = images.Image(_mp4_with_circle(1280, 720, 90)).to_mp4()
+    image = images.Image(mp4)
+    assert (image.width, image.height) == (720, 1280)
+    _round_circle(image.to_png())
+
+
+def test_to_mp4_of_odd_sized_exif_rotated_jpeg():
+    mp4 = images.Image(_jpeg_with_circle(801, 401, 6)).to_mp4()
+    image = images.Image(mp4)
+    assert (image.width, image.height) == (400, 800)
+    _round_circle(image.to_png())
+
+
+def test_size_of_rotated_heif_is_as_shown():
+    im = PILImage.new("RGB", (800, 400), (255, 255, 255))
+    ImageDraw.Draw(im).ellipse((300, 100, 500, 300), fill=(0, 0, 0))
+    exif = im.getexif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    im.save(buf, format="HEIF", exif=exif.tobytes())
+    image = images.Image(buf.getvalue())
+    assert (image.width, image.height) == (400, 800)
+    _round_circle(image.to_png())
