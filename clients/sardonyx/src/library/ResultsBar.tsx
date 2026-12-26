@@ -5,7 +5,12 @@ import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Select } from "@/components/Select";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SORT_OPTIONS, type SortState, type SortValue } from "@/search/sort";
+import {
+  SORT_OPTIONS,
+  type SortOption,
+  type SortState,
+  type SortValue,
+} from "@/search/sort";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
 import { librarySearch } from "./search";
 import { TILE_SIZE_LABELS, TILE_SIZES, type TileSize } from "./tileSize";
@@ -30,6 +35,7 @@ export function ResultsBar({
   dense = false,
   sort,
   onSort,
+  sortOptions = SORT_OPTIONS,
   tileSize,
   onTileSize,
 }: {
@@ -41,6 +47,7 @@ export function ResultsBar({
   dense?: boolean;
   sort?: SortState;
   onSort?(next: SortValue): void;
+  sortOptions?: readonly SortOption[];
   tileSize?: TileSize;
   onTileSize?(next: TileSize): void;
 }) {
@@ -171,7 +178,7 @@ export function ResultsBar({
                   Custom
                 </option>
               ) : null}
-              {SORT_OPTIONS.map((option) => (
+              {sortOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>

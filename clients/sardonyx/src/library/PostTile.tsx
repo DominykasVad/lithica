@@ -254,6 +254,9 @@ export function PostTile({
   if (layout.mode === "legacy") {
     return <LegacyPostTile post={post} layout={layout} from={from} pos={pos} />;
   }
+  if (layout.mode === "table") {
+    return null;
+  }
 
   const { card } = post;
   const thumbnail = card?.avatar?.thumbnailUrl ?? post.thumbnailUrl;

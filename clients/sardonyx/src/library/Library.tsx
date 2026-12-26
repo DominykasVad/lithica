@@ -13,13 +13,19 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { countFilters } from "@/search/cardFilters";
 import { countLibraryFilters } from "@/search/libraryFilters";
-import { readSort, type SortValue, writeSort } from "@/search/sort";
+import {
+  LOREBOOK_SORT_OPTIONS,
+  readSort,
+  SORT_OPTIONS,
+  type SortValue,
+  writeSort,
+} from "@/search/sort";
 import { AutoResults } from "./AutoResults";
 import { CardFilterPanel } from "./CardFilterPanel";
 import { LibraryFilterPanel } from "./LibraryFilterPanel";
 import { PagedResults } from "./PagedResults";
 import { type PerPage, usePerPage } from "./perPage";
-import { tileFields } from "./posts";
+import { lorebookListFields, tileFields } from "./posts";
 import { Failed } from "./ResultsBar";
 import { clearReturnAt, peekReturnAt } from "./returnAt";
 import { SearchBox } from "./SearchBox";
@@ -140,17 +146,19 @@ export function Library({
 
   // a change of mode keeps the place: page mode moves it to its page start
   const choose = (next: PerPage) => setPerPage(next);
-  const sort = readSort(draft);
+  const isLorebooks = section.kind === "lorebook";
+  const sortOptions = isLorebooks ? LOREBOOK_SORT_OPTIONS : SORT_OPTIONS;
+  const sort = readSort(draft, sortOptions);
   const chooseSort = (next: SortValue) => search(writeSort(draft, next));
 
   // the fields and kind filter depend on the modules: wait for the site to say
   const known = hasInfo || infoFailed;
-  const dense = section.kind !== "lorebook";
-  const fields = tileFields(hasCards);
+  const dense = true;
+  const fields = isLorebooks ? lorebookListFields() : tileFields(hasCards);
   const apiQuery = scopedQuery(q, section, hasCards);
   const showCardFilters = section.kind === "card" && hasCards;
   const showLibraryFilters = section.kind === "media";
-  const showSidebar = showCardFilters || showLibraryFilters;
+  const showFilters = showCardFilters || showLibraryFilters;
   const activeFilters = showCardFilters
     ? countFilters(draft)
     : showLibraryFilters
@@ -174,18 +182,16 @@ export function Library({
         onSubmit={() => search(draft)}
         dense={dense}
       >
-        {showSidebar ? (
-          <Button
-            type="button"
-            variant="outline"
-            aria-expanded={filtersOpen}
-            aria-controls={filtersId}
-            onClick={() => setFiltersOpen((open) => !open)}
-            className="h-10 rounded-md px-3 text-sm md:hidden"
-          >
-            {filterCount(activeFilters)}
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={filtersOpen}
+          aria-controls={filtersId}
+          onClick={() => setFiltersOpen((open) => !open)}
+          className="h-10 rounded-md px-3 text-sm md:hidden"
+        >
+          {showFilters ? filterCount(activeFilters) : "Tags"}
+        </Button>
       </SearchBox>
       <div
         className={
@@ -194,28 +200,26 @@ export function Library({
             : "flex flex-col gap-5 md:flex-row md:items-start md:gap-7"
         }
       >
-        {showSidebar ? (
-          <div
-            id={filtersId}
-            className={cn(
-              "flex flex-col rounded-md bg-card px-2.5 md:w-[220px] md:shrink-0",
-              !filtersOpen && "max-md:hidden",
-            )}
-          >
-            {showCardFilters ? (
-              <CardFilterPanel query={draft} onChange={search} />
-            ) : (
-              <LibraryFilterPanel query={draft} onChange={search} />
-            )}
-            <TagMenu
-              section={section}
-              apiQuery={apiQuery}
-              draft={draft}
-              onSearch={search}
-              enabled={known}
-            />
-          </div>
-        ) : null}
+        <div
+          id={filtersId}
+          className={cn(
+            "flex flex-col rounded-md bg-card px-2.5 md:w-[220px] md:shrink-0",
+            !filtersOpen && "max-md:hidden",
+          )}
+        >
+          {showCardFilters ? (
+            <CardFilterPanel query={draft} onChange={search} />
+          ) : showLibraryFilters ? (
+            <LibraryFilterPanel query={draft} onChange={search} />
+          ) : null}
+          <TagMenu
+            section={section}
+            apiQuery={apiQuery}
+            draft={draft}
+            onSearch={search}
+            enabled={known}
+          />
+        </div>
         <section
           aria-label="Results"
           className={
@@ -238,8 +242,9 @@ export function Library({
                 onPerPage={choose}
                 sort={sort}
                 onSort={chooseSort}
-                tileSize={tileSize}
-                onTileSize={setTileSize}
+                sortOptions={sortOptions}
+                tileSize={isLorebooks ? undefined : tileSize}
+                onTileSize={isLorebooks ? undefined : setTileSize}
               />
             ) : (
               <PagedResults
@@ -255,8 +260,9 @@ export function Library({
                 onPerPage={choose}
                 sort={sort}
                 onSort={chooseSort}
-                tileSize={tileSize}
-                onTileSize={setTileSize}
+                sortOptions={sortOptions}
+                tileSize={isLorebooks ? undefined : tileSize}
+                onTileSize={isLorebooks ? undefined : setTileSize}
               />
             )
           ) : null}

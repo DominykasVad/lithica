@@ -13,6 +13,10 @@ const LEGACY_TEXT_GAP = 8;
 /** One-line caption height under a card tile's 3:4 picture (5px + 18px + 5px). */
 export const CARD_CAPTION_HEIGHT = 28;
 
+/** Fixed row heights for the Lorebooks table (single line from md up, two lines below). */
+export const LOREBOOK_ROW_DESKTOP = 30;
+export const LOREBOOK_ROW_MOBILE = 48;
+
 export interface TileSizeSpec {
   readonly target: number;
   readonly gap: number;
@@ -31,7 +35,7 @@ export const TILE_SIZE_SPECS: Record<TileSize, TileSizeSpec> = {
 /** What a legacy tile's caption holds: a card/lorebook's lines, or one line. */
 export type Captions = "card" | "plain";
 
-export type TileMode = "media" | "card" | "legacy";
+export type TileMode = "media" | "card" | "table" | "legacy";
 
 export interface TileLayout {
   mode: TileMode;
@@ -88,6 +92,24 @@ export function denseLayoutFor(
     tileHeight,
     rowHeight: tileHeight + spec.gap,
     columns,
+  };
+}
+
+/** Table layout for Lorebooks: one column of fixed-height rows. */
+export function lorebookLayoutFor(width: number, viewport: number): TileLayout {
+  const rowHeight = viewport >= 768 ? LOREBOOK_ROW_DESKTOP : LOREBOOK_ROW_MOBILE;
+  return {
+    mode: "table",
+    size: "medium",
+    gap: 0,
+    gridWidth: width,
+    viewport,
+    tileWidth: Math.max(1, width),
+    pictureHeight: 0,
+    textHeight: rowHeight,
+    tileHeight: rowHeight,
+    rowHeight,
+    columns: 1,
   };
 }
 
@@ -174,6 +196,6 @@ export function useTileLayout(
   }, [element]);
 
   return kind === "lorebook"
-    ? legacyLayoutFor(box.width, box.viewport)
+    ? lorebookLayoutFor(box.width, box.viewport)
     : denseLayoutFor(box.width, box.viewport, kind, size);
 }

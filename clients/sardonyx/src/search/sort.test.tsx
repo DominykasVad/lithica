@@ -150,10 +150,30 @@ describe("sort control in Library and Cards", () => {
     );
   });
 
-  it("is not shown on Lorebooks", async () => {
+  it("offers the four Lorebooks choices and reads picture/file sorts as Custom", async () => {
     sortSite();
-    renderApp("/lorebooks");
-    await screen.findByLabelText("Per page");
-    expect(screen.queryByLabelText("Sort")).toBeNull();
+    const view = renderApp("/lorebooks?q=sort%3Aarea");
+    const user = userEvent.setup();
+    const sortSelect = (await screen.findByLabelText("Sort")) as HTMLSelectElement;
+    expect(sortSelect.value).toBe("custom");
+    expect(sortSelect.selectedOptions[0]?.textContent).toBe("Custom");
+    expect(
+      [...sortSelect.options]
+        .filter((option) => option.value !== "custom")
+        .map((option) => option.textContent),
+    ).toEqual(["Newest", "Oldest", "Recently edited", "Most tags"]);
+
+    await user.selectOptions(sortSelect, "sort:tag-count");
+    await waitFor(() =>
+      expect(view.router.state.location.search).toEqual({
+        q: "sort:tag-count",
+      }),
+    );
+
+    view.unmount();
+    sortSite();
+    renderApp("/lorebooks?q=sort%3Afile-size");
+    const fileSort = (await screen.findByLabelText("Sort")) as HTMLSelectElement;
+    expect(fileSort.value).toBe("custom");
   });
 });

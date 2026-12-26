@@ -58,7 +58,7 @@ export function TagMenu({
   return (
     <section
       aria-label="Tags"
-      className="flex flex-col gap-1.5 border-border border-t py-2.5"
+      className="flex flex-col gap-1.5 border-border border-t py-2.5 first:border-t-0"
     >
       <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
 

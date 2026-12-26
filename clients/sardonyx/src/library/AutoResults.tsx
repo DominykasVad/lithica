@@ -5,7 +5,13 @@ import { ArrowUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Section } from "@/app/sections";
 import { Button } from "@/components/ui/button";
-import type { SortState, SortValue } from "@/search/sort";
+import type { SortOption, SortState, SortValue } from "@/search/sort";
+import {
+  LorebookRow,
+  LorebookRowPlaceholder,
+  LorebookSpacerRow,
+  LorebookTable,
+} from "./LorebookTable";
 import { useTileLayout } from "./layout";
 import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
@@ -22,6 +28,23 @@ const SETTLE_MS = 300;
 const ASK_MS = 150;
 // batches asked beyond those in view, each way
 const AHEAD = 1;
+
+function documentTop(el: HTMLElement | null): number {
+  if (!el) {
+    return 0;
+  }
+  const rect = el.getBoundingClientRect();
+  if (rect.width > 0 || rect.height > 0) {
+    return Math.round(rect.top + window.scrollY);
+  }
+  let top = 0;
+  let node: HTMLElement | null = el;
+  while (node) {
+    top += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  return top;
+}
 
 /**
  * The results as one long list, loaded a batch at a time as it is
@@ -48,6 +71,7 @@ export function AutoResults({
   onPerPage,
   sort,
   onSort,
+  sortOptions,
   tileSize,
   onTileSize,
 }: {
@@ -61,13 +85,17 @@ export function AutoResults({
   onPerPage(next: PerPage): void;
   sort: SortState;
   onSort(next: SortValue): void;
-  tileSize: TileSize;
-  onTileSize(next: TileSize): void;
+  sortOptions?: readonly SortOption[];
+  tileSize?: TileSize;
+  onTileSize?(next: TileSize): void;
 }) {
   const navigate = useNavigate();
+  const measureRef = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const dense = section.kind !== "lorebook";
-  const layout = useTileLayout(list, section.kind, tileSize);
+  const tbody = useRef<HTMLTableSectionElement>(null);
+  const dense = true;
+  const layout = useTileLayout(measureRef, section.kind, tileSize ?? "large");
+  const isTable = layout.mode === "table";
   const { columns, gap, rowHeight } = layout;
 
   // loading starts with the batch that holds `at` when the list opens
@@ -110,7 +138,35 @@ export function AutoResults({
   }, [batches, asked]);
 
   const rows = total ? Math.ceil(total / columns) : 0;
-  const scrollMargin = list.current?.offsetTop ?? 0;
+  const pending = total === null && batches.every((batch) => batch.isPending);
+
+  // Measure the document offset of the list body (for tables, `tbody` below
+  // `thead`, since `offsetTop` inside a table counts only from the table).
+  const [scrollMargin, setScrollMargin] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when layout or table visibility changes
+  useLayoutEffect(() => {
+    const el = isTable ? tbody.current : list.current;
+    if (!el) {
+      return;
+    }
+    const measure = () => {
+      const top = documentTop(el);
+      setScrollMargin((current) => (current === top ? current : top));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    const main = measureRef.current?.closest("main");
+    if (main) {
+      observer.observe(main);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [isTable, total, pending, layout.viewport, layout.gridWidth, layout.rowHeight]);
+
   const virtualizer = useWindowVirtualizer({
     count: rows,
     estimateSize: () => rowHeight,
@@ -283,7 +339,13 @@ export function AutoResults({
       (total === null ||
         ((asked[k] ?? 0) >= firstInView && (asked[k] ?? 0) <= lastInView)),
   );
-  const pending = total === null && batches.every((batch) => batch.isPending);
+  const firstItem = items[0];
+  const lastItem = items[items.length - 1];
+  const topSpacer = firstItem ? Math.max(0, firstItem.start - scrollMargin) : 0;
+  const bottomSpacer = lastItem
+    ? Math.max(0, rows * rowHeight - (lastItem.end - scrollMargin))
+    : rows * rowHeight;
+
   return (
     <>
       <ResultsBar
@@ -295,71 +357,117 @@ export function AutoResults({
         dense={dense}
         sort={sort}
         onSort={onSort}
+        sortOptions={sortOptions}
         tileSize={tileSize}
         onTileSize={onTileSize}
       />
-      {pending ? (
-        <div
-          className={dense ? "grid w-full" : "flex flex-wrap"}
-          style={
-            dense
-              ? {
-                  gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                  gap,
-                }
-              : { gap }
-          }
-        >
-          {Array.from({ length: PLACEHOLDERS }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
-            <TilePlaceholder key={i} layout={layout} />
-          ))}
-        </div>
-      ) : null}
-      {total === 0 ? <NoResults q={q} /> : null}
-      <div
-        ref={list}
-        data-testid="auto-list"
-        className="relative w-full"
-        style={{ height: rows * rowHeight }}
-      >
-        {items.map((item) => (
-          <div
-            key={item.key}
-            className={
-              dense
-                ? "absolute top-0 left-0 grid w-full"
-                : "absolute top-0 left-0 flex w-full"
-            }
-            style={{
-              height: rowHeight,
-              gap,
-              ...(dense
-                ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
-                : {}),
-              transform: `translateY(${item.start - scrollMargin}px)`,
-            }}
-          >
-            {Array.from({ length: columns }, (_, column) => {
-              const index = item.index * columns + column;
-              if (total === null || index >= total) {
-                return null;
-              }
-              const post = byIndex.get(index);
-              return post ? (
-                <PostTile
-                  key={post.id}
-                  post={post}
-                  layout={layout}
-                  from={librarySearch(q, at)}
-                  pos={index}
-                />
+      <div ref={measureRef} className="w-full">
+        {total === 0 ? <NoResults q={q} /> : null}
+        {isTable ? (
+          pending || (total !== null && total > 0) ? (
+            <LorebookTable
+              tbodyRef={tbody}
+              testId="auto-list"
+              rowCount={total !== null ? total + 1 : undefined}
+            >
+              {pending ? (
+                Array.from({ length: PLACEHOLDERS }, (_, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
+                  <LorebookRowPlaceholder key={i} rowHeight={rowHeight} />
+                ))
               ) : (
-                <TilePlaceholder key={`at-${index}`} layout={layout} />
-              );
-            })}
-          </div>
-        ))}
+                <>
+                  <LorebookSpacerRow height={topSpacer} />
+                  {items.map((item) => {
+                    const index = item.index;
+                    const post = byIndex.get(index);
+                    return post ? (
+                      <LorebookRow
+                        key={post.id}
+                        post={post}
+                        rowHeight={rowHeight}
+                        from={librarySearch(q, at)}
+                        pos={index}
+                        rowIndex={index + 2}
+                      />
+                    ) : (
+                      <LorebookRowPlaceholder
+                        key={`at-${index}`}
+                        rowHeight={rowHeight}
+                      />
+                    );
+                  })}
+                  <LorebookSpacerRow height={bottomSpacer} />
+                </>
+              )}
+            </LorebookTable>
+          ) : null
+        ) : (
+          <>
+            {pending ? (
+              <div
+                className={dense ? "grid w-full" : "flex flex-wrap"}
+                style={
+                  dense
+                    ? {
+                        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                        gap,
+                      }
+                    : { gap }
+                }
+              >
+                {Array.from({ length: PLACEHOLDERS }, (_, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
+                  <TilePlaceholder key={i} layout={layout} />
+                ))}
+              </div>
+            ) : null}
+            <div
+              ref={list}
+              data-testid="auto-list"
+              className="relative w-full"
+              style={{ height: rows * rowHeight }}
+            >
+              {items.map((item) => (
+                <div
+                  key={item.key}
+                  className={
+                    dense
+                      ? "absolute top-0 left-0 grid w-full"
+                      : "absolute top-0 left-0 flex w-full"
+                  }
+                  style={{
+                    height: rowHeight,
+                    gap,
+                    ...(dense
+                      ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+                      : {}),
+                    transform: `translateY(${item.start - scrollMargin}px)`,
+                  }}
+                >
+                  {Array.from({ length: columns }, (_, column) => {
+                    const index = item.index * columns + column;
+                    if (total === null || index >= total) {
+                      return null;
+                    }
+                    const post = byIndex.get(index);
+                    return post ? (
+                      <PostTile
+                        key={post.id}
+                        post={post}
+                        layout={layout}
+                        from={librarySearch(q, at)}
+                        pos={index}
+                      />
+                    ) : (
+                      <TilePlaceholder key={`at-${index}`} layout={layout} />
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
       {failed[0] ? (
         <Failed

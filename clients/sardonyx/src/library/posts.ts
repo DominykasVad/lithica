@@ -22,6 +22,11 @@ export function tileFields(hasCards: boolean): string {
   ].join(",");
 }
 
+/** What the Lorebooks table shows: summary, tags and edit/creation dates. */
+export function lorebookListFields(): string {
+  return "id,kind,nsfw,lorebook,tags,creationTime,lastEditTime";
+}
+
 export function fetchPosts(
   query: string,
   offset: number,
