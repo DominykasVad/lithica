@@ -462,9 +462,9 @@ export function PostActions({
   onShare?(): void;
   /** extra secondary button placed before Edit in grid layout (e.g. Export…) */
   beforeEdit?: ReactNode;
-  /** extra secondary button placed after Share in grid layout (e.g. Replace the file…) */
+  /** extra secondary button placed after Share in grid layout (e.g. Replace file…) */
   afterShare?: ReactNode;
-  /** extra destructive control placed before Delete in grid layout (e.g. Delete the original…) */
+  /** extra destructive control placed before Delete in grid layout (e.g. Delete original…) */
   beforeDelete?: ReactNode;
   /** visible label for the delete link in grid layout */
   deleteLabel?: string;

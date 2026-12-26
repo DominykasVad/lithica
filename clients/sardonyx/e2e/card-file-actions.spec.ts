@@ -123,7 +123,7 @@ test("replace with a different PNG shows both pictures, similarity, kept post an
   await page.goto(`/posts/${id}`);
   await expect(page.getByText(`First description ${seed}.`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Replace the file…" }).click();
+  await page.getByRole("button", { name: "Replace file…" }).click();
   const dialog = page.getByRole("dialog", { name: "Replace the file" });
   await dialog.getByLabel("Card file (PNG or CHARX)").setInputFiles({
     name: `${tag}_v1.png`,
@@ -173,7 +173,7 @@ test("replace with a same-pixel PNG hides the keep-old-picture checkbox", async 
 
   await logIn(page);
   await page.goto(`/posts/${id}`);
-  await page.getByRole("button", { name: "Replace the file…" }).click();
+  await page.getByRole("button", { name: "Replace file…" }).click();
   const dialog = page.getByRole("dialog", { name: "Replace the file" });
   await dialog.getByLabel("Card file (PNG or CHARX)").setInputFiles({
     name: `${tag}_v1.png`,
@@ -206,7 +206,7 @@ test("delete the original end to end and verify export still works", async ({
     page.getByRole("button", { name: `Download ${name}.png` }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Delete the original…" }).click();
+  await page.getByRole("button", { name: "Delete original…" }).click();
   const panel = page.getByRole("alertdialog", { name: "Delete the original file?" });
   await expect(panel).toBeVisible();
 
@@ -227,9 +227,7 @@ test("delete the original end to end and verify export still works", async ({
   await expect(panel).toBeHidden();
   await expect(page.getByText("Original deleted")).toBeVisible();
   await expect(page.getByRole("button", { name: /Download/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Delete the original/ })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole("button", { name: /Delete original/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add a file…" })).toBeVisible();
 
   // Export still works after the original is deleted
@@ -247,4 +245,35 @@ test("delete the original end to end and verify export still works", async ({
   };
   expect(parsed.spec).toBe("chara_card_v3");
   expect(parsed.data.name).toBe(name);
+});
+
+test("no action of the card page is cut at 1400, 1440 and 2560 px", async ({
+  page,
+  request,
+}, testInfo) => {
+  const seed = randomInt(1_000_000_000);
+  const tag = `e2e_labels_${testInfo.project.name}_${seed}`;
+  const card = v3Card({ name: `Labels ${seed}`, creator: "e2e_author", tags: [tag] });
+  const post = await upload(request, `${tag}.png`, pngCard(card, seed), [tag]);
+  await logIn(page);
+  await page.goto(`/posts/${post.id}`);
+  const details = page.getByRole("complementary", { name: "Details" });
+  for (const width of [1400, 1440, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of ["Replace file…", "Delete original…", "Delete post"]) {
+      const button = details.getByRole("button", { name });
+      await expect(button).toBeVisible();
+      const cut = await button.evaluate((el) => {
+        const column = el.closest("aside")?.getBoundingClientRect();
+        return (
+          !column ||
+          el.getBoundingClientRect().right > column.right + 0.5 ||
+          [el, ...el.querySelectorAll("*")].some(
+            (one) => one.clientWidth > 0 && one.scrollWidth > one.clientWidth,
+          )
+        );
+      });
+      expect(cut, `${name} at ${width}px`).toBe(false);
+    }
+  }
 });
