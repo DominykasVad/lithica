@@ -108,11 +108,11 @@ describe("the lorebook page", () => {
     expect(second).toHaveTextContent("key1");
     expect(second).toHaveTextContent("forest");
     expect(second).toHaveTextContent("keyword");
-    expect(second).toHaveTextContent("enabled");
+    expect(second).not.toHaveTextContent("enabled");
+    expect(second).not.toHaveTextContent("disabled");
     // entry 0: always active, and off
     expect(first).toHaveTextContent("always active");
     expect(within(first).getByText("disabled")).toHaveClass("text-warn");
-    expect(within(second).getByText("enabled")).toHaveClass("text-ok");
   });
 
   it("finds entries by key, name, comment or content, whatever the case, with counts per kind", async () => {
@@ -194,6 +194,10 @@ describe("the lorebook page", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // opened entry displays all keys cleanly
+    const allKeys = third().querySelector("[data-slot='entry-all-keys']");
+    expect(allKeys).toHaveTextContent("key2");
+    expect(allKeys).toHaveTextContent("forest");
     expect(third()).toHaveTextContent("Entry 2 tells of the lamp.");
     expect(third()).toHaveTextContent("Order:2");
     expect(third()).toHaveTextContent("Position:before_char");
