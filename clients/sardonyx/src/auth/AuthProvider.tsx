@@ -77,7 +77,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!session) {
         return null;
       }
-      settings.leave();
+      // the defaults at once, never saved to the account
+      settings.reset();
       const error = await logOut(session);
       changeUser(null);
       return error;

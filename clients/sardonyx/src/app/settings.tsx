@@ -249,6 +249,19 @@ export class SettingsStore {
     this.changed.clear();
   }
 
+  /**
+   * Logging out: every setting back to its default, this browser's copies
+   * removed, and nothing of it, nor any change still waiting, sent.
+   */
+  reset(): void {
+    this.leave();
+    this.values = DEFAULTS;
+    for (const name of NAMES) {
+      writeStored(name, DEFAULTS[name]);
+    }
+    this.emit();
+  }
+
   // One request at a time: what changes meanwhile goes in the next one, so
   // a slow older request never overwrites a newer choice. A failed save is
   // not repeated; the choice holds in this browser.

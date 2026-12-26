@@ -383,6 +383,83 @@ describe("a kept session", () => {
   });
 });
 
+describe("logging out", () => {
+  const ALL_STORED: Values = {
+    "sardonyx.theme": "dark",
+    "sardonyx.showNsfw": "true",
+    "sardonyx.perPage": "50",
+    "sardonyx.tileSize": "small",
+    "sardonyx.cardText": "formatted",
+  };
+  const DEFAULTS = {
+    theme: "system",
+    showNsfw: false,
+    perPage: "auto",
+    tileSize: "large",
+    cardText: "readable",
+  };
+
+  it("sets the defaults, removes this browser's copies, and saves nothing", async () => {
+    sessionStorage.setItem("sardonyx.session", SESSION);
+    for (const [key, value] of Object.entries(ALL_STORED)) {
+      localStorage.setItem(key, String(value));
+    }
+    const sent = site({
+      [`GET ${SETTINGS_PATH}`]: {
+        body: {
+          values: {
+            "sardonyx.theme": "dark",
+            "sardonyx.showNsfw": true,
+            "sardonyx.perPage": 50,
+            "sardonyx.tileSize": "small",
+            "sardonyx.cardText": "readable",
+          },
+        },
+      },
+    });
+    renderProbe();
+    await waitFor(() => expect(current().cardText).toBe("readable"));
+    expect(document.documentElement).toHaveClass("dark");
+
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => {
+      done = seen.auth.logOut();
+    });
+    // at once, before the site has answered
+    expect(current()).toEqual(DEFAULTS);
+    await act(() => done);
+    expect(seen.auth.user).toBeNull();
+    for (const key of Object.keys(ALL_STORED)) {
+      expect(localStorage.getItem(key)).toBeNull();
+    }
+    expect(document.documentElement).not.toHaveClass("dark");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(saved(sent)).toEqual([]);
+  });
+
+  it("drops a change still waiting to be sent", async () => {
+    const first = held<{ body: unknown }>();
+    const sent = site({ [`PUT ${SETTINGS_PATH}`]: () => first.promise });
+    renderProbe();
+    await logIn();
+    act(() => seen.theme.setTheme("dark"));
+    await waitFor(() => expect(saved(sent)).toHaveLength(1));
+    // waits behind the first
+    act(() => seen.tileSize[1]("small"));
+    await act(() => seen.auth.logOut());
+    first.release({ body: { values: {} } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(saved(sent)).toEqual([{ "sardonyx.theme": "dark" }]);
+    expect(current()).toEqual(DEFAULTS);
+
+    // logged out, a change stays here
+    act(() => seen.perPage[1](100));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(saved(sent)).toHaveLength(1);
+    expect(localStorage.getItem("sardonyx.perPage")).toBe("100");
+  });
+});
+
 describe("a session that ends by itself", () => {
   it("changes no setting, and saves nothing more to the account", async () => {
     sessionStorage.setItem("sardonyx.session", SESSION);
