@@ -1,0 +1,354 @@
+/**
+ * Lorebooks table list and dense lorebook page in a real browser:
+ * - Uniform row heights and no sideways scroll at 390, 768, 1440 and 2560 px
+ *   with a 60-character name and 50 tags.
+ * - Jump far down in auto load (140 books) and scroll-preserving Back.
+ * - Next three times then Back by browser Back and "Back to Lorebooks" link
+ *   in both auto load and page mode.
+ * - Dense lorebook page layout (390, 1440, 2560 px), jump link below lg,
+ *   mobile field font size >= 16 px, and 2,500-entry virtualized book.
+ */
+import { expect, type Page, test } from "@playwright/test";
+import {
+  ADMIN,
+  api,
+  cardLorebook,
+  cardPost,
+  LARGE_ENTRIES,
+  LARGE_LOREBOOK,
+  logIn,
+  scrollsSideways,
+} from "./support.ts";
+
+const TABLE_TAG = "e2e_lb_table";
+const BULK_BOOK_TAG = "e2e_lb_bulk";
+const BULK_BOOK_COUNT = 140;
+
+async function ensureBook(
+  request: Parameters<typeof api>[0],
+  name: string,
+  tags: string[],
+  entryText: string,
+): Promise<number> {
+  const res = await api(request, "POST", "/modules/cards/lorebooks", {
+    user: ADMIN,
+    data: {
+      safety: "safe",
+      tags,
+      spec: "v3",
+      book: {
+        name,
+        entries: [
+          {
+            keys: ["key1", "key2", "key3", "key4", "key5"],
+            content: entryText,
+            enabled: true,
+            insertion_order: 1,
+          },
+        ],
+      },
+    },
+  });
+  if (res.status !== 200) {
+    throw new Error(`could not create lorebook ${name}: ${JSON.stringify(res.body)}`);
+  }
+  return res.body.id as number;
+}
+
+async function ensureBulkBooks(request: Parameters<typeof api>[0]): Promise<void> {
+  const existing = await api(
+    request,
+    "GET",
+    `/posts?query=${encodeURIComponent(`${BULK_BOOK_TAG} kind:lorebook`)}&limit=1&fields=id`,
+    { user: ADMIN },
+  );
+  const have = Number(existing.body.total ?? 0);
+  if (have >= BULK_BOOK_COUNT) {
+    return;
+  }
+  const missing = BULK_BOOK_COUNT - have;
+  const tasks: Promise<number>[] = [];
+  for (let i = 0; i < missing; i++) {
+    const num = have + i + 1;
+    tasks.push(
+      ensureBook(
+        request,
+        `Bulk Lorebook ${String(num).padStart(3, "0")}`,
+        [BULK_BOOK_TAG, `e2e_lb_group_${num % 5}`],
+        `Bulk lorebook content ${num}.`,
+      ),
+    );
+    if (tasks.length === 10) {
+      await Promise.all(tasks.splice(0, tasks.length));
+    }
+  }
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
+  }
+}
+
+async function firstRowPostIds(page: Page): Promise<number[]> {
+  return page
+    .getByRole("region", { name: "Results" })
+    .locator('a[href^="/posts/"]')
+    .evaluateAll((links) => {
+      const items = links
+        .map((link) => {
+          const match = link.getAttribute("href")?.match(/^\/posts\/(\d+)/);
+          return match
+            ? { id: Number(match[1]), rect: link.getBoundingClientRect() }
+            : null;
+        })
+        .filter((one): one is { id: number; rect: DOMRect } => one !== null);
+      const visible = items.filter((one) => one.rect.bottom > 1);
+      const first = visible[0];
+      if (!first) {
+        return [];
+      }
+      return visible
+        .filter((one) => Math.abs(one.rect.top - first.rect.top) <= 4)
+        .map((one) => one.id);
+    });
+}
+
+async function stepNext(page: Page, times: number): Promise<number> {
+  for (let i = 0; i < times; i++) {
+    const before = page.url();
+    const next = page.getByRole("link", { name: "Next" });
+    await expect(next).toBeVisible();
+    await next.click();
+    await expect(page).not.toHaveURL(before);
+  }
+  const match = page.url().match(/\/posts\/(\d+)/);
+  expect(match).not.toBeNull();
+  return Number(match?.[1]);
+}
+
+test.describe("Lorebooks table and lorebook page", () => {
+  test("renders uniform row heights and no sideways scroll at 390, 768, 1440 and 2560 px with a 60-char name and 50 tags", async ({
+    page,
+    request,
+  }) => {
+    const longName = "UnbrokenLorebookTitleWithSixtyCharactersForTableTruncation01";
+    expect(longName.length).toBe(60);
+    const fiftyTags = Array.from(
+      { length: 50 },
+      (_, i) => `e2e_lb_tag_${String(i + 1).padStart(2, "0")}`,
+    );
+
+    const existing = await api(
+      request,
+      "GET",
+      `/posts?query=${encodeURIComponent(`${TABLE_TAG} kind:lorebook`)}&limit=1&fields=id`,
+      { user: ADMIN },
+    );
+    if (Number(existing.body.total ?? 0) < 4) {
+      await ensureBook(
+        request,
+        longName,
+        [TABLE_TAG, ...fiftyTags],
+        "Long name and 50 tags.",
+      );
+      await ensureBook(request, "Short Book", [TABLE_TAG], "Short book.");
+      await ensureBook(
+        request,
+        "Medium Book Name",
+        [TABLE_TAG, "e2e_lb_tag_01", "e2e_lb_tag_02"],
+        "Medium book.",
+      );
+      await ensureBook(request, "Minimal", [TABLE_TAG], "Minimal book.");
+    }
+
+    await logIn(page);
+
+    for (const width of [390, 768, 1440, 2560] as const) {
+      const height = width === 390 ? 844 : width === 2560 ? 1200 : 800;
+      await page.setViewportSize({ width, height });
+      await page.goto(`/lorebooks?q=${TABLE_TAG}`);
+
+      const table = page.getByRole("table");
+      await expect(table.getByRole("link", { name: longName })).toBeVisible();
+      expect(await scrollsSideways(page), `${width}px sideways scroll`).toBe(false);
+
+      const heights = await table
+        .locator("tbody tr:not([aria-hidden])")
+        .evaluateAll((rows) =>
+          rows.map((row) => Math.round(row.getBoundingClientRect().height * 10) / 10),
+        );
+      expect(heights.length).toBeGreaterThanOrEqual(4);
+      const firstHeight = heights[0] as number;
+      for (const h of heights) {
+        expect(
+          Math.abs(h - firstHeight),
+          `${width}px uniform height`,
+        ).toBeLessThanOrEqual(1);
+      }
+      if (width < 768) {
+        expect(firstHeight, `${width}px mobile row >= 44px`).toBeGreaterThanOrEqual(44);
+        await expect(table.getByRole("columnheader", { name: "Edited" })).toBeHidden();
+        // Entries column reaches the right edge of the table (no phantom hidden columns)
+        const tableBox = await table.boundingBox();
+        const entriesBox = await table
+          .getByRole("columnheader", { name: "Entries" })
+          .boundingBox();
+        expect(tableBox && entriesBox).toBeTruthy();
+        if (tableBox && entriesBox) {
+          expect(
+            Math.abs(entriesBox.x + entriesBox.width - (tableBox.x + tableBox.width)),
+          ).toBeLessThanOrEqual(2);
+        }
+      } else {
+        expect(firstHeight, `${width}px desktop row ~30px`).toBeGreaterThanOrEqual(28);
+        expect(firstHeight, `${width}px desktop row ~30px`).toBeLessThanOrEqual(34);
+        await expect(table.getByRole("columnheader", { name: "Edited" })).toBeVisible();
+      }
+    }
+  });
+
+  test("jumps far down in auto load and supports Next x3 + Back in both modes", async ({
+    page,
+    request,
+  }) => {
+    await ensureBulkBooks(request);
+    await logIn(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // 1) Auto load: jump far down (row 115 of 140), click without scrolling, Back returns
+    await page.goto(`/lorebooks?q=${BULK_BOOK_TAG}`);
+    const table = page.getByRole("table");
+    await expect(page.getByText(`1 of ${BULK_BOOK_COUNT}`)).toBeVisible();
+    await expect(table).toHaveAttribute("aria-rowcount", String(BULK_BOOK_COUNT + 1));
+
+    const tbodyTop = await table
+      .locator("tbody")
+      .evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
+    await page.evaluate((y) => window.scrollTo(0, y), tbodyTop + 115 * 30);
+    await expect(page.getByText(`116 of ${BULK_BOOK_COUNT}`)).toBeVisible();
+    await expect(page).toHaveURL(/at=115$/);
+
+    const jumpedRow = await firstRowPostIds(page);
+    expect(jumpedRow).toHaveLength(1);
+    await table
+      .locator(`a[href^="/posts/${jumpedRow[0]}"]`)
+      .first()
+      .evaluate((link) => (link as HTMLAnchorElement).click());
+    await expect(page).toHaveURL(new RegExp(`/posts/${jumpedRow[0]}\\?`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/lorebooks\?/);
+    await expect.poll(() => firstRowPostIds(page)).toEqual(jumpedRow);
+
+    // 2) Auto load: Next x3 then browser Back and "Back to Lorebooks" link
+    for (const via of ["back", "link"] as const) {
+      await page.goto(`/lorebooks?q=${BULK_BOOK_TAG}`);
+      await expect(table.locator('a[href^="/posts/"]').first()).toBeVisible();
+      await table
+        .locator('a[href^="/posts/"]')
+        .first()
+        .evaluate((link) => (link as HTMLAnchorElement).click());
+      await expect(page).toHaveURL(/\/posts\/\d+/);
+      const lastBook = await stepNext(page, 3);
+      if (via === "back") {
+        await page.goBack();
+      } else {
+        await page.getByRole("link", { name: "Back to Lorebooks" }).click();
+      }
+      await expect(page).toHaveURL(/\/lorebooks\?/);
+      await expect.poll(() => firstRowPostIds(page)).toContain(lastBook);
+    }
+
+    // 3) Page mode (50 per page): Next x3 then browser Back and "Back to Lorebooks" link
+    await page.goto(`/lorebooks?q=${BULK_BOOK_TAG}`);
+    await page.getByLabel("Per page").selectOption("50");
+    await expect(table.locator('a[href^="/posts/"]')).toHaveCount(50);
+
+    for (const via of ["back", "link"] as const) {
+      await page.goto(`/lorebooks?q=${BULK_BOOK_TAG}`);
+      await expect(table.locator('a[href^="/posts/"]')).toHaveCount(50);
+      await table
+        .locator('a[href^="/posts/"]')
+        .first()
+        .evaluate((link) => (link as HTMLAnchorElement).click());
+      await expect(page).toHaveURL(/\/posts\/\d+/);
+      const lastBook = await stepNext(page, 3);
+      if (via === "back") {
+        await page.goBack();
+      } else {
+        await page.getByRole("link", { name: "Back to Lorebooks" }).click();
+      }
+      await expect(page).toHaveURL(/\/lorebooks\?/);
+      await expect.poll(() => firstRowPostIds(page)).toContain(lastBook);
+    }
+  });
+
+  test("dense lorebook page layout, jump link and 2500-entry book at 390, 1440 and 2560 px", async ({
+    page,
+    request,
+  }) => {
+    const cardId = await cardPost(request, LARGE_LOREBOOK);
+    const bookId = await cardLorebook(request, cardId);
+    await logIn(page);
+
+    for (const width of [390, 1440, 2560] as const) {
+      const height = width === 390 ? 844 : width === 2560 ? 1200 : 900;
+      await page.setViewportSize({ width, height });
+      await page.goto(`/posts/${bookId}`);
+
+      await expect(
+        page.getByRole("heading", { name: LARGE_LOREBOOK, level: 1 }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          `Showing ${LARGE_ENTRIES.toLocaleString("en")} of ${LARGE_ENTRIES.toLocaleString("en")} entries`,
+        ),
+      ).toBeVisible();
+      expect(await scrollsSideways(page), `${width}px lorebook page sideways`).toBe(
+        false,
+      );
+
+      const aside = page.getByRole("complementary", { name: "Details" });
+      const bookSection = page.getByRole("region", { name: "Lorebook" });
+      const asideBox = await aside.boundingBox();
+      const bookBox = await bookSection.boundingBox();
+      expect(asideBox && bookBox).toBeTruthy();
+      if (asideBox && bookBox) {
+        if (width >= 1024) {
+          // Left column beside entries
+          expect(asideBox.x).toBeLessThan(bookBox.x);
+          expect(Math.abs(asideBox.y - bookBox.y)).toBeLessThan(10);
+          await expect(
+            page.getByRole("link", { name: "Details and linked cards" }),
+          ).toBeHidden();
+        } else {
+          // Entries first, details below, jump link visible
+          expect(bookBox.y).toBeLessThan(asideBox.y);
+          await expect(
+            page.getByRole("link", { name: "Details and linked cards" }),
+          ).toBeVisible();
+          const filterSize = await page
+            .getByRole("searchbox", { name: /Filter entries/ })
+            .evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+          expect(filterSize).toBeGreaterThanOrEqual(16);
+        }
+      }
+
+      // Only entries in view are drawn
+      const drawn = await page
+        .getByTestId("lorebook-entries")
+        .locator("[data-entry]")
+        .count();
+      expect(drawn).toBeGreaterThan(5);
+      expect(drawn).toBeLessThan(80);
+    }
+
+    // Open an entry and verify its content and full keys show cleanly
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const firstEntry = page
+      .getByTestId("lorebook-entries")
+      .locator("[data-entry]")
+      .first();
+    const toggle = firstEntry.getByRole("button");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(firstEntry.locator("[data-slot='entry-all-keys']")).toBeVisible();
+  });
+});
