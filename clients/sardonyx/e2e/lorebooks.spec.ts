@@ -350,9 +350,27 @@ test.describe("Lorebooks table and lorebook page", () => {
       .locator("[data-entry]")
       .first();
     const toggle = firstEntry.getByRole("button");
+    const rowKeys = firstEntry.locator("[data-slot='entry-row-keys']");
+    await expect(rowKeys).toBeVisible();
+    // the name, and the mode with the length, as they are in the line
+    const placed = () =>
+      toggle.evaluate((el) =>
+        [el.firstElementChild, el.lastElementChild].map((one) => {
+          const box = one?.getBoundingClientRect();
+          return [box?.x, box?.y, box?.width];
+        }),
+      );
+    const closed = await placed();
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(firstEntry.locator("[data-slot='entry-all-keys']")).toBeVisible();
+    // the keys once, and nothing else in the line moves
+    await expect(rowKeys).toBeHidden();
+    expect(await placed()).toEqual(closed);
+    // on a phone they stay in the line
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(rowKeys).toBeVisible();
+    await expect(firstEntry.locator("[data-slot='entry-all-keys']")).toBeHidden();
   });
 
   test("phone layout at 390 px: single-line breadcrumb with long name, details jump keeps first fact in view, and entry arrow stays beside long name", async ({
