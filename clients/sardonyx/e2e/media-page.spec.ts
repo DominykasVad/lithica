@@ -175,7 +175,11 @@ test.describe("history and Back to list after Previous/Next", () => {
     await page.goto(`/library?q=${BULK_TAG}&at=40`);
     await expect(page.getByText(/41 of/)).toBeVisible();
     const beforeRow = await firstRowPostIds(page);
-    await results.locator(`a[href^="/posts/${beforeRow[0]}"]`).first().click();
+    // Click via DOM so Playwright does not scroll the tile into view before navigating away.
+    await results
+      .locator(`a[href^="/posts/${beforeRow[0]}"]`)
+      .first()
+      .evaluate((link) => (link as HTMLAnchorElement).click());
     await expect(page).toHaveURL(new RegExp(`/posts/${beforeRow[0]}\\?`));
     await page.goBack();
     await expect(page).toHaveURL(/\/library\?/);
@@ -228,14 +232,16 @@ test.describe("history and Back to list after Previous/Next", () => {
     await expect(tiles).toHaveCount(100);
     await page.evaluate(() => window.scrollTo(0, 2200));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(2000);
-    // Pick a tile fully in view (top >= 0) so Playwright's click does not scroll
-    // the page before navigating away.
+    // Pick a tile in view (top >= 0) and click via DOM so Playwright does not
+    // scroll the page before navigating away (a tall tile can extend past the viewport).
     const inViewIndex = await tiles.evaluateAll((links) =>
       links.findIndex((link) => link.getBoundingClientRect().top >= 0),
     );
     expect(inViewIndex).toBeGreaterThan(0);
     const oldRow = await firstRowPostIds(page);
-    await tiles.nth(inViewIndex).click();
+    await tiles
+      .nth(inViewIndex)
+      .evaluate((link) => (link as HTMLAnchorElement).click());
     await expect(page).toHaveURL(/\/posts\/\d+\?/);
     await page.goBack();
     await expect(page).toHaveURL(/\/library\?/);

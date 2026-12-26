@@ -37,13 +37,14 @@ test("opens at `at`, and comes back there from a post", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`at=${first}$`));
 
   // a post, then back
-  // a tile in view: one of the rows drawn above it (the list draws a few
-  // beyond the window) would be scrolled to first, and that is a new place
+  // click via DOM so Playwright does not scroll the tile into view first: at
+  // 1280 x 720 a 667 px tile with top >= 0 can extend past the bottom of the
+  // viewport, shifting window.scrollY past `scrolled` before navigation
   const tiles = page.getByRole("region", { name: "Results" }).getByRole("link");
   const inView = await tiles.evaluateAll((links) =>
     links.findIndex((link) => link.getBoundingClientRect().top >= 0),
   );
-  await tiles.nth(inView).click();
+  await tiles.nth(inView).evaluate((link) => (link as HTMLAnchorElement).click());
   await expect(page).toHaveURL(/\/posts\/\d+/);
   await page.goBack();
   await expect(page).toHaveURL(/\/library\?/);
