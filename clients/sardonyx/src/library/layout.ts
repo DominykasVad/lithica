@@ -2,16 +2,12 @@ import { type RefObject, useEffect, useState } from "react";
 import type { SectionKind } from "@/app/sections";
 import type { TileSize } from "./tileSize";
 
-/**
- * Legacy layout constants kept for the Lorebooks list until 8.2d.
- */
-export const LEGACY_GAP = 20;
-const LEGACY_CARD_TEXT_HEIGHT = 64;
-const LEGACY_PLAIN_TEXT_HEIGHT = 20;
-const LEGACY_TEXT_GAP = 8;
-
 /** One-line caption height under a card tile's 3:4 picture (5px + 18px + 5px). */
 export const CARD_CAPTION_HEIGHT = 28;
+
+/** Fixed row heights for the Lorebooks table (single line from md up, two lines below). */
+export const LOREBOOK_ROW_DESKTOP = 30;
+export const LOREBOOK_ROW_MOBILE = 48;
 
 export interface TileSizeSpec {
   readonly target: number;
@@ -28,10 +24,7 @@ export const TILE_SIZE_SPECS: Record<TileSize, TileSizeSpec> = {
   large: { target: 430, gap: 12, phoneColumns: 1 },
 };
 
-/** What a legacy tile's caption holds: a card/lorebook's lines, or one line. */
-export type Captions = "card" | "plain";
-
-export type TileMode = "media" | "card" | "legacy";
+export type TileMode = "media" | "card" | "table";
 
 export interface TileLayout {
   mode: TileMode;
@@ -91,45 +84,21 @@ export function denseLayoutFor(
   };
 }
 
-/** Legacy tile layout kept for Lorebooks until 8.2d. */
-export function legacyLayoutFor(
-  width: number,
-  viewport: number,
-  captions: Captions = "card",
-): TileLayout {
-  const tileWidth = viewport >= 640 ? 180 : 150;
-  const pictureHeight = (tileWidth * 4) / 3;
-  const textHeight =
-    captions === "card" ? LEGACY_CARD_TEXT_HEIGHT : LEGACY_PLAIN_TEXT_HEIGHT;
-  const tileHeight = pictureHeight + LEGACY_TEXT_GAP + textHeight;
+/** Table layout for Lorebooks: one column of fixed-height rows. */
+export function lorebookLayoutFor(width: number, viewport: number): TileLayout {
+  const rowHeight = viewport >= 768 ? LOREBOOK_ROW_DESKTOP : LOREBOOK_ROW_MOBILE;
   return {
-    mode: "legacy",
+    mode: "table",
     size: "medium",
-    gap: LEGACY_GAP,
+    gap: 0,
     gridWidth: width,
     viewport,
-    tileWidth,
-    pictureHeight,
-    textHeight,
-    tileHeight,
-    rowHeight: tileHeight + LEGACY_GAP,
-    columns: Math.max(1, Math.floor((width + LEGACY_GAP) / (tileWidth + LEGACY_GAP))),
-  };
-}
-
-/** Adjust a legacy layout's caption height; dense layouts derive height from mode. */
-export function withCaptions(layout: TileLayout, captions: Captions): TileLayout {
-  if (layout.mode !== "legacy") {
-    return layout;
-  }
-  const textHeight =
-    captions === "card" ? LEGACY_CARD_TEXT_HEIGHT : LEGACY_PLAIN_TEXT_HEIGHT;
-  const tileHeight = layout.pictureHeight + LEGACY_TEXT_GAP + textHeight;
-  return {
-    ...layout,
-    textHeight,
-    tileHeight,
-    rowHeight: tileHeight + layout.gap,
+    tileWidth: Math.max(1, width),
+    pictureHeight: 0,
+    textHeight: rowHeight,
+    tileHeight: rowHeight,
+    rowHeight,
+    columns: 1,
   };
 }
 
@@ -174,6 +143,6 @@ export function useTileLayout(
   }, [element]);
 
   return kind === "lorebook"
-    ? legacyLayoutFor(box.width, box.viewport)
+    ? lorebookLayoutFor(box.width, box.viewport)
     : denseLayoutFor(box.width, box.viewport, kind, size);
 }

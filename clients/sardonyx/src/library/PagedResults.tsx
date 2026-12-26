@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Section } from "@/app/sections";
-import type { SortState, SortValue } from "@/search/sort";
-import { useTileLayout, withCaptions } from "./layout";
+import type { SortOption, SortState, SortValue } from "@/search/sort";
+import { LorebookRow, LorebookRowPlaceholder, LorebookTable } from "./LorebookTable";
+import { useTileLayout } from "./layout";
 import { Paging } from "./Paging";
 import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
@@ -33,6 +34,7 @@ export function PagedResults({
   onPerPage,
   sort,
   onSort,
+  sortOptions,
   tileSize,
   onTileSize,
 }: {
@@ -48,13 +50,16 @@ export function PagedResults({
   onPerPage(next: PerPage): void;
   sort: SortState;
   onSort(next: SortValue): void;
-  tileSize: TileSize;
-  onTileSize(next: TileSize): void;
+  sortOptions?: readonly SortOption[];
+  tileSize?: TileSize;
+  onTileSize?(next: TileSize): void;
 }) {
   const navigate = useNavigate();
+  const box = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const dense = section.kind !== "lorebook";
-  const layout = useTileLayout(grid, section.kind, tileSize);
+  const tbody = useRef<HTMLTableSectionElement>(null);
+  const layout = useTileLayout(box, section.kind, tileSize ?? "large");
+  const isTable = layout.mode === "table";
   const offset = Math.floor(at / size) * size;
 
   // Capture a position inside the page (or an explicit return note) before
@@ -117,7 +122,7 @@ export function PagedResults({
     const targetIndex = Math.max(0, Math.min(pending.pos - offset, results.length - 1));
     const timer = setTimeout(() => {
       pendingScroll.current = null;
-      const container = grid.current;
+      const container = isTable ? tbody.current : grid.current;
       if (!container) {
         return;
       }
@@ -148,18 +153,25 @@ export function PagedResults({
       expectedY.current = window.scrollY;
     });
     return () => clearTimeout(timer);
-  }, [offset, page.isSuccess, results.length, layout.columns, layout.rowHeight]);
+  }, [
+    isTable,
+    offset,
+    page.isSuccess,
+    results.length,
+    layout.columns,
+    layout.rowHeight,
+  ]);
 
   useEffect(() => {
-    if (!dense || results.length === 0) {
+    if (results.length === 0) {
       return;
     }
     const onScroll = () => {
-      const el = grid.current;
+      const el = isTable ? tbody.current : grid.current;
       if (!el) {
         return;
       }
-      const measuredWidth = el.clientWidth || window.innerWidth;
+      const measuredWidth = box.current?.clientWidth || window.innerWidth;
       // A resize changed the viewport/grid before React re-rendered: do not
       // overwrite the anchor with a browser-clamped scrollY.
       if (measuredWidth !== layout.gridWidth || window.innerWidth !== layout.viewport) {
@@ -184,7 +196,7 @@ export function PagedResults({
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [
-    dense,
+    isTable,
     results.length,
     layout.columns,
     layout.gap,
@@ -199,19 +211,20 @@ export function PagedResults({
       return;
     }
     prevLayout.current = { columns: layout.columns, rowHeight: layout.rowHeight };
-    if (!dense || !grid.current || results.length === 0) {
+    const el = isTable ? tbody.current : grid.current;
+    if (!el || results.length === 0) {
       return;
     }
     const targetIndex = Math.min(anchor.current, results.length - 1);
     if (targetIndex <= 0) {
       return;
     }
-    const gridTop = grid.current.getBoundingClientRect().top + window.scrollY;
+    const gridTop = el.getBoundingClientRect().top + window.scrollY;
     const newRow = Math.floor(targetIndex / layout.columns);
     const targetY = Math.max(0, gridTop + newRow * layout.rowHeight);
     window.scrollTo({ top: targetY });
     expectedY.current = window.scrollY;
-  }, [dense, layout.columns, layout.rowHeight, results.length]);
+  }, [isTable, layout.columns, layout.rowHeight, results.length]);
 
   return (
     <>
@@ -221,52 +234,61 @@ export function PagedResults({
         onPerPage={onPerPage}
         q={q}
         others={others}
-        dense={dense}
         sort={sort}
         onSort={onSort}
+        sortOptions={sortOptions}
         tileSize={tileSize}
         onTileSize={onTileSize}
       />
       {page.isError ? (
         <Failed error={page.error} onRetry={() => page.refetch()} />
       ) : null}
-      <div
-        ref={grid}
-        className={dense ? "grid w-full" : "grid items-start justify-start"}
-        style={
-          dense
-            ? {
-                gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
-                gap: layout.gap,
-                overflowAnchor: "none",
-              }
-            : {
-                gridTemplateColumns: `repeat(auto-fill, ${layout.tileWidth}px)`,
-                gap: layout.gap,
-              }
-        }
-      >
-        {page.isPending
-          ? Array.from({ length: PLACEHOLDERS }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
-              <TilePlaceholder key={i} layout={layout} />
-            ))
-          : results.map((post, index) => (
-              <PostTile
-                key={post.id}
-                post={post}
-                layout={
-                  dense
-                    ? layout
-                    : withCaptions(
-                        layout,
-                        post.card || post.lorebook ? "card" : "plain",
-                      )
-                }
-                from={librarySearch(q, offset)}
-                pos={offset + index}
-              />
-            ))}
+      <div ref={box} className="w-full">
+        {isTable ? (
+          page.isPending || results.length > 0 ? (
+            <LorebookTable tbodyRef={tbody}>
+              {page.isPending
+                ? Array.from({ length: PLACEHOLDERS }, (_, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
+                    <LorebookRowPlaceholder key={i} rowHeight={layout.rowHeight} />
+                  ))
+                : results.map((post, index) => (
+                    <LorebookRow
+                      key={post.id}
+                      post={post}
+                      rowHeight={layout.rowHeight}
+                      from={librarySearch(q, offset)}
+                      pos={offset + index}
+                    />
+                  ))}
+            </LorebookTable>
+          ) : null
+        ) : (
+          <div
+            ref={grid}
+            className="grid w-full"
+            style={{
+              gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
+              gap: layout.gap,
+              overflowAnchor: "none",
+            }}
+          >
+            {page.isPending
+              ? Array.from({ length: PLACEHOLDERS }, (_, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
+                  <TilePlaceholder key={i} layout={layout} />
+                ))
+              : results.map((post, index) => (
+                  <PostTile
+                    key={post.id}
+                    post={post}
+                    layout={layout}
+                    from={librarySearch(q, offset)}
+                    pos={offset + index}
+                  />
+                ))}
+          </div>
+        )}
       </div>
       {page.isSuccess && results.length === 0 ? (
         total ? (

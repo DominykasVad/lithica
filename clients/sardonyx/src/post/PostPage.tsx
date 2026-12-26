@@ -1,7 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Download } from "lucide-react";
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { API_BASE_URL } from "@/api/client";
 import { infoQuery, useModules } from "@/app/info";
 import {
@@ -11,6 +18,7 @@ import {
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
+import { usePrivileges } from "@/app/privileges";
 import {
   type Section,
   type SectionPath,
@@ -22,7 +30,8 @@ import { groupImages } from "@/card/CardImagesTab";
 import { CardLightbox, type LightboxState } from "@/card/CardLightbox";
 import { CardPictures, hasCardMainMedia } from "@/card/CardPictures";
 import { CardViewer } from "@/card/CardViewer";
-import { LorebookParts } from "@/card/LorebookPage";
+import { LinkedCards, LorebookParts } from "@/card/LorebookPage";
+import { countsOf, formatNumber } from "@/card/lorebook";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { CardsOnly } from "@/components/CardsOnly";
 import { Button } from "@/components/ui/button";
@@ -45,6 +54,7 @@ import { CardExportDialog } from "./CardExportDialog";
 import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
+import { DELETE_PRIVILEGE, editableFields } from "./edit";
 import { MediaPicture } from "./MediaPicture";
 import {
   neighbourSearch,
@@ -58,6 +68,8 @@ import {
   cardDocumentVersionQuery,
   cardQuery,
   categoriesQuery,
+  lorebookDocumentVersionQuery,
+  lorebookQuery,
   type Post,
   postFields,
   postQuery,
@@ -93,14 +105,11 @@ function TagGroups({
   tags,
   to,
   hideCreators,
-  compact = false,
 }: {
   tags: NonNullable<Post["tags"]>;
   to: SectionPath;
   /** a NSFW card's creator is hidden: the `creator` category is left out */
   hideCreators: boolean;
-  /** dense media-column style */
-  compact?: boolean;
 }) {
   const categories = useQuery(categoriesQuery);
   // in the categories' order once the site has said it (or could not)
@@ -126,20 +135,16 @@ function TagGroups({
     .filter((group) => group.tags.length > 0)
     .filter((group) => !(hideCreators && group.name === CREATOR_CATEGORY));
   if (!groups.length) {
-    return (
-      <p className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}>
-        No tags.
-      </p>
-    );
+    return <p className="text-muted-foreground text-xs">No tags.</p>;
   }
   return (
-    <div className={cn("flex flex-col", compact ? "gap-2" : "gap-3")}>
+    <div className="flex flex-col gap-2">
       {groups.map((group) => (
         <section
           key={group.name}
           aria-label={group.isDefault ? "Tags" : `Tags: ${group.name || "no category"}`}
         >
-          {group.isDefault ? null : compact ? (
+          {group.isDefault ? null : (
             <h3 className="mb-1 flex items-center gap-1.5 font-normal text-[11px] text-muted-foreground">
               {group.color ? (
                 <span
@@ -151,20 +156,8 @@ function TagGroups({
               ) : null}
               {group.name || "no category"}
             </h3>
-          ) : (
-            <h3 className="mb-1.5 flex items-center gap-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-              {group.color ? (
-                <span
-                  aria-hidden
-                  data-color={group.color}
-                  className="size-2.5 rounded-full border"
-                  style={{ backgroundColor: group.color }}
-                />
-              ) : null}
-              {group.name || "no category"}
-            </h3>
           )}
-          <ul className={cn("flex flex-wrap", compact ? "gap-1" : "gap-1.5")}>
+          <ul className="flex flex-wrap gap-1">
             {group.tags.map((tag) => {
               const name = tag.names?.[0] ?? "";
               return (
@@ -172,24 +165,10 @@ function TagGroups({
                   <Link
                     to={to}
                     search={{ q: escapeValue(name) }}
-                    className={
-                      compact
-                        ? "inline-flex min-h-10 max-w-full items-center gap-1 rounded-[5px] bg-secondary px-2 py-1 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
-                        : "inline-flex max-w-full items-center gap-1.5 rounded-2xl bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
-                    }
-                    style={
-                      !compact && group.color
-                        ? { boxShadow: `inset 3px 0 0 ${group.color}` }
-                        : undefined
-                    }
+                    className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-[5px] bg-secondary px-2 py-1 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
                   >
                     <span className="min-w-0 wrap-anywhere">{name}</span>{" "}
-                    <span
-                      className={cn(
-                        "shrink-0 text-muted-foreground",
-                        compact ? "text-[11px]" : "text-xs",
-                      )}
-                    >
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
                       {tag.usages}
                     </span>
                   </Link>
@@ -229,15 +208,6 @@ function Source({ source }: { source: string }) {
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="font-medium">{children}</dd>
-    </div>
-  );
-}
-
 function DenseFact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
@@ -247,26 +217,37 @@ function DenseFact({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-/** Dense label-left, value-right facts for media and card posts. */
+interface LorebookFactsData {
+  spec?: string | null;
+  entries: number;
+  characters: number;
+  scanDepth?: number | null;
+  tokenBudget?: number | null;
+}
+
+/** Dense label-left, value-right facts for media, card and lorebook posts. */
 function PostFacts({
   post,
   card,
+  lorebook,
   sourceNote,
 }: {
   post: Post;
   card?: Card;
+  lorebook?: LorebookFactsData | null;
   sourceNote?: string | null;
 }) {
   const created = formatDate(post.creationTime);
   const edited = formatDate(post.lastEditTime);
-  const sizeParts = card
-    ? []
-    : [
-        post.canvasWidth && post.canvasHeight
-          ? `${post.canvasWidth} × ${post.canvasHeight}`
-          : null,
-        post.fileSize != null ? formatSize(post.fileSize) : null,
-      ].filter(Boolean);
+  const sizeParts =
+    card || lorebook || post.kind === "lorebook"
+      ? []
+      : [
+          post.canvasWidth && post.canvasHeight
+            ? `${post.canvasWidth} × ${post.canvasHeight}`
+            : null,
+          post.fileSize != null ? formatSize(post.fileSize) : null,
+        ].filter(Boolean);
   const entries = card?.lorebook?.entries?.length ?? 0;
   const greetings = card
     ? (card.firstMessage?.trim() ? 1 : 0) +
@@ -284,7 +265,27 @@ function PostFacts({
   return (
     <section aria-label="Facts" className="py-2.5">
       <dl className="flex flex-col gap-1">
-        {card ? (
+        {lorebook ? (
+          <>
+            {lorebook.spec ? (
+              <DenseFact label="Format">{lorebook.spec.toUpperCase()}</DenseFact>
+            ) : null}
+            <DenseFact label="Entries">{formatNumber(lorebook.entries)}</DenseFact>
+            <DenseFact label="Characters">
+              {formatNumber(lorebook.characters)}
+            </DenseFact>
+            {lorebook.scanDepth != null ? (
+              <DenseFact label="Scan depth">
+                {formatNumber(lorebook.scanDepth)}
+              </DenseFact>
+            ) : null}
+            {lorebook.tokenBudget != null ? (
+              <DenseFact label="Token budget">
+                {formatNumber(lorebook.tokenBudget)}
+              </DenseFact>
+            ) : null}
+          </>
+        ) : card ? (
           <>
             <DenseFact label="Spec">{card.spec?.toUpperCase()}</DenseFact>
             <DenseFact label="File">{cardFile}</DenseFact>
@@ -313,35 +314,6 @@ function PostFacts({
         </p>
       ) : null}
     </section>
-  );
-}
-
-function Facts({ post }: { post: Post }) {
-  const created = formatDate(post.creationTime);
-  const edited = formatDate(post.lastEditTime);
-  return (
-    <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4">
-      <Fact label="Safety">{post.safety ?? "unknown"}</Fact>
-      <Fact label="Listed">{post.listed === false ? "No" : "Yes"}</Fact>
-      {post.fileSize != null ? (
-        <Fact label="File size">{formatSize(post.fileSize)}</Fact>
-      ) : null}
-      {post.canvasWidth && post.canvasHeight ? (
-        <Fact label="Dimensions">
-          {post.canvasWidth} × {post.canvasHeight}
-        </Fact>
-      ) : null}
-      <Fact label="Uploaded by">{post.user?.name ?? "Anonymous"}</Fact>
-      {created ? <Fact label="Uploaded">{created}</Fact> : null}
-      {edited ? <Fact label="Last edited">{edited}</Fact> : null}
-      {post.source?.trim() ? (
-        <div className="col-span-2">
-          <Fact label="Source">
-            <Source source={post.source} />
-          </Fact>
-        </div>
-      ) : null}
-    </dl>
   );
 }
 
@@ -377,7 +349,6 @@ function PrevNext({
   aroundSearch,
   fields,
   hasCards = false,
-  dense = false,
   keysDisabled = false,
   currentLoaded = false,
 }: {
@@ -388,7 +359,6 @@ function PrevNext({
   aroundSearch: string;
   fields: string;
   hasCards?: boolean;
-  dense?: boolean;
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
@@ -447,11 +417,10 @@ function PrevNext({
     }
   };
 
-  const pill = dense
-    ? "inline-flex min-h-10 items-center gap-1 rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]"
-    : "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
+  const pill =
+    "inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]";
   return (
-    <span className="ml-auto flex gap-2">
+    <span className="ml-auto flex shrink-0 gap-1.5 md:gap-2">
       {prev?.post.id !== undefined ? (
         <Link
           to="/posts/$id"
@@ -486,13 +455,11 @@ function DownloadButton({
   post,
   card,
   hideName = false,
-  compact = false,
   className,
 }: {
   post: Post;
   card: Card | null;
   hideName?: boolean;
-  compact?: boolean;
   className?: string;
 }) {
   const id = post.id ?? 0;
@@ -510,21 +477,14 @@ function DownloadButton({
       ? `Download ${card.name}.${card.format ?? "png"}`
       : card
         ? "Download the card"
-        : compact
-          ? "Download original"
-          : "Download the original";
+        : "Download original";
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Button
-        className={
-          compact
-            ? "h-10 rounded-md font-semibold text-sm md:h-[30px] md:text-[13px]"
-            : "h-11 rounded-xl"
-        }
+        className="h-10 rounded-md font-semibold text-sm md:h-[30px] md:text-[13px]"
         disabled={save.isPending || !post.contentUrl}
         onClick={() => save.mutate()}
       >
-        {compact ? null : <Download />}
         <span className="truncate">{label}</span>
       </Button>
       {save.isError ? <ApiErrorMessage error={save.error} /> : null}
@@ -839,7 +799,7 @@ function CardParts({
           </p>
           {!hidden && comparePair === null ? (
             <div className="ml-auto self-center">
-              <TextModeSwitch mode={mode} onChange={setMode} compact />
+              <TextModeSwitch mode={mode} onChange={setMode} />
             </div>
           ) : null}
         </div>
@@ -858,12 +818,7 @@ function CardParts({
         <PostFacts post={post} card={card.data} sourceNote={versions.sourceNote} />
         <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
           {hasFile ? (
-            <DownloadButton
-              post={post}
-              card={card.data}
-              hideName={namesHidden}
-              compact
-            />
+            <DownloadButton post={post} card={card.data} hideName={namesHidden} />
           ) : (
             <Button
               type="button"
@@ -885,7 +840,6 @@ function CardParts({
             postFields={fields}
             from={from}
             backTo={section.to}
-            compact
             layout="grid"
             onShare={canShare ? () => setShareOpen(true) : undefined}
             beforeEdit={
@@ -905,7 +859,6 @@ function CardParts({
                 post={post}
                 card={card.data}
                 postFields={fields}
-                compact
                 onReplaced={(kept) => {
                   setDeletedOriginalPostId(null);
                   setKeptNotice(
@@ -919,7 +872,6 @@ function CardParts({
                 post={post}
                 postFields={fields}
                 hideNames={namesHidden}
-                compact
                 onDeleted={() => {
                   setKeptNotice(null);
                   setDeletedOriginalPostId(id);
@@ -959,7 +911,6 @@ function CardParts({
             tags={post.tags ?? []}
             to={section.to}
             hideCreators={namesHidden}
-            compact
           />
         </div>
       </aside>
@@ -984,10 +935,38 @@ function LorebookLayout({
 }) {
   const id = post.id ?? 0;
   const param = String(id);
+  const detailsId = useId();
   const navigate = useNavigate();
+  const can = usePrivileges();
+  const hasActions =
+    editableFields(can).length > 0 || (can?.(DELETE_PRIVILEGE) ?? false);
   const versions = useDocumentVersions(id);
   const { hidden, reveal } = useNsfwHidden(post);
+  const viewingVersion = search.version;
   const comparePair = parseCompare(search.compare);
+
+  const answer = useQuery(lorebookQuery(id));
+  const versionAnswer = useQuery({
+    ...lorebookDocumentVersionQuery(id, viewingVersion ?? 0),
+    enabled: !hidden && comparePair === null && viewingVersion !== undefined,
+  });
+
+  const activeBook =
+    viewingVersion !== undefined ? versionAnswer.data?.lorebook : answer.data;
+  const lorebookFacts = useMemo<LorebookFactsData | null>(() => {
+    if (hidden || !activeBook) {
+      return null;
+    }
+    const book = activeBook.lorebook;
+    const totals = countsOf(book?.entries ?? []);
+    return {
+      spec: activeBook.spec,
+      entries: totals.entries,
+      characters: totals.characters,
+      scanDepth: book?.scanDepth,
+      tokenBudget: book?.tokenBudget,
+    };
+  }, [hidden, activeBook]);
 
   const onViewVersion = (number: number) =>
     navigate({
@@ -1014,27 +993,47 @@ function LorebookLayout({
     });
 
   return (
-    <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
-        <PostActions
+    <div className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start">
+      <aside
+        id={detailsId}
+        aria-label="Details"
+        className="flex w-full min-w-0 flex-col rounded-md bg-card px-2.5 lg:w-[240px] lg:shrink-0"
+      >
+        <PostFacts
           post={post}
-          name={namesHidden ? null : post.lorebook?.name || null}
-          postFields={fields}
-          from={from}
-          backTo={section.to}
+          lorebook={lorebookFacts}
+          sourceNote={versions.sourceNote}
         />
-        <PostDetails post={post} sectionTo={section.to} hideCreators={namesHidden} />
-        {versions.sourceNote ? (
-          <p className="break-words text-muted-foreground text-sm">
-            Source: {versions.sourceNote}
-          </p>
+        {hasActions ? (
+          <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
+            <PostActions
+              post={post}
+              name={namesHidden ? null : post.lorebook?.name || null}
+              postFields={fields}
+              from={from}
+              backTo={section.to}
+            />
+          </div>
         ) : null}
+        {answer.data ? (
+          <LinkedCards postId={id} cardIds={answer.data.cardIds ?? []} />
+        ) : null}
+        <div className="flex flex-col gap-2 border-border border-t py-2.5">
+          <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
+          <TagGroups
+            tags={post.tags ?? []}
+            to={section.to}
+            hideCreators={namesHidden}
+          />
+        </div>
         {versions.total > 0 ? (
           <section
             aria-label="Versions"
-            className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+            className="flex flex-col gap-2 border-border border-t py-2.5"
           >
-            <h2 className="font-semibold text-xl">Versions ({versions.total})</h2>
+            <h2 className="font-semibold text-[13px] text-foreground">
+              Versions ({versions.total})
+            </h2>
             <VersionList
               state={versions}
               viewing={search.version}
@@ -1062,7 +1061,7 @@ function LorebookLayout({
           </section>
         ) : null}
       </aside>
-      <div className="min-w-0 flex-1">
+      <section aria-label="Lorebook" className="min-w-0 flex-1">
         {comparePair !== null ? (
           hidden ? (
             <HiddenText onReveal={reveal} />
@@ -1080,6 +1079,9 @@ function LorebookLayout({
             key={`${id}-v${search.version ?? "current"}`}
             post={post}
             search={search}
+            detailsId={detailsId}
+            answer={answer}
+            versionAnswer={versionAnswer}
             versions={versions}
             renderRestore={(number) => (
               <RestoreControl
@@ -1095,25 +1097,8 @@ function LorebookLayout({
             )}
           />
         )}
-      </div>
+      </section>
     </div>
-  );
-}
-
-function PostDetails({
-  post,
-  sectionTo,
-  hideCreators,
-}: {
-  post: Post;
-  sectionTo: SectionPath;
-  hideCreators: boolean;
-}) {
-  return (
-    <>
-      <Facts post={post} />
-      <TagGroups tags={post.tags ?? []} to={sectionTo} hideCreators={hideCreators} />
-    </>
   );
 }
 
@@ -1147,14 +1132,13 @@ function MediaLayout({
       >
         <PostFacts post={post} />
         <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
-          <DownloadButton post={post} card={null} compact />
+          <DownloadButton post={post} card={null} />
           <PostActions
             post={post}
             name={null}
             postFields={fields}
             from={from}
             backTo={section.to}
-            compact
             onShare={canShare ? () => setShareOpen(true) : undefined}
           />
           {canShare ? (
@@ -1168,12 +1152,7 @@ function MediaLayout({
         <UsedIn postId={post.id ?? 0} hasCards={hasCards} />
         <div className="flex flex-col gap-2 border-border border-t py-2.5">
           <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
-          <TagGroups
-            tags={post.tags ?? []}
-            to={section.to}
-            hideCreators={false}
-            compact
-          />
+          <TagGroups tags={post.tags ?? []} to={section.to} hideCreators={false} />
         </div>
       </aside>
       <MediaPicture
@@ -1196,8 +1175,8 @@ function Breadcrumb({
   fields,
   from,
   hasCards = false,
-  dense = false,
   heading = false,
+  hideNameBelowMd = false,
   keysDisabled = false,
   currentLoaded = false,
 }: {
@@ -1209,39 +1188,42 @@ function Breadcrumb({
   fields?: string;
   from: LibrarySearch;
   hasCards?: boolean;
-  /** dense media/card layout */
-  dense?: boolean;
   /** render the post title as the page's h1 (media post layout) */
   heading?: boolean;
+  /** hide `/` and the name below md when the page shows the name as its own h1 */
+  hideNameBelowMd?: boolean;
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className={
-        dense
-          ? "flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground"
-          : "mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
-      }
+      className="flex flex-nowrap items-center gap-x-1.5 text-muted-foreground"
     >
       <Link
         to={section ? section.to : "/posts"}
         search={from}
-        className={cn(
-          "text-link underline-offset-4 hover:underline",
-          dense && "inline-flex min-h-10 items-center md:min-h-0 md:py-0.5",
-        )}
+        className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap text-link underline-offset-4 hover:underline md:min-h-0 md:py-0.5"
       >
         {section ? `Back to ${section.name}` : "Back"}
       </Link>
-      <span aria-hidden>/</span>
+      <span
+        aria-hidden
+        className={cn("shrink-0", hideNameBelowMd && "hidden md:inline")}
+      >
+        /
+      </span>
       {heading ? (
-        <h1 className="min-w-0 flex-1 wrap-anywhere font-normal text-foreground">
-          {title}
-        </h1>
+        <h1 className="min-w-0 flex-1 truncate font-normal text-foreground">{title}</h1>
       ) : (
-        <span className={cn(dense && "min-w-0 flex-1 wrap-anywhere")}>{title}</span>
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            hideNameBelowMd && "hidden md:inline",
+          )}
+        >
+          {title}
+        </span>
       )}
       {id !== null &&
       section !== null &&
@@ -1256,7 +1238,6 @@ function Breadcrumb({
           aroundSearch={aroundSearch}
           fields={fields}
           hasCards={hasCards}
-          dense={dense}
           keysDisabled={keysDisabled}
           currentLoaded={currentLoaded}
         />
@@ -1288,6 +1269,7 @@ export function PostPage() {
     ...postQuery(id, fields),
     enabled: valid && known,
   });
+  const { hidden: nsfwHidden } = useNsfwHidden(post.data);
   const namesHidden = useNsfwNamesHidden(post.data);
   const isLorebook = hasCards && post.data?.kind === "lorebook";
   const title = post.data
@@ -1337,15 +1319,10 @@ export function PostPage() {
   const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
   const hasCard = hasCards && data.card != null;
   const isMedia = !isLorebook && !hasCard;
-  const isDense = isMedia || hasCard;
+  const comparing = parseCompare(search.compare) !== null;
+  const pageShowsNameHeading = hasCard || (isLorebook && !nsfwHidden && !comparing);
   return (
-    <main
-      className={
-        isDense
-          ? "flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs"
-          : "mx-auto max-w-[1360px] px-4 py-6 sm:px-8"
-      }
-    >
+    <main className="flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs">
       <Breadcrumb
         title={title}
         id={id}
@@ -1355,8 +1332,8 @@ export function PostPage() {
         fields={fields}
         from={from}
         hasCards={hasCards}
-        dense={isDense}
         heading={isMedia}
+        hideNameBelowMd={pageShowsNameHeading}
         keysDisabled={fullSize}
         currentLoaded={loadedPostId === id}
       />

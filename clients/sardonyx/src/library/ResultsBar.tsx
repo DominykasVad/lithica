@@ -5,7 +5,12 @@ import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Select } from "@/components/Select";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SORT_OPTIONS, type SortState, type SortValue } from "@/search/sort";
+import {
+  SORT_OPTIONS,
+  type SortOption,
+  type SortState,
+  type SortValue,
+} from "@/search/sort";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
 import { librarySearch } from "./search";
 import { TILE_SIZE_LABELS, TILE_SIZES, type TileSize } from "./tileSize";
@@ -27,9 +32,9 @@ export function ResultsBar({
   onPerPage,
   q = "",
   others = [],
-  dense = false,
   sort,
   onSort,
+  sortOptions = SORT_OPTIONS,
   tileSize,
   onTileSize,
 }: {
@@ -38,19 +43,16 @@ export function ResultsBar({
   onPerPage(next: PerPage): void;
   q?: string;
   others?: readonly Section[];
-  dense?: boolean;
   sort?: SortState;
   onSort?(next: SortValue): void;
+  sortOptions?: readonly SortOption[];
   tileSize?: TileSize;
   onTileSize?(next: TileSize): void;
 }) {
   const id = useId();
 
   const count = (
-    <p
-      className={cn("text-muted-foreground", dense && "max-md:order-1 md:order-1")}
-      aria-live="polite"
-    >
+    <p className="text-muted-foreground max-md:order-1 md:order-1" aria-live="polite">
       {total === null ? (
         "Searching…"
       ) : (
@@ -66,10 +68,7 @@ export function ResultsBar({
     q.trim() && others.length > 0 ? (
       <nav
         aria-label="Same search in"
-        className={cn(
-          "flex flex-wrap items-center gap-2 text-muted-foreground text-sm",
-          dense && "col-span-2 max-md:order-3 md:order-2 md:text-xs",
-        )}
+        className="col-span-2 flex flex-wrap items-center gap-2 text-muted-foreground text-sm max-md:order-3 md:order-2 md:text-xs"
       >
         <span>Same search in</span>
         {others.map((other) => (
@@ -84,33 +83,6 @@ export function ResultsBar({
         ))}
       </nav>
     ) : null;
-
-  if (!dense) {
-    return (
-      <div className="flex flex-wrap items-center gap-3">
-        {count}
-        {sameSearch}
-        <div className="ml-auto flex items-center gap-2 text-sm">
-          <label htmlFor={`${id}-per-page`}>Per page</label>
-          <Select
-            id={`${id}-per-page`}
-            value={String(perPage)}
-            onChange={(event) => {
-              const value = event.target.value;
-              onPerPage(value === "auto" ? "auto" : (Number(value) as PerPage));
-            }}
-            className="h-9 text-sm"
-          >
-            {PER_PAGE_CHOICES.map((choice) => (
-              <option key={choice} value={String(choice)}>
-                {LABELS[String(choice)]}
-              </option>
-            ))}
-          </Select>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 md:flex md:flex-wrap md:items-center md:gap-x-3.5 md:gap-y-1.5">
@@ -171,7 +143,7 @@ export function ResultsBar({
                   Custom
                 </option>
               ) : null}
-              {SORT_OPTIONS.map((option) => (
+              {sortOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>

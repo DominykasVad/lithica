@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { API_BASE_URL, api, authorization, getCredentials } from "@/api/client";
 import { apiError, asApiError, unreachable, unwrap } from "@/api/errors";
@@ -475,13 +474,11 @@ export function CardFileReplace({
   card,
   postFields,
   onReplaced,
-  compact = false,
 }: {
   post: Post;
   card: Card;
   postFields: string;
   onReplaced(keptPostId: number | null): void;
-  compact?: boolean;
 }) {
   const can = usePrivileges();
   const [open, setOpen] = useState(false);
@@ -497,14 +494,9 @@ export function CardFileReplace({
       <Button
         type="button"
         variant="outline"
-        className={
-          compact
-            ? "h-10 min-w-0 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent"
-            : "h-11 rounded-xl"
-        }
+        className="h-10 min-w-0 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent"
         onClick={() => setOpen(true)}
       >
-        {compact ? null : <FileUp />}
         <span className="truncate">
           {hasFile ? "Replace the file…" : "Add a file…"}
         </span>

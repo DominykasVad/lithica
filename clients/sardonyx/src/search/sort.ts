@@ -1,8 +1,8 @@
 /**
- * Sorting in the Library and Cards lists, read from and written into the
- * search line (`draft`): the text is the truth. Any `sort:` token other than
- * the named choices (including negated or multiple tokens) reads as "custom"
- * and stays untouched until a choice is picked.
+ * Sorting in section lists, read from and written into the search line
+ * (`draft`): the text is the truth. Any `sort:` token other than the section's
+ * named choices (including negated or multiple tokens) reads as "custom" and
+ * stays untouched until a choice is picked.
  */
 import { parts, replaceToken, type Token, tokens, unescapeValue } from "./query";
 
@@ -18,12 +18,18 @@ export const SORT_OPTIONS = [
 export type SortValue = (typeof SORT_OPTIONS)[number]["value"];
 export type SortState = SortValue | "custom";
 
-const BY_VALUE = new Map<string, SortValue>(
-  SORT_OPTIONS.filter((one) => one.value !== "").map((one) => [
-    one.value.slice("sort:".length),
-    one.value,
-  ]),
-);
+export interface SortOption {
+  readonly value: SortValue;
+  readonly label: string;
+}
+
+/** Sort choices offered in Lorebooks (books have no picture or file). */
+export const LOREBOOK_SORT_OPTIONS: readonly SortOption[] = [
+  { value: "", label: "Newest" },
+  { value: "sort:id,asc", label: "Oldest" },
+  { value: "sort:edit-date", label: "Recently edited" },
+  { value: "sort:tag-count", label: "Most tags" },
+];
 
 function sortTokens(query: string): Token[] {
   return tokens(query).filter((token) => parts(token.text).key === "sort");
@@ -38,8 +44,11 @@ export function hasRandomSort(query: string): boolean {
   });
 }
 
-/** Which sort choice `query` represents, or `"custom"` if it cannot be shown. */
-export function readSort(query: string): SortState {
+/** Which sort choice `query` represents among `options`, or `"custom"` if it cannot be shown. */
+export function readSort(
+  query: string,
+  options: readonly SortOption[] = SORT_OPTIONS,
+): SortState {
   const owned = sortTokens(query);
   if (owned.length === 0) {
     return "";
@@ -52,7 +61,11 @@ export function readSort(query: string): SortState {
   if (negated) {
     return "custom";
   }
-  return BY_VALUE.get(unescapeValue(value).toLowerCase()) ?? "custom";
+  const key = unescapeValue(value).toLowerCase();
+  const matched = options.find(
+    (one) => one.value !== "" && one.value.slice("sort:".length) === key,
+  );
+  return matched ? matched.value : "custom";
 }
 
 /**

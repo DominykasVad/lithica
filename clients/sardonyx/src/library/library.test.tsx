@@ -2,13 +2,12 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
-import { denseLayoutFor, legacyLayoutFor } from "./layout";
+import { denseLayoutFor, LOREBOOK_ROW_DESKTOP } from "./layout";
 
 // What the tests' window gives the list: 1024 px wide, 768 px high, Large
-// tiles by default (2 columns in Library and Cards; 5 in legacy Lorebooks).
+// tiles by default (2 columns in Library and Cards; 1-column table in Lorebooks).
 const MEDIA_LAYOUT = denseLayoutFor(1024, 1024, "media", "large");
 const CARD_LAYOUT = denseLayoutFor(1024, 1024, "card", "large");
-const LEGACY_LAYOUT = legacyLayoutFor(1024, 1024, "card");
 const ROW = MEDIA_LAYOUT.rowHeight;
 const CARD_ROW = CARD_LAYOUT.rowHeight;
 const COLUMNS = MEDIA_LAYOUT.columns;
@@ -214,9 +213,10 @@ describe("the library", () => {
     );
   });
 
-  it("shows card avatar thumbnails on Cards and legacy lorebook tiles on Lorebooks", async () => {
+  it("shows card avatar thumbnails on Cards and a table on Lorebooks", async () => {
     fakeSite({
       "GET /info": { body: { ...INFO, modules: ["cards"], nsfwHidesNames: true } },
+      "GET /tag-categories": { body: { results: [] } },
       "GET /posts": (sent: Sent) => {
         const query = params(sent).get("query") ?? "";
         if (query.includes("kind:lorebook")) {
@@ -235,6 +235,9 @@ describe("the library", () => {
                   nsfw: false,
                   card: null,
                   lorebook: { name: "World Atlas", entryCount: 14 },
+                  tags: [{ names: ["atlas"], category: "default", usages: 3 }],
+                  creationTime: "2026-12-01T10:00:00Z",
+                  lastEditTime: "2026-12-15T10:00:00Z",
                 },
                 {
                   id: 12,
@@ -244,6 +247,9 @@ describe("the library", () => {
                   nsfw: false,
                   card: null,
                   lorebook: { name: "", entryCount: 0 },
+                  tags: [],
+                  creationTime: "2026-12-02T10:00:00Z",
+                  lastEditTime: null,
                 },
                 {
                   id: 13,
@@ -253,6 +259,9 @@ describe("the library", () => {
                   nsfw: true,
                   card: null,
                   lorebook: { name: "Secret Book", entryCount: 7 },
+                  tags: [],
+                  creationTime: "2026-12-03T10:00:00Z",
+                  lastEditTime: null,
                 },
               ],
             },
@@ -304,14 +313,14 @@ describe("the library", () => {
 
     renderApp("/lorebooks");
     await waitFor(() => expect(tiles()).toHaveLength(3));
-    const [book, unnamed, nsfwBook] = tiles();
-    expect(book).toHaveTextContent("LOREBOOK");
-    expect(book).toHaveTextContent("World Atlas");
-    expect(book).toHaveTextContent("14 entries");
-    expect(unnamed).toHaveTextContent("Unnamed lorebook");
-    expect(unnamed).toHaveTextContent("0 entries");
-    expect(nsfwBook).toHaveTextContent("NSFW lorebook");
-    expect(nsfwBook).not.toHaveTextContent("Secret Book");
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("World Atlas");
+    expect(rows[0]).toHaveTextContent("14");
+    expect(rows[0]).not.toHaveTextContent("LOREBOOK");
+    expect(rows[1]).toHaveTextContent("Unnamed lorebook");
+    expect(rows[1]).toHaveTextContent("0");
+    expect(rows[2]).toHaveTextContent("NSFW lorebook");
+    expect(rows[2]).not.toHaveTextContent("Secret Book");
   });
 
   it("says so when nothing is found, with the query", async () => {
@@ -1132,13 +1141,15 @@ describe("the height of rows", () => {
     );
   });
 
-  it("in Lorebooks, keeps the legacy tile height and columns", async () => {
+  it("in Lorebooks, uses one-column table rows with spacer rows and aria-rowcount", async () => {
     library({ total: 1000 });
     renderApp("/lorebooks");
     await waitFor(() => expect(tiles().length).toBeGreaterThan(0));
-    expect(Number.parseFloat(screen.getByTestId("auto-list").style.height)).toBe(
-      (1000 / LEGACY_LAYOUT.columns) * LEGACY_LAYOUT.rowHeight,
-    );
+    const table = screen.getByRole("table");
+    expect(table).toHaveAttribute("aria-rowcount", "1001");
+    const firstRow = within(table).getAllByRole("row")[1] as HTMLElement;
+    expect(firstRow).toHaveAttribute("aria-rowindex", "2");
+    expect(Number.parseFloat(firstRow.style.height)).toBe(LOREBOOK_ROW_DESKTOP);
   });
 
   it("on a site without cards, uses the Library tile height", async () => {

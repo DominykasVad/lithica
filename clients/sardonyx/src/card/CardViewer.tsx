@@ -333,7 +333,7 @@ function LorebookTab({ card }: { card: Card | CardVersion }) {
         {lorebook?.name || "Lorebook"}
       </h2>
       <p className="text-muted-foreground">{facts.join(" · ")}</p>
-      <div className="rounded-md border bg-card [&>*:last-child]:border-b-0">
+      <div className="border-border border-b">
         {entries.slice(0, PREVIEW_ENTRIES).map((entry, index) => (
           <EntryRow
             // biome-ignore lint/suspicious/noArrayIndexKey: an entry's place is what keys it

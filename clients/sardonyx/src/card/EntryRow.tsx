@@ -12,8 +12,9 @@ import {
 } from "./lorebook";
 
 /**
- * One lorebook entry: a line with its name, keys, mode, size and state,
- * which opens to its content and the details the card sets.
+ * One lorebook entry: a compact line (~30 px from md up, >=44 px below) with
+ * its name, keys (wrapping below md, clipped from md up), mode, size and
+ * "disabled" only when disabled. Opening shows all keys, content and details.
  */
 export function EntryRow({
   numbered,
@@ -32,36 +33,65 @@ export function EntryRow({
   const disabled = isDisabled(entry);
   const Chevron = open ? ChevronDown : ChevronRight;
   const details = detailsOf(entry);
+  const keys = entry.keys ?? [];
+
   return (
-    <div data-entry={numbered.index} className={cn("border-b", className)}>
+    <div
+      data-entry={numbered.index}
+      className={cn("border-border border-t", className)}
+    >
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
         onClick={onToggle}
-        className="flex min-h-14 w-full flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-1.5 py-1.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring md:min-h-[30px] md:flex-nowrap md:py-1"
       >
-        <Chevron aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-40 font-semibold">{entryTitle(numbered)}</span>
-        {(entry.keys ?? []).map((key, i) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: keys may repeat
-            key={i}
-            className="rounded-md bg-secondary px-2 py-0.5 font-mono text-secondary-foreground text-xs"
-          >
-            {key}
+        <span className="flex min-w-0 max-w-full items-center gap-2 md:min-w-[140px] md:max-w-[260px] md:shrink-0">
+          <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate font-semibold text-sm md:text-[13px]">
+            {entryTitle(numbered)}
           </span>
-        ))}
-        <span className="ml-auto flex items-center gap-3 text-muted-foreground text-xs">
+        </span>
+        {keys.length > 0 ? (
+          <span className="order-last flex min-w-0 basis-full flex-wrap items-center gap-1 pl-5 md:order-none md:basis-auto md:flex-1 md:flex-nowrap md:overflow-hidden md:pl-0">
+            {keys.map((key, i) => (
+              <span
+                // biome-ignore lint/suspicious/noArrayIndexKey: keys may repeat
+                key={i}
+                className="max-w-full shrink-0 truncate rounded bg-secondary px-1.5 py-0 font-mono text-[11px] text-secondary-foreground leading-[18px]"
+              >
+                {key}
+              </span>
+            ))}
+          </span>
+        ) : null}
+        <span className="ml-auto flex shrink-0 items-center gap-3 text-muted-foreground text-xs tabular-nums">
+          {disabled ? <span className="font-medium text-warn">disabled</span> : null}
           <span>{modeOf(entry)}</span>
-          <span>{formatNumber(entry.content?.length ?? 0)} chars</span>
-          <span className={cn("font-medium", disabled ? "text-warn" : "text-ok")}>
-            {disabled ? "disabled" : "enabled"}
+          <span className="min-w-[68px] text-right">
+            {formatNumber(entry.content?.length ?? 0)} chars
           </span>
         </span>
       </button>
       {open ? (
-        <div id={id} className="flex flex-col gap-2.5 px-4 pt-1 pb-4 sm:pl-11">
+        <div id={id} className="flex flex-col gap-2 px-2 pt-0.5 pb-2.5 sm:pl-6">
+          {keys.length > 0 ? (
+            <div
+              data-slot="entry-all-keys"
+              className="hidden flex-wrap items-center gap-1 md:flex"
+            >
+              {keys.map((key, i) => (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: keys may repeat
+                  key={i}
+                  className="max-w-full break-all rounded bg-secondary px-1.5 py-0 font-mono text-[11px] text-secondary-foreground leading-[18px]"
+                >
+                  {key}
+                </span>
+              ))}
+            </div>
+          ) : null}
           {entry.content ? (
             <>
               {mode === "source" ? (
@@ -72,13 +102,16 @@ export function EntryRow({
                   />
                 </div>
               ) : null}
-              <CardText text={entry.content} />
+              <CardText
+                text={entry.content}
+                className="text-base leading-relaxed md:text-sm md:leading-relaxed"
+              />
             </>
           ) : (
             <p className="text-muted-foreground">No content.</p>
           )}
           {details.length ? (
-            <dl className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-xs">
+            <dl className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
               {details.map(([label, value]) => (
                 <div key={label} className="flex gap-1">
                   <dt>{label}:</dt>

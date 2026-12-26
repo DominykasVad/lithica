@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -155,14 +155,12 @@ function Editor({
   fields,
   postFields,
   canCreateTags,
-  compact = false,
   onDone,
 }: {
   post: Post;
   fields: readonly EditField[];
   postFields: string;
   canCreateTags: boolean;
-  compact?: boolean;
   onDone(): void;
 }) {
   const id = useId();
@@ -218,11 +216,7 @@ function Editor({
       ref={form}
       aria-label={`Edit post ${postId}`}
       onKeyDown={escapeCancels(onDone)}
-      className={
-        compact
-          ? "flex flex-col gap-3 rounded-md border border-border bg-background p-2.5"
-          : "flex flex-col gap-4 rounded-xl border bg-card p-4"
-      }
+      className="flex flex-col gap-3 rounded-md border border-border bg-background p-2.5"
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !save.isPending) {
@@ -252,11 +246,7 @@ function Editor({
             multiline
             value={draft.tags}
             onChange={(tags) => setDraft((now) => ({ ...now, tags }))}
-            inputClassName={
-              compact
-                ? "rounded-md px-2.5 py-2 text-base md:text-xs"
-                : "text-base md:text-sm"
-            }
+            inputClassName="rounded-md px-2.5 py-2 text-base md:text-xs"
           />
           {canCreateTags ? null : (
             <p className="text-muted-foreground text-xs">
@@ -299,11 +289,7 @@ function Editor({
               setDraft((now) => ({ ...now, source: event.target.value }))
             }
             rows={3}
-            className={
-              compact
-                ? "w-full rounded-md border border-control-border bg-card px-2.5 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-xs"
-                : "w-full rounded-xl border border-control-border bg-card px-3 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
-            }
+            className="w-full rounded-md border border-control-border bg-card px-2.5 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-xs"
           />
         </div>
       ) : null}
@@ -333,7 +319,7 @@ function Editor({
         <Button
           type="submit"
           disabled={!dirty || save.isPending}
-          className={compact ? "h-10 md:h-7 md:text-xs" : undefined}
+          className="h-10 md:h-7 md:text-xs"
         >
           {save.isPending ? "Saving…" : "Save"}
         </Button>
@@ -341,7 +327,7 @@ function Editor({
           type="button"
           variant="outline"
           onClick={onDone}
-          className={compact ? "h-10 md:h-7 md:text-xs" : undefined}
+          className="h-10 md:h-7 md:text-xs"
         >
           Cancel
         </Button>
@@ -457,7 +443,6 @@ export function PostActions({
   postFields,
   from,
   backTo,
-  compact = false,
   layout = "row",
   onShare,
   beforeEdit,
@@ -471,19 +456,17 @@ export function PostActions({
   postFields: string;
   from: LibrarySearch;
   backTo: SectionPath;
-  /** dense column bar: Edit, Share and Delete side by side, or a 2-column grid for cards */
-  compact?: boolean;
-  /** "row" for media posts, "grid" for cards with extra secondary and destructive actions */
+  /** "row" for media and lorebook posts, "grid" for cards with extra secondary and destructive actions */
   layout?: "row" | "grid";
   /** present when the user may open the Share links dialog from the bar */
   onShare?(): void;
-  /** extra secondary button placed before Edit in compact grid layout (e.g. Export…) */
+  /** extra secondary button placed before Edit in grid layout (e.g. Export…) */
   beforeEdit?: ReactNode;
-  /** extra secondary button placed after Share in compact grid layout (e.g. Replace the file…) */
+  /** extra secondary button placed after Share in grid layout (e.g. Replace the file…) */
   afterShare?: ReactNode;
-  /** extra destructive control placed before Delete in compact grid layout (e.g. Delete the original…) */
+  /** extra destructive control placed before Delete in grid layout (e.g. Delete the original…) */
   beforeDelete?: ReactNode;
-  /** visible label for the delete link in compact grid layout */
+  /** visible label for the delete link in grid layout */
   deleteLabel?: string;
 }) {
   const can = usePrivileges();
@@ -509,126 +492,98 @@ export function PostActions({
   if (!hasSecondary && !hasDestructive) {
     return null;
   }
-  if (compact) {
-    const showBar = open === null;
-    const compactBtn =
-      "h-10 min-w-0 flex-1 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent";
-    return (
-      <div className="flex flex-col gap-1.5">
-        {showBar && layout === "grid" ? (
-          <>
-            {hasSecondary ? (
-              <div className="grid grid-cols-2 gap-1.5">
-                {beforeEdit}
-                {fields.length ? (
-                  <Button
-                    ref={editButton}
-                    type="button"
-                    variant="outline"
-                    aria-label={`Edit ${listed(fields)}`}
-                    className={compactBtn}
-                    onClick={() => setOpen("edit")}
-                  >
-                    Edit
-                  </Button>
-                ) : null}
-                {onShare ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className={compactBtn}
-                    onClick={onShare}
-                  >
-                    Share
-                  </Button>
-                ) : null}
-                {afterShare}
-              </div>
-            ) : null}
-            {hasDestructive ? (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                {beforeDelete}
-                {canDelete ? (
-                  <button
-                    ref={deleteButton}
-                    type="button"
-                    aria-label="Delete post"
-                    className="inline-flex min-h-10 cursor-pointer items-center border-0 bg-transparent p-0 text-destructive text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-[22px] md:text-xs"
-                    onClick={() => setOpen("delete")}
-                  >
-                    {deleteLabel ?? "Delete post"}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </>
-        ) : showBar ? (
-          <div className="flex gap-1.5">
-            {fields.length ? (
-              <Button
-                ref={editButton}
-                type="button"
-                variant="outline"
-                aria-label={`Edit ${listed(fields)}`}
-                className={compactBtn}
-                onClick={() => setOpen("edit")}
-              >
-                Edit
-              </Button>
-            ) : null}
-            {onShare ? (
-              <Button
-                type="button"
-                variant="outline"
-                className={compactBtn}
-                onClick={onShare}
-              >
-                Share
-              </Button>
-            ) : null}
-            {canDelete ? (
-              <Button
-                ref={deleteButton}
-                type="button"
-                variant="outline"
-                aria-label="Delete post"
-                className={`${compactBtn} text-destructive hover:text-destructive`}
-                onClick={() => setOpen("delete")}
-              >
-                Delete
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {open === "edit" ? (
-          <Editor
-            key={post.id}
-            post={post}
-            fields={fields}
-            postFields={postFields}
-            canCreateTags={can?.("tags:create") ?? false}
-            compact
-            onDone={() => close("edit")}
-          />
-        ) : null}
-        {open === "delete" ? (
-          <DeleteConfirmation
-            post={post}
-            name={name}
-            postFields={postFields}
-            from={from}
-            backTo={backTo}
-            onCancel={() => close("delete")}
-          />
-        ) : null}
-      </div>
-    );
-  }
+  const showBar = open === null;
+  const actionBtn =
+    "h-10 min-w-0 flex-1 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent";
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
+      {showBar && layout === "grid" ? (
+        <>
+          {hasSecondary ? (
+            <div className="grid grid-cols-2 gap-1.5">
+              {beforeEdit}
+              {fields.length ? (
+                <Button
+                  ref={editButton}
+                  type="button"
+                  variant="outline"
+                  aria-label={`Edit ${listed(fields)}`}
+                  className={actionBtn}
+                  onClick={() => setOpen("edit")}
+                >
+                  Edit
+                </Button>
+              ) : null}
+              {onShare ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={actionBtn}
+                  onClick={onShare}
+                >
+                  Share
+                </Button>
+              ) : null}
+              {afterShare}
+            </div>
+          ) : null}
+          {hasDestructive ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {beforeDelete}
+              {canDelete ? (
+                <button
+                  ref={deleteButton}
+                  type="button"
+                  aria-label="Delete post"
+                  className="inline-flex min-h-10 cursor-pointer items-center border-0 bg-transparent p-0 text-destructive text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-[22px] md:text-xs"
+                  onClick={() => setOpen("delete")}
+                >
+                  {deleteLabel ?? "Delete post"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      ) : showBar ? (
+        <div className="flex gap-1.5">
+          {fields.length ? (
+            <Button
+              ref={editButton}
+              type="button"
+              variant="outline"
+              aria-label={`Edit ${listed(fields)}`}
+              className={actionBtn}
+              onClick={() => setOpen("edit")}
+            >
+              Edit
+            </Button>
+          ) : null}
+          {onShare ? (
+            <Button
+              type="button"
+              variant="outline"
+              className={actionBtn}
+              onClick={onShare}
+            >
+              Share
+            </Button>
+          ) : null}
+          {canDelete ? (
+            <Button
+              ref={deleteButton}
+              type="button"
+              variant="outline"
+              aria-label="Delete post"
+              className={`${actionBtn} text-destructive hover:text-destructive`}
+              onClick={() => setOpen("delete")}
+            >
+              Delete
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {open === "edit" ? (
         <Editor
-          // a new post is a new edit
           key={post.id}
           post={post}
           fields={fields}
@@ -636,16 +591,6 @@ export function PostActions({
           canCreateTags={can?.("tags:create") ?? false}
           onDone={() => close("edit")}
         />
-      ) : fields.length ? (
-        <Button
-          ref={editButton}
-          variant="outline"
-          className="h-11 rounded-xl"
-          onClick={() => setOpen("edit")}
-        >
-          <Pencil />
-          Edit {listed(fields)}
-        </Button>
       ) : null}
       {open === "delete" ? (
         <DeleteConfirmation
@@ -656,16 +601,6 @@ export function PostActions({
           backTo={backTo}
           onCancel={() => close("delete")}
         />
-      ) : canDelete && open === null ? (
-        <Button
-          ref={deleteButton}
-          variant="ghost"
-          className="h-11 rounded-xl text-destructive hover:text-destructive"
-          onClick={() => setOpen("delete")}
-        >
-          <Trash2 />
-          Delete post
-        </Button>
       ) : null}
     </div>
   );

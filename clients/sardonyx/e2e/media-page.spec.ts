@@ -275,9 +275,30 @@ test.describe("history and Back to list after Previous/Next", () => {
       await expect.poll(() => firstRowPostIds(page)).toContain(lastCard);
     }
 
-    // Lorebooks (narrower 500 x 460 viewport -> 2 columns of legacy tiles with
-    // enough height below row 1 for row 1 to scroll to the top of the viewport)
-    await page.setViewportSize({ width: 500, height: 460 });
+    // Lorebooks (1-column table: 30 px rows from md up, 48 px below md;
+    // create enough rows so row 3 can scroll to the top of the viewport)
+    for (let i = 0; i < 20; i++) {
+      await api(request, "POST", "/modules/cards/lorebooks", {
+        user: ADMIN,
+        data: {
+          safety: "safe",
+          tags: [tag],
+          spec: "v3",
+          book: {
+            name: `History Table Book ${i + 1}`,
+            entries: [
+              {
+                keys: [`hist_${i}`],
+                content: `Table history entry ${i}`,
+                enabled: true,
+                insertion_order: i,
+              },
+            ],
+          },
+        },
+      });
+    }
+    await page.setViewportSize({ width: 1024, height: 500 });
     for (const via of ["back", "link"] as const) {
       await page.goto(`/lorebooks?q=${tag}`);
       await expect(results.locator('a[href^="/posts/"]').first()).toBeVisible();

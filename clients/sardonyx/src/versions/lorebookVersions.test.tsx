@@ -81,7 +81,7 @@ describe("lorebook versions", () => {
       within(items[1] as HTMLElement).getByRole("button", { name: "View" }),
     );
 
-    // Version bar and historical lorebook name
+    // Version bar, historical lorebook name and version-specific sidebar facts
     const bar = await screen.findByRole("region", { name: "Viewing version 0" });
     expect(bar).toHaveTextContent("Version 0");
     expect(bar).toHaveTextContent("Split from card");
@@ -89,6 +89,13 @@ describe("lorebook versions", () => {
       await screen.findByRole("heading", { name: "Original Ledger", level: 1 }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Showing 1 of 1 entries/)).toBeInTheDocument();
+    const aside = screen.getByRole("complementary", { name: "Details" });
+    expect(
+      within(aside).getByText("Entries", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("1");
+    expect(
+      within(aside).getByText("Characters", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent(String("Version zero harbor lore.".length));
 
     // Linked cards stay current
     const linked = screen.getByRole("region", { name: "Linked cards" });

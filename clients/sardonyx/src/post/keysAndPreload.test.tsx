@@ -569,4 +569,107 @@ describe("neighbour preloading", () => {
     );
     expect(screen.queryByText(/Loading the card/)).toBeNull();
   });
+
+  it("prefetches neighbouring lorebooks ahead so Next skips Loading the lorebook", async () => {
+    let book6Fetches = 0;
+    const held = new Promise<never>(() => {});
+
+    const sent = mediaSite(
+      {
+        kind: "lorebook",
+        type: null,
+        contentUrl: null,
+        thumbnailUrl: null,
+        lorebook: { name: "Book Five", entryCount: 1 },
+      },
+      [
+        {
+          id: 5,
+          kind: "lorebook",
+          type: null,
+          fileSize: null,
+          contentUrl: null,
+          nsfw: false,
+        },
+        {
+          id: 6,
+          kind: "lorebook",
+          type: null,
+          fileSize: null,
+          contentUrl: null,
+          nsfw: false,
+        },
+      ],
+      {
+        "GET /post/5": {
+          body: {
+            ...POST,
+            id: 5,
+            kind: "lorebook",
+            type: null,
+            contentUrl: null,
+            thumbnailUrl: null,
+            lorebook: { name: "Book Five", entryCount: 1 },
+          },
+        },
+        "GET /post/6": {
+          body: {
+            ...POST,
+            id: 6,
+            kind: "lorebook",
+            type: null,
+            contentUrl: null,
+            thumbnailUrl: null,
+            lorebook: { name: "Book Six", entryCount: 1 },
+          },
+        },
+        "GET /post/5/document-versions": { body: { total: 0, results: [] } },
+        "GET /post/6/document-versions": { body: { total: 0, results: [] } },
+        "GET /modules/cards/lorebook/5": {
+          body: {
+            id: 5,
+            spec: "v3",
+            name: "Book Five",
+            entryCount: 1,
+            lorebook: { ...CARD.lorebook, name: "Book Five" },
+            cardIds: [],
+          },
+        },
+        "GET /modules/cards/lorebook/6": async () => {
+          book6Fetches += 1;
+          if (book6Fetches > 1) {
+            await held;
+          }
+          return {
+            body: {
+              id: 6,
+              spec: "v3",
+              name: "Book Six",
+              entryCount: 1,
+              lorebook: { ...CARD.lorebook, name: "Book Six" },
+              cardIds: [],
+            },
+          };
+        },
+      },
+    );
+
+    renderApp("/posts/5?pos=0");
+    await screen.findByRole("heading", { name: "Book Five", level: 1 });
+    await screen.findByRole("link", { name: "Next" });
+
+    // Neighbouring lorebook JSON is prefetched ahead
+    await waitFor(() => {
+      expect(sent.some((one) => one.path === "/modules/cards/lorebook/6")).toBe(true);
+    });
+
+    // Moving to Next renders Book Six immediately without flashing "Loading the lorebook…"
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Book Six", level: 1 }),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/Loading the lorebook/)).toBeNull();
+  });
 });

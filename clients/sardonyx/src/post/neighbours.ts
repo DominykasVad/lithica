@@ -7,6 +7,7 @@ import { hasRandomSort } from "@/search/sort";
 import {
   aroundQuery,
   cardQuery,
+  lorebookQuery,
   neighboursQuery,
   type Post,
   postQuery,
@@ -52,8 +53,8 @@ export function preloadUrl(
 /**
  * Prefetch the Previous/Next posts' JSON data as soon as the neighbours are
  * known, for every post kind (including hidden NSFW, since no media file is
- * fetched), plus the card document for card neighbours so Next/Previous render
- * at once without flashing "Loading post …" or "Loading the card…".
+ * fetched), plus the card or lorebook document for neighbours of those kinds
+ * so Next/Previous render at once without flashing loading text.
  */
 export function usePrefetchNeighbourPosts(
   prev: Neighbour | null,
@@ -63,26 +64,28 @@ export function usePrefetchNeighbourPosts(
 ): void {
   const client = useQueryClient();
   const prevId = prev?.post.id;
-  const prevIsCard = hasCards && prev?.post.kind === "card";
+  const prevKind = hasCards ? prev?.post.kind : undefined;
   const nextId = next?.post.id;
-  const nextIsCard = hasCards && next?.post.kind === "card";
+  const nextKind = hasCards ? next?.post.kind : undefined;
 
   useEffect(() => {
-    for (const [neighbourId, isCard] of [
-      [prevId, prevIsCard],
-      [nextId, nextIsCard],
+    for (const [neighbourId, kind] of [
+      [prevId, prevKind],
+      [nextId, nextKind],
     ] as const) {
       if (neighbourId !== undefined) {
         void client.prefetchQuery({
           ...postQuery(neighbourId, fields),
           staleTime: 60_000,
         });
-        if (isCard) {
+        if (kind === "card") {
           void client.prefetchQuery(cardQuery(neighbourId));
+        } else if (kind === "lorebook") {
+          void client.prefetchQuery(lorebookQuery(neighbourId));
         }
       }
     }
-  }, [client, prevId, prevIsCard, nextId, nextIsCard, fields]);
+  }, [client, prevId, prevKind, nextId, nextKind, fields]);
 }
 
 /**
