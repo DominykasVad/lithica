@@ -12,6 +12,7 @@ import {
   type SortValue,
 } from "@/search/sort";
 import { PER_PAGE_CHOICES, type PerPage } from "./perPage";
+import { ShowNsfwSwitch } from "./ShowNsfwSwitch";
 import { librarySearch } from "./search";
 import { TILE_SIZE_LABELS, TILE_SIZES, type TileSize } from "./tileSize";
 
@@ -19,12 +20,13 @@ const LABELS: Record<string, string> = { 50: "50", 100: "100", auto: "Auto load"
 
 /**
  * How many results there are, links to the other sections, and the list
- * controls (Sort, tile size on dense lists, and per page).
+ * controls (Show NSFW, Sort, tile size on dense lists, and per page).
  *
  * Below `md` on dense lists, the bar folds into two rows: result count + Tiles
  * on the first row, and Sort (with its label for screen readers only) + Per
  * page sharing the width on the second; "Same search in" takes its own row
- * when shown.
+ * when shown. "Show NSFW" is then not here but beside the button that opens
+ * the filters (Library.tsx).
  */
 export function ResultsBar({
   total,
@@ -121,8 +123,9 @@ export function ResultsBar({
         </div>
       ) : null}
       <div className="col-span-2 flex min-w-0 items-center gap-2 max-md:order-4 md:contents">
+        <ShowNsfwSwitch className="hidden md:order-3 md:ml-auto md:flex" />
         {sort !== undefined && onSort ? (
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:order-3 md:ml-auto md:flex-none md:text-xs">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm md:order-3 md:flex-none md:text-xs">
             <label htmlFor={`${id}-sort`} className="max-md:sr-only">
               Sort
             </label>

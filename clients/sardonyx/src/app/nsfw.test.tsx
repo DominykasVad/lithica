@@ -130,6 +130,74 @@ describe("NSFW posts in the library", () => {
   });
 });
 
+describe("the Show NSFW switch above the lists", () => {
+  const menuItem = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Display" }));
+    return screen.findByRole("menuitemcheckbox", { name: "Show NSFW" });
+  };
+
+  // jsdom applies no media queries: the results bar's switch (from md up) and
+  // the one beside the filters' button (below md) are both there
+  it.each(["/library", "/cards", "/lorebooks"])(
+    "is the menu's setting, saved with the account: %s",
+    async (path) => {
+      sessionStorage.setItem(
+        "sardonyx.session",
+        JSON.stringify({ user: "ada", token: "token-of-ada", tokenId: 7 }),
+      );
+      const sent = fakeSite({
+        "GET /info": { body: INFO },
+        "GET /posts": {
+          body: { query: "", offset: 0, limit: 100, total: 0, results: [] },
+        },
+        "GET /tag-categories": { body: { results: [] } },
+        "PUT /user/ada/settings": { body: { values: {} } },
+      } as never);
+      const saved = () =>
+        sent.filter((one) => one.method === "PUT").map((one) => one.body);
+      const view = renderApp(path);
+      const region = await screen.findByRole("region", { name: "Results" });
+      const bar = await within(region).findByRole("switch", { name: "Show NSFW" });
+      const phone = within(screen.getByRole("search")).getByRole("switch", {
+        name: "Show NSFW",
+      });
+      expect(bar).not.toBeChecked();
+      expect(phone).not.toBeChecked();
+
+      const user = userEvent.setup();
+      await user.click(bar);
+      expect(bar).toBeChecked();
+      expect(phone).toBeChecked();
+      await waitFor(() =>
+        expect(saved()).toEqual([{ values: { "sardonyx.showNsfw": true } }]),
+      );
+      const item = await menuItem(user);
+      expect(item).toHaveAttribute("aria-checked", "true");
+
+      // off in the menu is off above the list
+      await user.click(item);
+      expect(bar).not.toBeChecked();
+      await user.click(phone);
+      expect(bar).toBeChecked();
+      expect(view.router.state.location.href).toBe(path);
+    },
+  );
+
+  it("leaves posts revealed one at a time as they are", async () => {
+    library();
+    renderApp("/library");
+    await tilesShown();
+    const user = userEvent.setup();
+    await user.click(within(tile(2)).getByRole("button", { name: "Show this post" }));
+    const bar = results().getByRole("switch", { name: "Show NSFW" });
+    await user.click(bar);
+    expect(blurred(tile(3))).toBe(false);
+    await user.click(bar);
+    expect(blurred(tile(2))).toBe(false);
+    expect(blurred(tile(3))).toBe(true);
+  });
+});
+
 describe("a NSFW post's page", () => {
   function site() {
     return fakeSite({

@@ -29,6 +29,7 @@ import { lorebookListFields, tileFields } from "./posts";
 import { Failed } from "./ResultsBar";
 import { clearReturnAt, peekReturnAt } from "./returnAt";
 import { SearchBox } from "./SearchBox";
+import { ShowNsfwSwitch } from "./ShowNsfwSwitch";
 import { type LibrarySearch, librarySearch } from "./search";
 import { TagMenu } from "./TagMenu";
 import { useTileSize } from "./tileSize";
@@ -180,6 +181,7 @@ export function Library({
         >
           {showFilters ? filterCount(activeFilters) : "Tags"}
         </Button>
+        <ShowNsfwSwitch className="ml-auto flex md:hidden" />
       </SearchBox>
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:gap-4">
         <div
