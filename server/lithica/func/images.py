@@ -56,11 +56,15 @@ class Image:
 
     @property
     def width(self) -> int:
-        return self.info["streams"][0]["width"]
+        """The width as shown, after the picture's rotation."""
+        stream = self.info["streams"][0]
+        return stream["height"] if self._quarter_turned else stream["width"]
 
     @property
     def height(self) -> int:
-        return self.info["streams"][0]["height"]
+        """The height as shown, after the picture's rotation."""
+        stream = self.info["streams"][0]
+        return stream["width"] if self._quarter_turned else stream["height"]
 
     @property
     def frames(self) -> int:
@@ -368,3 +372,39 @@ class Image:
         if len(self.info["streams"]) < 1:
             logger.warning("The video contains no video streams.")
             raise errors.ProcessingError("The video contains no video streams.")
+        self._quarter_turned = self._read_quarter_turn()
+
+    def _read_quarter_turn(self) -> bool:
+        """
+        Whether the first frame is shown turned by 90 or 270 degrees, either
+        way. The stream's size is the stored one; ffmpeg turns the picture
+        (EXIF orientation, a video's display matrix) before its filters run.
+        Only the first frame is read. If the rotation cannot be read, the
+        stored size counts.
+        """
+        try:
+            probe = json.loads(
+                self._execute(
+                    [
+                        "-read_intervals",
+                        "%+#1",
+                        "-i",
+                        "{path}",
+                        "-of",
+                        "json",
+                        "-select_streams",
+                        "v:0",
+                        "-show_frames",
+                        "-show_entries",
+                        "frame=side_data_list",
+                    ],
+                    program="ffprobe",
+                ).decode("utf-8")
+            )
+            frames = probe.get("frames") or [{}]
+            for side_data in frames[0].get("side_data_list", []):
+                if "rotation" in side_data:
+                    return round(abs(float(side_data["rotation"]))) % 180 == 90
+        except Exception:
+            logger.warning("Could not read the picture's rotation.", exc_info=True)
+        return False

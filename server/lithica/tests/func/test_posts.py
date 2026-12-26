@@ -1659,3 +1659,28 @@ def test_video_post_thumbnail_follows_limits(
     posts.update_post_content(large_video, images.Image(_make_png(1280, 720)).to_mp4())
     db.session.flush()
     assert _thumbnail_size(data_dir, large_video) == (1067, 600)
+
+
+def test_create_post_stores_canvas_size_as_shown(
+    tmpdir, config_injector, user_factory, tag_category_factory
+):
+    config_injector(
+        enabled_config(
+            {
+                "data_dir": str(tmpdir.mkdir("data")),
+                "thumbnails": {"post_width": 300, "post_height": 300},
+                "secret": "test",
+                "allow_broken_uploads": False,
+            }
+        )
+    )
+    user = user_factory()
+    db.session.add_all([user, tag_category_factory(name="default", default=True)])
+    photo = PILImage.new("RGB", (800, 400), (30, 80, 140))
+    exif = photo.getexif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    photo.save(buf, format="JPEG", exif=exif.tobytes())
+    post, _new_tags = posts.create_post(buf.getvalue(), [], user)
+    db.session.flush()
+    assert (post.canvas_width, post.canvas_height) == (400, 800)
