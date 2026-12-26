@@ -8,6 +8,7 @@ import {
 } from "react";
 import Markdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
+import { SETTINGS, type TextMode, useSetting } from "@/app/settings";
 import { cn } from "@/lib/utils";
 import {
   archivedImages,
@@ -33,45 +34,15 @@ export const TEXT_MODES = [
   { id: "readable", label: "Readable" },
   { id: "styled", label: "Styled" },
   { id: "source", label: "Source" },
-] as const;
+] as const satisfies readonly { id: TextMode; label: string }[];
 
-export type TextMode = (typeof TEXT_MODES)[number]["id"];
+export type { TextMode };
 
-const STORAGE_KEY = "sardonyx.cardText";
-const DEFAULT: TextMode = "readable";
-// what the setting was called before, read as the mode it is now
-const RENAMED: Record<string, TextMode> = { formatted: "readable", plain: "source" };
+const DEFAULT: TextMode = SETTINGS.cardText.default;
 
-function isMode(value: string | null): value is TextMode {
-  return TEXT_MODES.some((one) => one.id === value);
-}
-
-function stored(): TextMode {
-  try {
-    const value = localStorage.getItem(STORAGE_KEY);
-    return isMode(value) ? value : (RENAMED[value ?? ""] ?? DEFAULT);
-  } catch {
-    // storage may be blocked
-    return DEFAULT;
-  }
-}
-
-/** The choice of this browser, kept in localStorage. */
+/** The card text mode, a setting (src/app/settings.tsx). */
 export function useTextMode(): [TextMode, (next: TextMode) => void] {
-  const [mode, setMode] = useState<TextMode>(stored);
-  const choose = (next: TextMode) => {
-    setMode(next);
-    try {
-      if (next === DEFAULT) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, next);
-      }
-    } catch {
-      // not kept; it lasts as long as the page
-    }
-  };
-  return [mode, choose];
+  return useSetting("cardText");
 }
 
 const TextModeContext = createContext<TextMode>(DEFAULT);
