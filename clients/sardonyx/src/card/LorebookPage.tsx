@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { type UseQueryResult, useQueries } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { EyeOff } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -11,16 +12,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { HiddenText, useNsfwHidden } from "@/app/nsfw";
+import {
+  BLURRED,
+  HiddenText,
+  NSFW_CARD_NAME,
+  useNsfwHidden,
+  useNsfwNamesHidden,
+} from "@/app/nsfw";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useTileLayout } from "@/library/layout";
-import { Paging } from "@/library/Paging";
-import { PostTile, TilePlaceholder } from "@/library/PostTile";
-import { usePerPage } from "@/library/perPage";
 import { BATCH, fetchPosts, tileFields } from "@/library/posts";
-import { lorebookDocumentVersionQuery, lorebookQuery, type Post } from "@/post/queries";
+import type { LorebookAnswer, LorebookDocumentVersion, Post } from "@/post/queries";
 import { formatCompare, KINDS, type Kind, type PostSearch } from "@/post/search";
 import { TextModeProvider, TextModeSwitch, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
@@ -33,8 +36,12 @@ import { countsOf, formatNumber, isKind, type Numbered, searchText } from "./lor
 // how long typing in the filter rests before the URL says it
 const WRITE_MS = 300;
 // a closed entry's height, until it is measured
-const ROW_ESTIMATE = 58;
-const CARD_PLACEHOLDERS = 6;
+const ROW_ESTIMATE = 30;
+// linked cards shown in the sidebar before "Show all"
+export const INITIAL_LINKED_CARDS = 12;
+
+const SITE = new URL(import.meta.env.BASE_URL, document.baseURI);
+const siteUrl = (url: string) => new URL(url, SITE).href;
 
 const KIND_LABELS: Record<Kind, string> = {
   all: "All",
@@ -97,76 +104,184 @@ function MeasuredRow({
   );
 }
 
-/** Cards that link this lorebook, paged as library tiles with `listed:any`. */
-function LinkedCards({
-  postId,
-  cardIds,
-  search,
-}: {
-  postId: number;
-  cardIds: number[];
-  search: PostSearch;
-}) {
-  const [perPage] = usePerPage();
-  const pageSize = perPage === "auto" ? BATCH : perPage;
-  const grid = useRef<HTMLDivElement>(null);
-  const layout = useTileLayout(grid, "card", "small");
-  const lastPage = Math.max(0, Math.ceil(cardIds.length / pageSize) - 1);
-  const pageIndex = Math.min(Math.floor((search.cardsAt ?? 0) / pageSize), lastPage);
-  const offset = pageIndex * pageSize;
-  const pageIds = cardIds.slice(offset, offset + pageSize);
-  const query = pageIds.length > 0 ? `id:${pageIds.join(",")} listed:any` : "";
-  const fields = tileFields(true);
+/** One compact linked card row inside the lorebook sidebar (30 × 40 picture, name, creator). */
+function LinkedCardRow({ cardPost }: { cardPost: Post }) {
+  const { hidden, reveal } = useNsfwHidden(cardPost);
+  const namesHidden = useNsfwNamesHidden(cardPost);
+  const thumbnail = cardPost.card?.avatar?.thumbnailUrl ?? cardPost.thumbnailUrl;
+  const name = namesHidden ? NSFW_CARD_NAME : cardPost.card?.name || "Unnamed card";
+  const creator = !namesHidden ? cardPost.card?.creator : null;
 
-  const cards = useQuery({
-    queryKey: ["lorebook-cards", postId, query, fields],
-    queryFn: ({ signal }) => fetchPosts(query, 0, pageIds.length, fields, signal),
-    enabled: pageIds.length > 0,
-  });
+  const picture = (
+    <div className="relative h-10 w-[30px] shrink-0 overflow-hidden rounded-[3px] bg-secondary">
+      {thumbnail ? (
+        <img
+          src={siteUrl(thumbnail)}
+          alt=""
+          width={30}
+          height={40}
+          loading="lazy"
+          className={cn("size-full object-cover", hidden && BLURRED)}
+        />
+      ) : null}
+      {hidden ? (
+        <button
+          type="button"
+          aria-label="Show this post"
+          onClick={reveal}
+          className="absolute inset-0 flex cursor-pointer items-center justify-center bg-background/55 text-foreground hover:bg-background/35 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <EyeOff className="size-3.5" aria-hidden />
+        </button>
+      ) : null}
+    </div>
+  );
+
+  if (hidden) {
+    return (
+      <div className="flex min-h-10 items-center gap-2">
+        {picture}
+        <Link
+          to="/posts/$id"
+          params={{ id: String(cardPost.id) }}
+          className="min-w-0 flex-1 text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="block truncate font-semibold">{name}</span>
+          {creator ? (
+            <span className="block truncate text-[11px] text-muted-foreground">
+              {creator}
+            </span>
+          ) : null}
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <section aria-label="Linked cards" className="flex flex-col gap-3">
-      <h2 className="font-semibold text-2xl">
-        Linked cards{cardIds.length > 0 ? ` (${formatNumber(cardIds.length)})` : ""}
+    <Link
+      to="/posts/$id"
+      params={{ id: String(cardPost.id) }}
+      className="group flex min-h-10 items-center gap-2 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {picture}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold group-hover:text-primary">
+          {name}
+        </span>
+        {creator ? (
+          <span className="block truncate text-[11px] text-muted-foreground">
+            {creator}
+          </span>
+        ) : null}
+      </span>
+    </Link>
+  );
+}
+
+/** Split linked card IDs into the initial 12, then chunks of at most 100 (the API limit). */
+function linkedCardChunks(cardIds: readonly number[]): number[][] {
+  if (cardIds.length === 0) {
+    return [];
+  }
+  const chunks: number[][] = [cardIds.slice(0, INITIAL_LINKED_CARDS)];
+  for (let i = INITIAL_LINKED_CARDS; i < cardIds.length; i += BATCH) {
+    chunks.push(cardIds.slice(i, i + BATCH));
+  }
+  return chunks;
+}
+
+/**
+ * Cards that link this lorebook, shown in the left details column:
+ * small 30 × 40 picture, name, creator. First 12 at once; "Show all" loads
+ * the rest in chunks of at most 100 per request with `listed:any`.
+ */
+export function LinkedCards({
+  postId,
+  cardIds,
+}: {
+  postId: number;
+  cardIds: readonly number[];
+}) {
+  const [expandedFor, setExpandedFor] = useState<number | null>(null);
+  const expanded = expandedFor === postId;
+  const chunks = useMemo(() => linkedCardChunks(cardIds), [cardIds]);
+  const activeChunks = expanded ? chunks : chunks.slice(0, 1);
+  const fields = tileFields(true);
+
+  const queries = useQueries({
+    queries: activeChunks.map((ids) => {
+      const query = `id:${ids.join(",")} listed:any`;
+      return {
+        queryKey: ["lorebook-cards", postId, query, fields],
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          fetchPosts(query, 0, ids.length, fields, signal),
+        staleTime: 5 * 60 * 1000,
+      };
+    }),
+  });
+
+  const byId = useMemo(() => {
+    const map = new Map<number, Post>();
+    for (const q of queries) {
+      for (const one of q.data?.results ?? []) {
+        if (one.id != null) {
+          map.set(one.id, one);
+        }
+      }
+    }
+    return map;
+  }, [queries]);
+
+  const visibleIds = expanded ? cardIds : cardIds.slice(0, INITIAL_LINKED_CARDS);
+  const loadedCards = visibleIds
+    .map((cardId) => byId.get(cardId))
+    .filter((one): one is Post => one !== undefined);
+  const firstError = queries.find((q) => q.isError)?.error;
+  const initialPending = queries[0]?.isPending ?? false;
+  const loadingMore = expanded && queries.slice(1).some((q) => q.isPending);
+
+  return (
+    <section
+      aria-label="Linked cards"
+      className="flex flex-col gap-1.5 border-border border-t py-2.5"
+    >
+      <h2 className="font-semibold text-[13px] text-foreground">
+        Linked cards
+        {cardIds.length > 0 ? (
+          <>
+            {" "}
+            <span className="font-normal text-muted-foreground">
+              ({formatNumber(cardIds.length)})
+            </span>
+          </>
+        ) : null}
       </h2>
       {cardIds.length === 0 ? (
-        <p className="text-muted-foreground text-sm">Not linked to any card.</p>
+        <p className="text-muted-foreground">Not linked to any card.</p>
       ) : (
         <>
-          {cards.isError ? <ApiErrorMessage error={cards.error} /> : null}
-          <div
-            ref={grid}
-            className="grid w-full"
-            style={{
-              gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
-              gap: layout.gap,
-            }}
-          >
-            {cards.isPending
-              ? Array.from(
-                  { length: Math.min(pageIds.length, CARD_PLACEHOLDERS) },
-                  (_, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
-                    <TilePlaceholder key={i} layout={layout} />
-                  ),
-                )
-              : (cards.data?.results ?? []).map((cardPost) => (
-                  <PostTile key={cardPost.id} post={cardPost} layout={layout} />
-                ))}
-          </div>
-          <Paging
-            list={{
-              to: "/posts/$id",
-              params: { id: String(postId) },
-              searchAt: (nextAt) => ({
-                ...search,
-                cardsAt: nextAt || undefined,
-              }),
-            }}
-            page={pageIndex}
-            size={pageSize}
-            total={cardIds.length}
-          />
+          {firstError ? <ApiErrorMessage error={firstError} /> : null}
+          {initialPending ? (
+            <p className="text-muted-foreground">Loading linked cards…</p>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {loadedCards.map((cardPost) => (
+                <LinkedCardRow key={cardPost.id} cardPost={cardPost} />
+              ))}
+            </div>
+          )}
+          {!expanded && cardIds.length > INITIAL_LINKED_CARDS ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setExpandedFor(postId)}
+              className="mt-0.5 h-10 self-start rounded-md border-control-border text-sm md:h-[26px] md:text-xs"
+            >
+              Show all
+            </Button>
+          ) : loadingMore ? (
+            <p className="text-muted-foreground">Loading more…</p>
+          ) : null}
         </>
       )}
     </section>
@@ -174,31 +289,32 @@ function LinkedCards({
 }
 
 /**
- * The lorebook view inside `/posts/$id` for posts of kind `lorebook`:
- * every entry found by text and kind (both in the URL), drawn only where
- * it is on screen, followed by the cards that link this book.
+ * The lorebook entries view inside `/posts/$id` for posts of kind `lorebook`:
+ * title + text mode switch, jump link to details below `lg`, filter and kind
+ * controls, and virtualized entry rows.
  */
 export function LorebookParts({
   post,
   search,
+  detailsId,
+  answer,
+  versionAnswer,
   versions,
   renderRestore,
 }: {
   post: Post;
   search: PostSearch;
+  detailsId: string;
+  answer: UseQueryResult<LorebookAnswer>;
+  versionAnswer: UseQueryResult<LorebookDocumentVersion>;
   versions?: DocumentVersionsState;
   renderRestore?(number: number): ReactNode;
 }) {
   const id = post.id ?? 0;
   const param = String(id);
   const navigate = useNavigate();
-  const answer = useQuery(lorebookQuery(id));
   const { hidden, reveal } = useNsfwHidden(post);
   const viewingVersion = search.version;
-  const versionAnswer = useQuery({
-    ...lorebookDocumentVersionQuery(id, viewingVersion ?? 0),
-    enabled: !hidden && viewingVersion !== undefined,
-  });
   const [mode, setMode] = useTextMode();
   // pictures in Styled only when asked, for this lorebook only
   const [images, setImages] = useState(false);
@@ -331,7 +447,7 @@ export function LorebookParts({
   if (viewingVersion !== undefined) {
     if (versionAnswer.isError) {
       return (
-        <div className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-6">
+        <div className="flex flex-col items-start gap-3 rounded-md border bg-card p-4">
           <ApiErrorMessage error={versionAnswer.error} />
           <Button type="button" variant="outline" size="sm" onClick={onBackToCurrent}>
             Back to current
@@ -351,18 +467,11 @@ export function LorebookParts({
     }
   }
 
-  const facts = [
-    activeBook?.spec ? activeBook.spec.toUpperCase() : null,
-    `${formatNumber(totals.entries)} entries`,
-    `${formatNumber(totals.characters)} characters`,
-    lorebook?.scanDepth == null ? null : `scan depth ${lorebook.scanDepth}`,
-    lorebook?.tokenBudget == null ? null : `token budget ${lorebook.tokenBudget}`,
-  ].filter(Boolean);
   const items = virtualizer.getVirtualItems();
   const scrollMargin = virtualizer.options.scrollMargin;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-2">
       {viewingVersion !== undefined && versionAnswer.data ? (
         <VersionBar
           version={versionAnswer.data.version ?? {}}
@@ -372,16 +481,21 @@ export function LorebookParts({
           restore={renderRestore ? renderRestore(viewingVersion) : undefined}
         />
       ) : null}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-semibold text-4xl leading-tight">
-            {lorebook?.name || "Unnamed lorebook"}
-          </h1>
-          <p className="text-muted-foreground">{facts.join(" · ")}</p>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 className="min-w-0 wrap-anywhere font-semibold text-2xl leading-tight md:text-[22px]">
+          {lorebook?.name || "Unnamed lorebook"}
+        </h1>
+        <div className="ml-auto self-center">
+          <TextModeSwitch mode={mode} onChange={setMode} compact />
         </div>
-        <TextModeSwitch mode={mode} onChange={setMode} />
       </div>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <a
+        href={`#${detailsId}`}
+        className="inline-flex min-h-10 w-fit items-center text-link text-sm underline-offset-4 hover:underline md:min-h-0 md:text-xs lg:hidden"
+      >
+        Details and linked cards
+      </a>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <label htmlFor="lorebook-filter" className="sr-only">
           Filter entries by key, name, comment or content
         </label>
@@ -391,21 +505,26 @@ export function LorebookParts({
           placeholder="Filter by key or content"
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
-          className="h-11 min-w-0 flex-[1_1_320px] rounded-xl border border-control-border bg-card px-3.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-10 min-w-0 flex-[1_1_260px] rounded-md border border-control-border bg-card px-2.5 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-7 md:text-xs"
         />
         {/* biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset */}
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
-          {KINDS.map((one) => (
+        <div
+          role="group"
+          aria-label="Show"
+          className="inline-flex flex-wrap overflow-hidden rounded-md border border-control-border"
+        >
+          {KINDS.map((one, i) => (
             <button
               key={one}
               type="button"
               aria-pressed={kind === one}
               onClick={() => pickKind(one)}
               className={cn(
-                "h-11 rounded-xl border px-3.5",
+                "min-h-10 cursor-pointer px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:h-[26px] md:min-h-0 md:text-xs",
+                i > 0 && "border-control-border border-l",
                 kind === one
-                  ? "border-primary bg-accent font-semibold text-accent-foreground"
-                  : "border-control-border bg-card",
+                  ? "bg-primary font-semibold text-primary-foreground"
+                  : "bg-card text-foreground hover:bg-muted",
               )}
             >
               {KIND_LABELS[one]} {formatNumber(counts[one])}
@@ -416,7 +535,7 @@ export function LorebookParts({
       {mode === "styled" ? (
         <ImagesBar hosts={hosts} allowed={images} onAllow={() => setImages(true)} />
       ) : null}
-      <p className="text-muted-foreground text-sm" aria-live="polite">
+      <p className="text-muted-foreground" aria-live="polite">
         Showing {formatNumber(shown.length)} of {formatNumber(totals.entries)} entries
       </p>
       <TextModeProvider mode={mode}>
@@ -424,13 +543,13 @@ export function LorebookParts({
           <div
             ref={list}
             data-testid="lorebook-entries"
-            className="relative rounded-2xl border bg-card"
+            className="relative border-border border-b"
             style={{
-              height: Math.max(virtualizer.getTotalSize(), shown.length ? 0 : 72),
+              height: Math.max(virtualizer.getTotalSize(), shown.length ? 0 : 48),
             }}
           >
             {shown.length === 0 ? (
-              <p className="px-4 py-6 text-muted-foreground">
+              <p className="border-border border-t px-2 py-3 text-muted-foreground">
                 No entry matches this filter.
               </p>
             ) : null}
@@ -449,9 +568,6 @@ export function LorebookParts({
                     numbered={one}
                     open={open.has(one.index)}
                     onToggle={() => toggle(one.index)}
-                    className={
-                      item.index === shown.length - 1 ? "border-b-0" : undefined
-                    }
                   />
                 </MeasuredRow>
               ) : null;
@@ -459,7 +575,6 @@ export function LorebookParts({
           </div>
         </CardImages>
       </TextModeProvider>
-      <LinkedCards postId={id} cardIds={answer.data?.cardIds ?? []} search={search} />
     </div>
   );
 }

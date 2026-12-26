@@ -8,15 +8,13 @@ export type Kind = (typeof KINDS)[number];
  * Where a post page is: the library's search and place it was opened
  * from (`q`, `at`: the way back), the post's 0-based position in those
  * results (`pos`, for Previous/Next in the search's own order), the card
- * viewer's tab, and (for a lorebook post) its entry filter, entry kind
- * and linked-cards offset.
+ * viewer's tab, and (for a lorebook post) its entry filter and entry kind.
  */
 export interface PostSearch extends LibrarySearch {
   pos?: number;
   tab?: string;
   filter?: string;
   kind?: Exclude<Kind, "all">;
-  cardsAt?: number;
   version?: number;
   compare?: string;
 }
@@ -68,9 +66,6 @@ export function validatePostSearch(search: Record<string, unknown>): PostSearch 
   const kind = KINDS.find((one) => one !== "all" && one === search.kind) as
     | PostSearch["kind"]
     | undefined;
-  const rawCardsAt = Number(search.cardsAt);
-  const cardsAt =
-    Number.isSafeInteger(rawCardsAt) && rawCardsAt > 0 ? rawCardsAt : undefined;
   const version = parseNonNegativeInt(search.version);
   const pair = parseCompare(search.compare);
   const compare = pair ? formatCompare(pair[0], pair[1]) : undefined;
@@ -80,7 +75,6 @@ export function validatePostSearch(search: Record<string, unknown>): PostSearch 
     tab,
     filter,
     kind,
-    cardsAt,
     version,
     compare,
   };

@@ -7,7 +7,7 @@ import { CARD, lorebookSite } from "./fixtures";
 
 // jsdom lays nothing out: an entry is as high as a browser draws a closed
 // one, an open one higher. What the list measures its rows by.
-const CLOSED = 58;
+const CLOSED = 30;
 const OPEN = 240;
 const offsetHeight = Object.getOwnPropertyDescriptor(
   HTMLElement.prototype,
@@ -71,13 +71,21 @@ describe("the lorebook page", () => {
     expect(
       await screen.findByRole("heading", { name: "The Gullrock Ledger", level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveTextContent(
-      /V3 · 2,500 entries · [\d,]+ characters · scan depth 4 · token budget 2048/,
-    );
+    const aside = screen.getByRole("complementary", { name: "Details" });
+    const fact = (label: string) =>
+      within(aside).getByText(label, { selector: "dt" }).nextElementSibling;
+    expect(fact("Format")).toHaveTextContent("V3");
+    expect(fact("Entries")).toHaveTextContent("2,500");
+    expect(fact("Characters")?.textContent).toMatch(/^[\d,]+$/);
+    expect(fact("Scan depth")).toHaveTextContent("4");
+    expect(fact("Token budget")).toHaveTextContent("2,048");
+    expect(
+      screen.getByRole("link", { name: "Details and linked cards" }),
+    ).toHaveAttribute("href", `#${aside.id}`);
     expect(screen.getByText("Showing 2,500 of 2,500 entries")).toBeInTheDocument();
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
-    // a 768 px window holds 14 rows of 58 px; a few more are drawn ahead
-    expect(rows().length).toBeLessThan(30);
+    // a 768 px window holds ~26 rows of 30 px plus overscan
+    expect(rows().length).toBeLessThan(45);
     expect(screen.getByTestId("lorebook-entries").style.height).toBe(
       `${2500 * CLOSED}px`,
     );
@@ -217,12 +225,11 @@ describe("the lorebook page", () => {
         screen.getByTestId("lorebook-entries").querySelector("[data-entry='2000']"),
       ).not.toBeNull(),
     );
-    expect(rows().length).toBeLessThan(30);
+    expect(rows().length).toBeLessThan(45);
   });
 
-  it("lists linking cards as library tiles with listed:any and pages them", async () => {
-    localStorage.setItem("sardonyx.perPage", "50");
-    const ids = Array.from({ length: 55 }, (_, i) => i + 101);
+  function makeLinkedCards(count: number) {
+    const ids = Array.from({ length: count }, (_, i) => i + 101);
     const cards = ids.map((id) => ({
       id,
       kind: "card",
@@ -231,7 +238,7 @@ describe("the lorebook page", () => {
       nsfw: false,
       card: {
         name: `Card ${id}`,
-        creator: "ashwyn",
+        creator: `maker_${id}`,
         spec: "v2",
         format: "png",
         avatar: null,
@@ -240,23 +247,130 @@ describe("the lorebook page", () => {
       },
       lorebook: null,
     }));
+    return { ids, cards };
+  }
+
+  it("lists 3 linked cards in the sidebar without Show all", async () => {
+    const { ids, cards } = makeLinkedCards(3);
+    lorebookSite({ lorebook: bigBook(5), cardIds: ids, cards });
+    renderApp("/posts/12");
+    const aside = await screen.findByRole("complementary", { name: "Details" });
+    const section = await within(aside).findByRole("region", {
+      name: "Linked cards",
+    });
+    expect(
+      within(section).getByRole("heading", { name: "Linked cards (3)" }),
+    ).toBeInTheDocument();
+    const first = await within(section).findByRole("link", { name: /Card 101/ });
+    expect(first).toHaveAttribute("href", "/posts/101");
+    expect(first).toHaveTextContent("maker_101");
+    expect(within(section).getAllByRole("link")).toHaveLength(3);
+    expect(within(section).queryByRole("button", { name: "Show all" })).toBeNull();
+  });
+
+  it("shows the first 12 of 30 linked cards and loads the rest on Show all with listed:any", async () => {
+    const { ids, cards } = makeLinkedCards(30);
     const sent = lorebookSite({ lorebook: bigBook(5), cardIds: ids, cards });
     renderApp("/posts/12?q=sea&at=50");
+    const user = userEvent.setup();
     const section = await screen.findByRole("region", { name: "Linked cards" });
     expect(
-      within(section).getByRole("heading", { name: "Linked cards (55)" }),
+      within(section).getByRole("heading", { name: "Linked cards (30)" }),
     ).toBeInTheDocument();
-    const firstCard = await within(section).findByRole("link", { name: /Card 101/ });
-    expect(firstCard).toHaveAttribute("href", "/posts/101");
-    expect(within(section).queryByText("Card 151")).toBeNull();
+    await within(section).findByRole("link", { name: /Card 101/ });
+    expect(within(section).getAllByRole("link")).toHaveLength(12);
+    expect(within(section).queryByText("Card 113")).toBeNull();
+
     const firstQuery = sent.find((one) => one.path.startsWith("/posts?"))?.path ?? "";
     expect(decodeURIComponent(firstQuery)).toContain("listed:any");
 
-    await userEvent
-      .setup()
-      .click(within(section).getByRole("link", { name: "Page 2" }));
-    expect(await within(section).findByText("Card 151")).toBeInTheDocument();
-    expect(within(section).queryByText("Card 101")).toBeNull();
+    await user.click(within(section).getByRole("button", { name: "Show all" }));
+    expect(await within(section).findByText("Card 130")).toBeInTheDocument();
+    expect(within(section).getAllByRole("link")).toHaveLength(30);
+    expect(within(section).queryByRole("button", { name: "Show all" })).toBeNull();
+  });
+
+  it("loads more than 112 linked cards in chunks of at most 100 per request", async () => {
+    const { ids, cards } = makeLinkedCards(125);
+    const sent = lorebookSite({ lorebook: bigBook(5), cardIds: ids, cards });
+    renderApp("/posts/12");
+    const user = userEvent.setup();
+    const section = await screen.findByRole("region", { name: "Linked cards" });
+    await within(section).findByRole("link", { name: /Card 101/ });
+    expect(within(section).getAllByRole("link")).toHaveLength(12);
+
+    await user.click(within(section).getByRole("button", { name: "Show all" }));
+    expect(await within(section).findByText("Card 225")).toBeInTheDocument();
+    expect(within(section).getAllByRole("link")).toHaveLength(125);
+
+    const postReqs = sent.filter(
+      (one) => one.path.startsWith("/posts?") && !one.aborted,
+    );
+    expect(postReqs).toHaveLength(3);
+    const limits = postReqs.map((req) =>
+      Number(new URLSearchParams(req.path.split("?")[1] ?? "").get("limit")),
+    );
+    expect(limits).toEqual([12, 100, 13]);
+    for (const limit of limits) {
+      expect(limit).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("hides NSFW linked card pictures and names under nsfwHidesNames and reveals on click", async () => {
+    lorebookSite({
+      lorebook: bigBook(5),
+      info: { nsfwHidesNames: true },
+      cardIds: [201],
+      cards: [
+        {
+          id: 201,
+          kind: "card",
+          type: "png",
+          thumbnailUrl: "data/generated-thumbnails/201.jpg",
+          nsfw: true,
+          card: {
+            name: "Hidden Card",
+            creator: "secret_maker",
+            spec: "v3",
+            format: "png",
+            avatar: null,
+            greetingCount: 1,
+            lorebookEntryCount: 5,
+          },
+          lorebook: null,
+        },
+      ],
+    });
+    renderApp("/posts/12");
+    const user = userEvent.setup();
+    const section = await screen.findByRole("region", { name: "Linked cards" });
+    expect(
+      await within(section).findByRole("link", { name: "NSFW card" }),
+    ).toBeInTheDocument();
+    expect(section).not.toHaveTextContent("Hidden Card");
+    expect(section).not.toHaveTextContent("secret_maker");
+    expect(section.querySelector("img")).toHaveClass("blur-2xl");
+
+    await user.click(within(section).getByRole("button", { name: "Show this post" }));
+    expect(
+      await within(section).findByRole("link", { name: /Hidden Card/ }),
+    ).toBeInTheDocument();
+    expect(section).toHaveTextContent("secret_maker");
+    expect(section.querySelector("img")).not.toHaveClass("blur-2xl");
+  });
+
+  it("still opens an old link carrying cardsAt and ignores it", async () => {
+    const { ids, cards } = makeLinkedCards(3);
+    lorebookSite({ lorebook: bigBook(5), cardIds: ids, cards });
+    renderApp("/posts/12?cardsAt=50&q=sea");
+    expect(
+      await screen.findByRole("heading", { name: "The Gullrock Ledger", level: 1 }),
+    ).toBeInTheDocument();
+    const linked = await screen.findByRole("region", { name: "Linked cards" });
+    expect(
+      await within(linked).findByRole("link", { name: /Card 101/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
   });
 
   it("says when the lorebook is not linked to any card", async () => {

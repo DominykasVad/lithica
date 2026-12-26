@@ -1,7 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Download } from "lucide-react";
-import { type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { API_BASE_URL } from "@/api/client";
 import { infoQuery, useModules } from "@/app/info";
 import {
@@ -11,6 +18,7 @@ import {
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
+import { usePrivileges } from "@/app/privileges";
 import {
   type Section,
   type SectionPath,
@@ -22,7 +30,8 @@ import { groupImages } from "@/card/CardImagesTab";
 import { CardLightbox, type LightboxState } from "@/card/CardLightbox";
 import { CardPictures, hasCardMainMedia } from "@/card/CardPictures";
 import { CardViewer } from "@/card/CardViewer";
-import { LorebookParts } from "@/card/LorebookPage";
+import { LinkedCards, LorebookParts } from "@/card/LorebookPage";
+import { countsOf, formatNumber } from "@/card/lorebook";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { CardsOnly } from "@/components/CardsOnly";
 import { Button } from "@/components/ui/button";
@@ -45,6 +54,7 @@ import { CardExportDialog } from "./CardExportDialog";
 import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
+import { DELETE_PRIVILEGE, editableFields } from "./edit";
 import { MediaPicture } from "./MediaPicture";
 import {
   neighbourSearch,
@@ -58,6 +68,8 @@ import {
   cardDocumentVersionQuery,
   cardQuery,
   categoriesQuery,
+  lorebookDocumentVersionQuery,
+  lorebookQuery,
   type Post,
   postFields,
   postQuery,
@@ -229,15 +241,6 @@ function Source({ source }: { source: string }) {
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="font-medium">{children}</dd>
-    </div>
-  );
-}
-
 function DenseFact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-2">
@@ -247,26 +250,37 @@ function DenseFact({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-/** Dense label-left, value-right facts for media and card posts. */
+interface LorebookFactsData {
+  spec?: string | null;
+  entries: number;
+  characters: number;
+  scanDepth?: number | null;
+  tokenBudget?: number | null;
+}
+
+/** Dense label-left, value-right facts for media, card and lorebook posts. */
 function PostFacts({
   post,
   card,
+  lorebook,
   sourceNote,
 }: {
   post: Post;
   card?: Card;
+  lorebook?: LorebookFactsData | null;
   sourceNote?: string | null;
 }) {
   const created = formatDate(post.creationTime);
   const edited = formatDate(post.lastEditTime);
-  const sizeParts = card
-    ? []
-    : [
-        post.canvasWidth && post.canvasHeight
-          ? `${post.canvasWidth} × ${post.canvasHeight}`
-          : null,
-        post.fileSize != null ? formatSize(post.fileSize) : null,
-      ].filter(Boolean);
+  const sizeParts =
+    card || lorebook || post.kind === "lorebook"
+      ? []
+      : [
+          post.canvasWidth && post.canvasHeight
+            ? `${post.canvasWidth} × ${post.canvasHeight}`
+            : null,
+          post.fileSize != null ? formatSize(post.fileSize) : null,
+        ].filter(Boolean);
   const entries = card?.lorebook?.entries?.length ?? 0;
   const greetings = card
     ? (card.firstMessage?.trim() ? 1 : 0) +
@@ -284,7 +298,27 @@ function PostFacts({
   return (
     <section aria-label="Facts" className="py-2.5">
       <dl className="flex flex-col gap-1">
-        {card ? (
+        {lorebook ? (
+          <>
+            {lorebook.spec ? (
+              <DenseFact label="Format">{lorebook.spec.toUpperCase()}</DenseFact>
+            ) : null}
+            <DenseFact label="Entries">{formatNumber(lorebook.entries)}</DenseFact>
+            <DenseFact label="Characters">
+              {formatNumber(lorebook.characters)}
+            </DenseFact>
+            {lorebook.scanDepth != null ? (
+              <DenseFact label="Scan depth">
+                {formatNumber(lorebook.scanDepth)}
+              </DenseFact>
+            ) : null}
+            {lorebook.tokenBudget != null ? (
+              <DenseFact label="Token budget">
+                {formatNumber(lorebook.tokenBudget)}
+              </DenseFact>
+            ) : null}
+          </>
+        ) : card ? (
           <>
             <DenseFact label="Spec">{card.spec?.toUpperCase()}</DenseFact>
             <DenseFact label="File">{cardFile}</DenseFact>
@@ -313,35 +347,6 @@ function PostFacts({
         </p>
       ) : null}
     </section>
-  );
-}
-
-function Facts({ post }: { post: Post }) {
-  const created = formatDate(post.creationTime);
-  const edited = formatDate(post.lastEditTime);
-  return (
-    <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4">
-      <Fact label="Safety">{post.safety ?? "unknown"}</Fact>
-      <Fact label="Listed">{post.listed === false ? "No" : "Yes"}</Fact>
-      {post.fileSize != null ? (
-        <Fact label="File size">{formatSize(post.fileSize)}</Fact>
-      ) : null}
-      {post.canvasWidth && post.canvasHeight ? (
-        <Fact label="Dimensions">
-          {post.canvasWidth} × {post.canvasHeight}
-        </Fact>
-      ) : null}
-      <Fact label="Uploaded by">{post.user?.name ?? "Anonymous"}</Fact>
-      {created ? <Fact label="Uploaded">{created}</Fact> : null}
-      {edited ? <Fact label="Last edited">{edited}</Fact> : null}
-      {post.source?.trim() ? (
-        <div className="col-span-2">
-          <Fact label="Source">
-            <Source source={post.source} />
-          </Fact>
-        </div>
-      ) : null}
-    </dl>
   );
 }
 
@@ -984,10 +989,38 @@ function LorebookLayout({
 }) {
   const id = post.id ?? 0;
   const param = String(id);
+  const detailsId = useId();
   const navigate = useNavigate();
+  const can = usePrivileges();
+  const hasActions =
+    editableFields(can).length > 0 || (can?.(DELETE_PRIVILEGE) ?? false);
   const versions = useDocumentVersions(id);
   const { hidden, reveal } = useNsfwHidden(post);
+  const viewingVersion = search.version;
   const comparePair = parseCompare(search.compare);
+
+  const answer = useQuery(lorebookQuery(id));
+  const versionAnswer = useQuery({
+    ...lorebookDocumentVersionQuery(id, viewingVersion ?? 0),
+    enabled: !hidden && comparePair === null && viewingVersion !== undefined,
+  });
+
+  const activeBook =
+    viewingVersion !== undefined ? versionAnswer.data?.lorebook : answer.data;
+  const lorebookFacts = useMemo<LorebookFactsData | null>(() => {
+    if (hidden || !activeBook) {
+      return null;
+    }
+    const book = activeBook.lorebook;
+    const totals = countsOf(book?.entries ?? []);
+    return {
+      spec: activeBook.spec,
+      entries: totals.entries,
+      characters: totals.characters,
+      scanDepth: book?.scanDepth,
+      tokenBudget: book?.tokenBudget,
+    };
+  }, [hidden, activeBook]);
 
   const onViewVersion = (number: number) =>
     navigate({
@@ -1014,27 +1047,49 @@ function LorebookLayout({
     });
 
   return (
-    <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-      <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
-        <PostActions
+    <div className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start">
+      <aside
+        id={detailsId}
+        aria-label="Details"
+        className="flex w-full min-w-0 flex-col rounded-md bg-card px-2.5 lg:w-[240px] lg:shrink-0"
+      >
+        <PostFacts
           post={post}
-          name={namesHidden ? null : post.lorebook?.name || null}
-          postFields={fields}
-          from={from}
-          backTo={section.to}
+          lorebook={lorebookFacts}
+          sourceNote={versions.sourceNote}
         />
-        <PostDetails post={post} sectionTo={section.to} hideCreators={namesHidden} />
-        {versions.sourceNote ? (
-          <p className="break-words text-muted-foreground text-sm">
-            Source: {versions.sourceNote}
-          </p>
+        {hasActions ? (
+          <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
+            <PostActions
+              post={post}
+              name={namesHidden ? null : post.lorebook?.name || null}
+              postFields={fields}
+              from={from}
+              backTo={section.to}
+              compact
+            />
+          </div>
         ) : null}
+        {answer.data ? (
+          <LinkedCards postId={id} cardIds={answer.data.cardIds ?? []} />
+        ) : null}
+        <div className="flex flex-col gap-2 border-border border-t py-2.5">
+          <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
+          <TagGroups
+            tags={post.tags ?? []}
+            to={section.to}
+            hideCreators={namesHidden}
+            compact
+          />
+        </div>
         {versions.total > 0 ? (
           <section
             aria-label="Versions"
-            className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+            className="flex flex-col gap-2 border-border border-t py-2.5"
           >
-            <h2 className="font-semibold text-xl">Versions ({versions.total})</h2>
+            <h2 className="font-semibold text-[13px] text-foreground">
+              Versions ({versions.total})
+            </h2>
             <VersionList
               state={versions}
               viewing={search.version}
@@ -1062,7 +1117,7 @@ function LorebookLayout({
           </section>
         ) : null}
       </aside>
-      <div className="min-w-0 flex-1">
+      <section aria-label="Lorebook" className="min-w-0 flex-1">
         {comparePair !== null ? (
           hidden ? (
             <HiddenText onReveal={reveal} />
@@ -1080,6 +1135,9 @@ function LorebookLayout({
             key={`${id}-v${search.version ?? "current"}`}
             post={post}
             search={search}
+            detailsId={detailsId}
+            answer={answer}
+            versionAnswer={versionAnswer}
             versions={versions}
             renderRestore={(number) => (
               <RestoreControl
@@ -1095,25 +1153,8 @@ function LorebookLayout({
             )}
           />
         )}
-      </div>
+      </section>
     </div>
-  );
-}
-
-function PostDetails({
-  post,
-  sectionTo,
-  hideCreators,
-}: {
-  post: Post;
-  sectionTo: SectionPath;
-  hideCreators: boolean;
-}) {
-  return (
-    <>
-      <Facts post={post} />
-      <TagGroups tags={post.tags ?? []} to={sectionTo} hideCreators={hideCreators} />
-    </>
   );
 }
 
@@ -1337,15 +1378,8 @@ export function PostPage() {
   const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
   const hasCard = hasCards && data.card != null;
   const isMedia = !isLorebook && !hasCard;
-  const isDense = isMedia || hasCard;
   return (
-    <main
-      className={
-        isDense
-          ? "flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs"
-          : "mx-auto max-w-[1360px] px-4 py-6 sm:px-8"
-      }
-    >
+    <main className="flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs">
       <Breadcrumb
         title={title}
         id={id}
@@ -1355,7 +1389,7 @@ export function PostPage() {
         fields={fields}
         from={from}
         hasCards={hasCards}
-        dense={isDense}
+        dense
         heading={isMedia}
         keysDisabled={fullSize}
         currentLoaded={loadedPostId === id}

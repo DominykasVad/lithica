@@ -85,7 +85,12 @@ export function VersionList({
           </Button>
         </div>
       ) : null}
-      <ol className="flex flex-col divide-y rounded-xl border bg-background">
+      <ol
+        className={cn(
+          "flex flex-col divide-y border bg-background",
+          compact ? "rounded-md" : "rounded-xl",
+        )}
+      >
         {state.versions.map((version) => {
           const number = version.number ?? 0;
           const isCurrent = number === state.currentNumber;
@@ -100,12 +105,14 @@ export function VersionList({
             <li
               key={number}
               className={cn(
-                "flex flex-col gap-2 px-4 py-3",
-                !compact && "sm:flex-row sm:items-center sm:justify-between",
+                "flex flex-col",
+                compact
+                  ? "gap-1.5 px-2.5 py-2"
+                  : "gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
                 isViewing && "bg-accent/50",
               )}
             >
-              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <div className="flex min-w-0 flex-1 items-start gap-2">
                 {canPick ? (
                   <input
                     type="checkbox"
@@ -113,19 +120,23 @@ export function VersionList({
                     checked={isPicked}
                     disabled={!isPicked && picked.length >= 2}
                     onChange={() => togglePick(number)}
-                    className="mt-1 size-4 shrink-0 rounded border-control-border accent-primary"
+                    className="mt-0.5 size-4 shrink-0 rounded border-control-border accent-primary"
                   />
                 ) : null}
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-sm">Version {number}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn("font-medium", compact ? "text-xs" : "text-sm")}
+                    >
+                      Version {number}
+                    </span>
                     {isCurrent ? (
-                      <span className="rounded-full bg-accent px-2 py-0.5 font-medium text-accent-foreground text-xs">
+                      <span className="rounded-full bg-accent px-1.5 py-0.5 font-medium text-[11px] text-accent-foreground">
                         Current
                       </span>
                     ) : null}
                     {isOriginal ? (
-                      <span className="rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground text-xs">
+                      <span className="rounded-full bg-secondary px-1.5 py-0.5 font-medium text-[11px] text-secondary-foreground">
                         Original
                       </span>
                     ) : null}
@@ -134,7 +145,14 @@ export function VersionList({
                     {[date, user].filter(Boolean).join(" · ")}
                   </p>
                   {note ? (
-                    <p className="mt-1 break-words text-foreground text-sm">{note}</p>
+                    <p
+                      className={cn(
+                        "mt-1 wrap-anywhere text-foreground",
+                        compact ? "text-xs" : "text-sm",
+                      )}
+                    >
+                      {note}
+                    </p>
                   ) : null}
                 </div>
               </div>
@@ -143,6 +161,7 @@ export function VersionList({
                   type="button"
                   size="sm"
                   variant={isViewing ? "secondary" : "outline"}
+                  className={compact ? "h-10 md:h-6 md:px-2 md:text-xs" : undefined}
                   onClick={() => onView(number)}
                 >
                   View
@@ -152,6 +171,7 @@ export function VersionList({
                     type="button"
                     size="sm"
                     variant="outline"
+                    className={compact ? "h-10 md:h-6 md:px-2 md:text-xs" : undefined}
                     onClick={() => onCompareWithCurrent(number)}
                   >
                     Compare with current
