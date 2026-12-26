@@ -10,18 +10,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { infoQuery } from "./info";
+import { useSetting } from "./settings";
 
-const SHOW_KEY = "sardonyx.showNsfw";
 const REVEALED_KEY = "sardonyx.revealedNsfw";
-
-function storedShow(): boolean {
-  try {
-    return localStorage.getItem(SHOW_KEY) === "true";
-  } catch {
-    // storage may be blocked: off
-    return false;
-  }
-}
 
 function storedRevealed(): Set<number> {
   try {
@@ -43,26 +34,14 @@ const NsfwContext = createContext<{
 } | null>(null);
 
 /**
- * Whether NSFW posts are shown as any other ("Show NSFW", this browser's
- * choice, off unless chosen), and the posts revealed one at a time while
- * it is off: for this tab's session, kept in its sessionStorage.
+ * Whether NSFW posts are shown as any other ("Show NSFW", a setting, off
+ * unless chosen: src/app/settings.tsx), and the posts revealed one at a
+ * time while it is off: for this tab's session, kept in its sessionStorage.
  */
 export function NsfwProvider({ children }: { children: ReactNode }) {
-  const [show, setShowState] = useState(storedShow);
+  const [show, setShow] = useSetting("showNsfw");
   const [revealed, setRevealed] = useState(storedRevealed);
 
-  const setShow = (next: boolean) => {
-    setShowState(next);
-    try {
-      if (next) {
-        localStorage.setItem(SHOW_KEY, "true");
-      } else {
-        localStorage.removeItem(SHOW_KEY);
-      }
-    } catch {
-      // not kept; it lasts as long as the page
-    }
-  };
   const reveal = (id: number) => {
     const next = new Set(revealed).add(id);
     setRevealed(next);

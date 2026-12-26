@@ -309,7 +309,7 @@ in may see. It is `open` by default.
   Sardonyx shows only its login and password reset pages.
 
 Clients blur NSFW posts until the viewer chooses to see them (Sardonyx's
-"Show NSFW", per browser, off by default). With `nsfw_hide_names: true`
+"Show NSFW", kept with the account when logged in, off by default). With `nsfw_hide_names: true`
 they hide the name and creator of a NSFW post's card as well. This is a
 hint to clients, not a rule: the API gives the names to whoever may see the
 post.

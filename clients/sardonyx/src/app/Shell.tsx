@@ -48,7 +48,7 @@ import {
 } from "./sections";
 import { type Theme, useTheme } from "./theme";
 
-/** How this browser shows the site: the theme, and whether NSFW posts are shown. */
+/** How the site is shown: the theme, and whether NSFW posts are shown (settings). */
 function DisplayMenu() {
   const { theme, setTheme } = useTheme();
   const [showNsfw, setShowNsfw] = useShowNsfw();

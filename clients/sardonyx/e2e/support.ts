@@ -116,11 +116,34 @@ export async function postId(
   return id;
 }
 
-/** Log in through the login form. */
+// The settings Sardonyx keeps on an account (src/app/settings.tsx).
+const SETTING_NAMES = [
+  "sardonyx.theme",
+  "sardonyx.showNsfw",
+  "sardonyx.perPage",
+  "sardonyx.tileSize",
+  "sardonyx.cardText",
+];
+
+/**
+ * Log in through the login form. The accounts are shared by the tests, and
+ * their settings follow them: they are cleared first, so that each test
+ * starts with the defaults as a new browser does, unless `keepSettings`.
+ */
 export async function logIn(
   page: Page,
   user: { name: string; password: string } = ADMIN,
+  { keepSettings = false }: { keepSettings?: boolean } = {},
 ): Promise<void> {
+  if (!keepSettings) {
+    const cleared = await api(page.request, "PUT", `/user/${user.name}/settings`, {
+      user,
+      data: { values: Object.fromEntries(SETTING_NAMES.map((name) => [name, null])) },
+    });
+    if (cleared.status !== 200) {
+      throw new Error(`could not clear the settings of ${user.name}`);
+    }
+  }
   await page.goto("/login");
   await page.getByLabel("User name").fill(user.name);
   await page.getByLabel("Password").fill(user.password);
