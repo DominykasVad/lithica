@@ -480,7 +480,7 @@ and Styled modes, and export/replace/delete UI.
 - The decisions of the phase are in the sections above: Cards as data,
   Intentional API changes (phase 7).
 
-## Phase 8 — done (PRs #82, #85, #86, #89, #90, #92, #94 and this PR; fixes #81, #83, #84, #87, #88, #91, #93, #95; release `v0.6.0`)
+## Phase 8 — done (PRs #82, #85, #86, #89, #90, #92, #94 and #96; fixes #81, #83, #84, #87, #88, #91, #93, #95; release `v0.6.0`)
 
 Sardonyx in sections: Library (pictures and videos), Cards and Lorebooks in
 one client, each with a list of its own (dense tiles in three sizes or a table
@@ -493,7 +493,7 @@ dense lorebook page; a neutral look; larger thumbnails; and five settings
 - Migration head after phase 8 (`v0.6.0`): `8b3c4d5e6f70`.
 - `lithica-admin --regenerate-thumbnails` runs once after upgrading to
   `v0.6.0`: existing thumbnails keep their old size until then.
-- The phase-8 exit check and the upgrade's measurements are in this PR.
+- The phase-8 exit check and the upgrade's measurements are in PR #96.
 - The decisions of the phase are in the sections above: Sardonyx, Server
   foundations (6.6), Intentional API changes (phase 8).
 

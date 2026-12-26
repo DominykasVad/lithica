@@ -260,8 +260,20 @@ job handlers must tolerate retries.
 errors recorded. These settings require a restart. Inspect with
 `lithica-admin jobs list [--status failed]`, retry with `jobs retry <id>...`
 or `jobs retry --failed`. Administrators can also read jobs through the
-[API](API.md#jobs); it has no mutation routes. This release supplies the queue
-for future module work; it does not add image archiving or conversions to it.
+[API](API.md#jobs); it has no mutation routes.
+
+The engine itself queues nothing; the [`cards` module](#the-cards-module) uses
+the queue for:
+
+- `cards-convert`: turning cards from before 0.5.0 into documents, started
+  with `lithica-admin cards convert`;
+- `cards-images`: reading the other images of a card's file, after its main
+  picture was taken during the upload;
+- `cards-archive`: archiving the images linked in a card's text, asked for on
+  the card's page or by the automatic rules.
+
+With `jobs.worker: false` none of this runs: the jobs stay queued until a
+server with the worker on takes them.
 
 ## The web client
 
