@@ -20,15 +20,14 @@ describe("the card viewer", () => {
     expect(
       await screen.findByRole("heading", { name: "Mira Vell", level: 1 }),
     ).toBeInTheDocument();
-    const aside = screen
-      .getByRole("heading", { name: "Mira Vell", level: 1 })
-      .closest("aside");
-    const side = within(aside as HTMLElement);
-    expect(side.getByRole("link", { name: "Ann Marie" })).toHaveAttribute(
+    const cardRegion = screen.getByRole("region", { name: "Card" });
+    expect(within(cardRegion).getByRole("link", { name: "Ann Marie" })).toHaveAttribute(
       "href",
       `/cards?q=${encodeURIComponent("card-creator:Ann*Marie")}`,
     );
-    expect(aside).toHaveTextContent("version 1.4");
+    expect(cardRegion).toHaveTextContent("version 1.4");
+    const aside = screen.getByRole("complementary", { name: "Details" });
+    const side = within(aside);
     const fact = (label: string) =>
       side.getByText(label, { selector: "dt" }).nextElementSibling;
     expect(fact("Spec")).toHaveTextContent("V3");
@@ -272,7 +271,7 @@ describe("the card viewer", () => {
     const view1 = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
     const imgBtn = screen.getByRole("button", {
-      name: "Show the picture at full size",
+      name: "Enlarge the picture",
     });
     expect(within(imgBtn).getByRole("img").getAttribute("src")).toMatch(
       /\/data\/posts\/91\.png$/,
@@ -310,9 +309,7 @@ describe("the card viewer", () => {
     });
     const view3 = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
-    expect(
-      screen.queryByRole("button", { name: "Show the picture at full size" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enlarge the picture" })).toBeNull();
     expect(screen.getByRole("img", { name: "Mira Vell" }).getAttribute("src")).toMatch(
       /\/data\/generated-thumbnails\/93\.jpg$/,
     );
@@ -423,5 +420,226 @@ describe("the card viewer", () => {
     expect(archived.querySelector("img")).toHaveClass("blur-2xl");
     await user.click(within(archived).getByRole("button", { name: "Show this post" }));
     expect(archived.querySelector("img")).not.toHaveClass("blur-2xl");
+  });
+
+  it("orders pictures, text and details in the document and omits the picture column without media", async () => {
+    cardSite();
+    const withMedia = renderApp("/posts/5");
+    const pictures = await screen.findByRole("region", { name: "Pictures" });
+    const cardRegion = screen.getByRole("region", { name: "Card" });
+    const details = screen.getByRole("complementary", { name: "Details" });
+    expect(
+      pictures.compareDocumentPosition(cardRegion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      cardRegion.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Text mode switch is above the tabs in the Card section
+    expect(
+      within(cardRegion).getByRole("group", { name: "Card text" }),
+    ).toBeInTheDocument();
+    withMedia.unmount();
+
+    // Hidden NSFW card hides the text mode switch
+    cardSite({ post: { nsfw: true } });
+    const hiddenNsfw = renderApp("/posts/5");
+    await screen.findByRole("region", { name: "Card text hidden" });
+    expect(screen.queryByRole("group", { name: "Card text" })).toBeNull();
+    hiddenNsfw.unmount();
+
+    // Comparing versions hides the text mode switch
+    cardSite({
+      versions: {
+        results: [
+          { number: 1, creationTime: "2026-10-21T10:00:00Z", note: "Edit 1" },
+          { number: 0, creationTime: "2026-10-20T10:00:00Z", note: "Orig" },
+        ],
+        total: 2,
+      },
+      routes: {
+        "GET /modules/cards/post/5/document-version/0": {
+          body: { version: { number: 0 }, card: CARD },
+        },
+        "GET /modules/cards/post/5/document-version/1": {
+          body: { version: { number: 1 }, card: CARD },
+        },
+      },
+    });
+    const comparing = renderApp("/posts/5?compare=0,1");
+    await screen.findByRole("region", { name: "Comparing version 0 with version 1" });
+    expect(screen.queryByRole("group", { name: "Card text" })).toBeNull();
+    comparing.unmount();
+
+    // File-less card with no avatar and no gallery omits the picture column
+    cardSite({
+      post: { ...POST, type: null, contentUrl: null, thumbnailUrl: null },
+      card: { ...CARD, format: null, avatar: null },
+    });
+    const noPic = renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
+    expect(screen.queryByRole("region", { name: "Pictures" })).toBeNull();
+    noPic.unmount();
+
+    // File-less card with no avatar but with gallery-of images shows the gallery without an empty picture frame
+    cardSite({
+      post: { ...POST, type: null, contentUrl: null, thumbnailUrl: null },
+      card: { ...CARD, format: null, avatar: null },
+      relations: [
+        {
+          id: 1,
+          type: "gallery-of",
+          label: null,
+          direction: "in",
+          post: {
+            id: 301,
+            kind: "media",
+            type: "image",
+            mimeType: "image/png",
+            safety: "safe",
+            nsfw: false,
+            contentUrl: "data/posts/301.png",
+            thumbnailUrl: "data/generated-thumbnails/301.jpg",
+          },
+        },
+      ],
+    });
+    renderApp("/posts/5");
+    const picturesOnlyGallery = await screen.findByRole("region", {
+      name: "Pictures",
+    });
+    expect(
+      within(picturesOnlyGallery).queryByRole("button", {
+        name: "Enlarge the picture",
+      }),
+    ).toBeNull();
+    expect(
+      within(picturesOnlyGallery).getByRole("heading", { name: "Gallery" }),
+    ).toBeInTheDocument();
+    expect(picturesOnlyGallery).toHaveTextContent("1 picture");
+  });
+
+  it("shows gallery-of thumbnails under the picture with Show all past three rows, NSFW cover, and hides on versions/compare", async () => {
+    const makeGalleryRel = (i: number, nsfw = false) => ({
+      id: i + 1,
+      type: "gallery-of",
+      label: null,
+      direction: "in",
+      post: {
+        id: 400 + i,
+        kind: "media",
+        type: "image",
+        mimeType: "image/png",
+        safety: nsfw ? "unsafe" : "safe",
+        nsfw,
+        contentUrl: `data/posts/${400 + i}.png`,
+        thumbnailUrl: `data/generated-thumbnails/${400 + i}.jpg`,
+      },
+    });
+    const versions = [
+      { number: 1, creationTime: "2026-10-21T10:00:00Z", note: "Edit 1" },
+      { number: 0, creationTime: "2026-10-20T10:00:00Z", note: "Orig" },
+    ];
+    cardSite({
+      relations: Array.from({ length: 14 }, (_, i) => makeGalleryRel(i, i === 1)),
+      versions: { results: versions, total: 2 },
+      routes: {
+        "GET /modules/cards/post/5/document-version/0": {
+          body: { version: versions[1], card: CARD },
+        },
+        "GET /modules/cards/post/5/document-version/1": {
+          body: { version: versions[0], card: CARD },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    const view = renderApp("/posts/5");
+    const pictures = await screen.findByRole("region", { name: "Pictures" });
+    expect(
+      await within(pictures).findByRole("heading", { name: "Gallery" }),
+    ).toBeInTheDocument();
+    expect(pictures).toHaveTextContent("14 pictures");
+    // 4 default columns * 3 rows = 12 thumbnails before Show all
+    expect(
+      within(pictures).getAllByRole("button", { name: /^Enlarge gallery picture/ }),
+    ).toHaveLength(12);
+    // Gallery item #2 (index 1) is NSFW -> blurred with Show this post cover
+    const galleryRegion = within(pictures).getByRole("region", { name: "Gallery" });
+    const galleryImgs = galleryRegion.querySelectorAll("img");
+    expect(galleryImgs[1]).toHaveClass("blur-2xl");
+    await user.click(within(pictures).getByRole("button", { name: "Show this post" }));
+    expect(galleryImgs[1]).not.toHaveClass("blur-2xl");
+
+    await user.click(within(pictures).getByRole("button", { name: "Show all" }));
+    expect(
+      within(pictures).getAllByRole("button", { name: /^Enlarge gallery picture/ }),
+    ).toHaveLength(14);
+    expect(within(pictures).queryByRole("button", { name: "Show all" })).toBeNull();
+    view.unmount();
+
+    // Historical version hides the gallery
+    const hist = renderApp("/posts/5?version=0");
+    await screen.findByRole("region", { name: "Viewing version 0" });
+    expect(screen.queryByRole("heading", { name: "Gallery" })).toBeNull();
+    hist.unmount();
+
+    // Comparing versions hides the gallery
+    renderApp("/posts/5?compare=0,1");
+    await screen.findByRole("region", { name: "Comparing version 0 with version 1" });
+    expect(screen.queryByRole("heading", { name: "Gallery" })).toBeNull();
+  });
+
+  it("shows Examples as one whole block in Source mode and provides exact Copy on fields, greetings and lorebook entries", async () => {
+    const rawExamples =
+      "<START>\n\n{{user}}: Hi\n{{char}}: Hello\n\n<START>\n  {{char}}: Bye\n";
+    cardSite({
+      card: {
+        ...CARD,
+        exampleMessages: rawExamples,
+      },
+    });
+    const user = userEvent.setup();
+    const cardView = renderApp("/posts/5?tab=examples");
+    await screen.findByRole("tabpanel");
+    await user.click(screen.getByRole("button", { name: "Source" }));
+
+    const panel = screen.getByRole("tabpanel");
+    const blocks = panel.querySelectorAll("[data-text=source]");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.textContent).toBe(rawExamples);
+
+    await user.click(
+      within(panel).getByRole("button", { name: "Copy Example messages" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe(rawExamples);
+
+    // Greetings: Copy copies current greeting verbatim
+    await user.click(screen.getByRole("tab", { name: "Greetings (3)" }));
+    const greetPanel = screen.getByRole("tabpanel");
+    await user.click(
+      within(greetPanel).getByRole("button", { name: "Copy First message" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe(CARD.firstMessage);
+
+    // Card's Lorebook tab entry: Source code block + Copy
+    await user.click(screen.getByRole("tab", { name: "Lorebook (25)" }));
+    const lbPanel = screen.getByRole("tabpanel");
+    const entryButtons = within(lbPanel).getAllByRole("button", { expanded: false });
+    await user.click(entryButtons[0] as HTMLElement);
+    expect(lbPanel.querySelector("[data-text=source]")?.tagName).toBe("PRE");
+    await user.click(
+      within(lbPanel).getByRole("button", { name: "Copy Entry name 0" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe("Content of entry 0.");
+    cardView.unmount();
+
+    // Standalone lorebook page shares EntryRow Source code block + Copy
+    renderApp("/posts/12");
+    await screen.findByRole("heading", { name: "The Gullrock Ledger", level: 1 });
+    const list = screen.getByTestId("lorebook-entries");
+    const firstEntry = within(list).getAllByRole("button", { expanded: false })[0];
+    await user.click(firstEntry as HTMLElement);
+    expect(list.querySelector("[data-text=source]")?.tagName).toBe("PRE");
+    await user.click(within(list).getByRole("button", { name: "Copy Entry name 0" }));
+    expect(await navigator.clipboard.readText()).toBe("Content of entry 0.");
   });
 });

@@ -329,6 +329,7 @@ def _avatar(post_id: int) -> dict[str, object]:
         "thumbnailUrl": posts.get_post_thumbnail_url(avatar),
         "contentUrl": posts.get_post_content_url(avatar),
         "mimeType": avatar.mime_type,
+        "listed": avatar.listed,
     }
 
 
@@ -486,7 +487,12 @@ def test_card_of_a_v2_picture(site, user):
                 "assetType": None,
                 "relation": "avatar-of",
                 "label": None,
-                "post": {**_avatar(created["id"]), "mimeType": "image/png"},
+                "post": {
+                    **{
+                        k: v for k, v in _avatar(created["id"]).items() if k != "listed"
+                    },
+                    "mimeType": "image/png",
+                },
             }
         ],
         "lorebooks": [

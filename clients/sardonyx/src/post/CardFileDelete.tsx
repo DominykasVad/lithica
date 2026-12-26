@@ -117,7 +117,7 @@ function DeleteOriginalPanel({
       onKeyDown={onKeyDown}
       aria-labelledby={`${id}-title`}
       aria-describedby={data ? `${id}-description` : undefined}
-      className="flex flex-col gap-3 rounded-xl border border-destructive bg-card p-4 text-sm"
+      className="flex w-full flex-col gap-3 rounded-md border border-destructive bg-background p-3 text-sm md:text-xs"
     >
       <h3 id={`${id}-title`} className="font-semibold text-base">
         Delete the original file?
@@ -197,6 +197,7 @@ function DeleteOriginalPanel({
               disabled={remove.isPending}
               onChange={(event) => setTyped(event.target.value)}
               autoComplete="off"
+              className="h-10 text-base md:h-8 md:text-xs"
             />
           </div>
         </>
@@ -221,6 +222,7 @@ function DeleteOriginalPanel({
           variant="destructive"
           disabled={!canDelete}
           onClick={() => remove.mutate()}
+          className="h-10 md:h-7 md:text-xs"
         >
           {remove.isPending ? "Deleting…" : "Delete the original"}
         </Button>
@@ -230,6 +232,7 @@ function DeleteOriginalPanel({
           variant="outline"
           disabled={remove.isPending}
           onClick={onCancel}
+          className="h-10 md:h-7 md:text-xs"
         >
           Cancel
         </Button>
@@ -243,11 +246,13 @@ export function CardFileDelete({
   postFields,
   hideNames,
   onDeleted,
+  compact = false,
 }: {
   post: Post;
   postFields: string;
   hideNames: boolean;
   onDeleted(): void;
+  compact?: boolean;
 }) {
   const can = usePrivileges();
   const [open, setOpen] = useState(false);
@@ -280,6 +285,19 @@ export function CardFileDelete({
           onDeleted();
         }}
       />
+    );
+  }
+
+  if (compact) {
+    return (
+      <button
+        ref={triggerRef}
+        type="button"
+        className="inline-flex min-h-10 cursor-pointer items-center border-0 bg-transparent p-0 text-destructive text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-[22px] md:text-xs"
+        onClick={() => setOpen(true)}
+      >
+        Delete the original…
+      </button>
     );
   }
 

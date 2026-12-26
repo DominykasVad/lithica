@@ -1,6 +1,14 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { CardImageMapProvider, CardText, examples, TextModeProvider } from "./CardText";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  CardImageMapProvider,
+  CardText,
+  COPY_FEEDBACK_MS,
+  CopyTextButton,
+  examples,
+  TextModeProvider,
+} from "./CardText";
 import { decodeEntities, htmlToText } from "./htmlText";
 
 function readable(text: string) {
@@ -152,16 +160,91 @@ describe("card text, readable", () => {
 });
 
 describe("card text, source", () => {
-  it("is the source, every character of it, macros styled", () => {
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    if (originalClipboard) {
+      Object.defineProperty(navigator, "clipboard", originalClipboard);
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("is a monospace full-width wrapped code block with every character and macros styled", () => {
     const written =
-      "  *Not italic*\n\n<div>kept</div>  ![x](https://example.com/x.png)\n{{char}}\ttab";
+      "  *Not italic*\n\n<div>kept</div>  ![x](https://example.com/x.png)\n{{char}}\ttab\n" +
+      "a".repeat(200);
     const shown = source(written);
     const block = shown.querySelector("[data-text=source]");
+    expect(block?.tagName).toBe("PRE");
     expect(block?.textContent).toBe(written);
-    expect(block).toHaveClass("whitespace-pre-wrap");
-    expect(block).not.toHaveClass("font-mono");
+    expect(block).toHaveClass(
+      "font-mono",
+      "text-xs",
+      "w-full",
+      "whitespace-pre-wrap",
+      "wrap-anywhere",
+    );
+    expect(block).not.toHaveClass("max-w-[75ch]");
     expect(block?.querySelector("em, img, div")).toBeNull();
     expect(shown.querySelector("[data-macro]")).toHaveTextContent("{{char}}");
+  });
+
+  it("copies exact text with macros and line ends, announces Copied briefly, and resets", async () => {
+    const exact = "Line 1 {{user}}\r\n\r\n<START>\n  {{char}}:\ttab";
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+    render(<CopyTextButton text={exact} label="Copy Description" />);
+    const button = screen.getByRole("button", { name: "Copy Description" });
+    expect(button).toHaveTextContent("Copy");
+
+    await act(async () => {
+      fireEvent.click(button);
+      await Promise.resolve();
+    });
+
+    expect(writeText).toHaveBeenCalledWith(exact);
+    expect(button).toHaveTextContent("Copied");
+    expect(screen.getByRole("status")).toHaveTextContent("Copied");
+
+    act(() => {
+      vi.advanceTimersByTime(COPY_FEEDBACK_MS);
+    });
+    expect(button).toHaveTextContent("Copy");
+    expect(screen.getByRole("status")).toHaveTextContent("");
+  });
+
+  it("reports when clipboard access is refused or unavailable", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockRejectedValue(new DOMException("Denied"));
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const refused = render(<CopyTextButton text="hello" label="Copy field" />);
+    await user.click(screen.getByRole("button", { name: "Copy field" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Could not copy to clipboard",
+    );
+    refused.unmount();
+
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    render(<CopyTextButton text="hello" label="Copy field" />);
+    await user.click(screen.getByRole("button", { name: "Copy field" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Clipboard unavailable here",
+    );
   });
 });
 

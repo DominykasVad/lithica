@@ -125,7 +125,10 @@ describe("card comparison", () => {
     expect(
       screen.getByRole("heading", { name: "Alternate greeting 2 (removed)" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Tags" })).toBeInTheDocument();
+    const cardRegion = screen.getByRole("region", { name: "Card" });
+    expect(
+      within(cardRegion).getByRole("heading", { name: "Tags" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("old-tag")).toBeInTheDocument();
     expect(screen.getByText("new-tag")).toBeInTheDocument();
     expect(

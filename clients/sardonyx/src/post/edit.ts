@@ -123,7 +123,25 @@ function isPostList(data: unknown): data is PostList {
  * search the post has left, or joined, is asked again when it is next
  * shown.
  */
-export function savedPost(client: QueryClient, post: Post): void {
+export function savedPost(
+  client: QueryClient,
+  post: Post,
+  changed?: { listed?: boolean },
+): void {
+  const cachedPosts = client.getQueriesData<Post>({ queryKey: ["post", post.id] });
+  const listedChanged =
+    changed?.listed !== undefined ||
+    (post.listed !== undefined &&
+      cachedPosts.some(
+        ([, old]) =>
+          old &&
+          !Array.isArray(old) &&
+          "id" in old &&
+          old.id === post.id &&
+          old.listed !== undefined &&
+          old.listed !== post.listed,
+      ));
+
   client.setQueriesData<Post>({ queryKey: ["post", post.id] }, (old) =>
     old && !Array.isArray(old) && "id" in old && old.id === post.id
       ? { ...old, ...post }
@@ -147,9 +165,12 @@ export function savedPost(client: QueryClient, post: Post): void {
       : old,
   );
   client.invalidateQueries({ queryKey: ["posts"] });
+  if (listedChanged) {
+    client.invalidateQueries({ queryKey: ["card"] });
+  }
 }
 
-/** A deleted post out of what the app keeps: its page, kept neighbours, and every list. */
+/** A deleted post out of what the app keeps: its page, kept neighbours, cards, typed relations and every list. */
 export function deletedPost(client: QueryClient, id: number): void {
   client.removeQueries({ queryKey: ["post", id] });
   client.removeQueries({ queryKey: ["card", id] });
@@ -170,4 +191,11 @@ export function deletedPost(client: QueryClient, id: number): void {
       : old,
   );
   client.invalidateQueries({ queryKey: ["posts"] });
+  client.invalidateQueries({ queryKey: ["card"] });
+  client.invalidateQueries({
+    predicate: (query) =>
+      Array.isArray(query.queryKey) &&
+      query.queryKey[0] === "post" &&
+      query.queryKey[2] === "typed-relations",
+  });
 }

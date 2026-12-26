@@ -4,7 +4,13 @@ import { useEffect, useRef } from "react";
 import { useIsNsfwHidden } from "@/app/nsfw";
 import { type LibrarySearch, librarySearch } from "@/library/search";
 import { hasRandomSort } from "@/search/sort";
-import { aroundQuery, neighboursQuery, type Post, postQuery } from "./queries";
+import {
+  aroundQuery,
+  cardQuery,
+  neighboursQuery,
+  type Post,
+  postQuery,
+} from "./queries";
 import type { PostSearch } from "./search";
 
 /** Largest neighbour image preloaded in the background (10 MiB). */
@@ -28,6 +34,9 @@ export function preloadUrl(
   if (!post?.contentUrl) {
     return null;
   }
+  if (post.kind && post.kind !== "media") {
+    return null;
+  }
   if (post.type !== "image" && post.type !== "animation") {
     return null;
   }
@@ -43,27 +52,37 @@ export function preloadUrl(
 /**
  * Prefetch the Previous/Next posts' JSON data as soon as the neighbours are
  * known, for every post kind (including hidden NSFW, since no media file is
- * fetched), so Next/Previous render at once without flashing "Loading post …".
+ * fetched), plus the card document for card neighbours so Next/Previous render
+ * at once without flashing "Loading post …" or "Loading the card…".
  */
 export function usePrefetchNeighbourPosts(
   prev: Neighbour | null,
   next: Neighbour | null,
   fields: string,
+  hasCards = false,
 ): void {
   const client = useQueryClient();
   const prevId = prev?.post.id;
+  const prevIsCard = hasCards && prev?.post.kind === "card";
   const nextId = next?.post.id;
+  const nextIsCard = hasCards && next?.post.kind === "card";
 
   useEffect(() => {
-    for (const neighbourId of [prevId, nextId]) {
+    for (const [neighbourId, isCard] of [
+      [prevId, prevIsCard],
+      [nextId, nextIsCard],
+    ] as const) {
       if (neighbourId !== undefined) {
         void client.prefetchQuery({
           ...postQuery(neighbourId, fields),
           staleTime: 60_000,
         });
+        if (isCard) {
+          void client.prefetchQuery(cardQuery(neighbourId));
+        }
       }
     }
-  }, [client, prevId, nextId, fields]);
+  }, [client, prevId, prevIsCard, nextId, nextIsCard, fields]);
 }
 
 /**

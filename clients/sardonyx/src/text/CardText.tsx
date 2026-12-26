@@ -1,4 +1,11 @@
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import Markdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import { cn } from "@/lib/utils";
@@ -78,6 +85,11 @@ export function TextModeProvider({
   children: ReactNode;
 }) {
   return <TextModeContext value={mode}>{children}</TextModeContext>;
+}
+
+/** The current card text mode from TextModeProvider. */
+export function useCurrentTextMode(): TextMode {
+  return useContext(TextModeContext);
 }
 
 export type CardImageMap = ReadonlyMap<string, string>;
@@ -182,21 +194,95 @@ function ReadableText({
   );
 }
 
+export const COPY_FEEDBACK_MS = 2_000;
+
 /**
- * Text of a card, as the browser's choice says, at a reading width:
- * readable (Markdown, sanitised, HTML as its text) or its source.
+ * Copy button for Source blocks: copies text verbatim (macros and line ends
+ * intact), announces "Copied" briefly, and reports refused or unavailable
+ * clipboard access.
+ */
+export function CopyTextButton({ text, label }: { text: string; label: string }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "unavailable" | "refused">(
+    "idle",
+  );
+  const [seenText, setSeenText] = useState(text);
+  if (text !== seenText) {
+    setSeenText(text);
+    if (status !== "idle") {
+      setStatus("idle");
+    }
+  }
+
+  useEffect(() => {
+    if (status !== "copied") {
+      return;
+    }
+    const timer = window.setTimeout(() => setStatus("idle"), COPY_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  const copy = async () => {
+    const clipboard =
+      typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    if (!clipboard || typeof clipboard.writeText !== "function") {
+      setStatus("unavailable");
+      return;
+    }
+    try {
+      await clipboard.writeText(text);
+      setStatus("copied");
+    } catch {
+      setStatus("refused");
+    }
+  };
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {status === "unavailable" ? (
+        <span role="status" className="text-destructive text-xs">
+          Clipboard unavailable here
+        </span>
+      ) : status === "refused" ? (
+        <span role="status" className="text-destructive text-xs">
+          Could not copy to clipboard
+        </span>
+      ) : (
+        <span role="status" className="sr-only">
+          {status === "copied" ? "Copied" : ""}
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => {
+          void copy();
+        }}
+        className="inline-flex min-h-10 cursor-pointer items-center rounded-md border border-control-border bg-card px-2.5 text-foreground text-sm hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring md:h-6 md:min-h-0 md:text-xs"
+      >
+        {status === "copied" ? "Copied" : "Copy"}
+      </button>
+    </span>
+  );
+}
+
+/**
+ * Text of a card, as the browser's choice says: readable (Markdown, sanitised,
+ * HTML as its text, reading width), Styled (sandboxed frame) or Source
+ * (monospace full-width code block, every character as written).
  */
 export function CardText({ text, className }: { text: string; className?: string }) {
   const mode = useContext(TextModeContext);
   const images = useCardImageMap();
   if (mode === "source") {
     return (
-      <div
+      <pre
         data-text="source"
-        className={cn("max-w-[75ch] whitespace-pre-wrap break-words", className)}
+        className="m-0 w-full whitespace-pre-wrap wrap-anywhere rounded-md border border-border bg-card px-3 py-2.5 font-mono text-card-foreground text-xs leading-relaxed"
       >
-        <WithMacros text={text} />
-      </div>
+        <code className="font-[inherit]">
+          <WithMacros text={text} />
+        </code>
+      </pre>
     );
   }
   if (mode === "styled" && needsFrame(text)) {
@@ -209,10 +295,40 @@ export function CardText({ text, className }: { text: string; className?: string
 export function TextModeSwitch({
   mode,
   onChange,
+  compact = false,
 }: {
   mode: TextMode;
   onChange(next: TextMode): void;
+  compact?: boolean;
 }) {
+  if (compact) {
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
+      <div
+        role="group"
+        aria-label="Card text"
+        className="inline-flex overflow-hidden rounded-md border border-control-border"
+      >
+        {TEXT_MODES.map((one, i) => (
+          <button
+            key={one.id}
+            type="button"
+            aria-pressed={mode === one.id}
+            onClick={() => onChange(one.id)}
+            className={cn(
+              "min-h-10 px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:h-6 md:min-h-0 md:text-xs",
+              i > 0 && "border-control-border border-l",
+              mode === one.id
+                ? "bg-primary font-semibold text-primary-foreground"
+                : "bg-card text-foreground hover:bg-muted",
+            )}
+          >
+            {one.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset
     <div role="group" aria-label="Card text" className="flex rounded-lg border p-0.5">

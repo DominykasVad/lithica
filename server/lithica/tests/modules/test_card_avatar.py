@@ -113,3 +113,54 @@ def test_fileless_card_has_null_format(
     answer = ok(client.get(f"/modules/cards/post/{post.post_id}", user=user))
     assert answer["format"] is None
     assert answer["avatar"] is None
+
+
+def test_avatar_listed_on_card_version_and_list_not_images(
+    site: Callable[[list[str]], ApiClient], user: model.User
+) -> None:
+    client = site(["cards"])
+    post_id = upload(client, user, cards.v2_card())
+
+    # Card's file-extracted avatar starts unlisted; images omit listed.
+    card_answer = ok(client.get(f"/modules/cards/post/{post_id}", user=user))
+    avatar_id = card_answer["avatar"]["id"]
+    assert card_answer["avatar"]["listed"] is False
+    assert card_answer["images"]
+    assert all("listed" not in item["post"] for item in card_answer["images"])
+
+    version_answer = ok(
+        client.get(f"/modules/cards/post/{post_id}/document-version/0", user=user)
+    )
+    assert version_answer["card"]["avatar"]["listed"] is False
+
+    listed_cards = ok(
+        client.get(
+            "/posts",
+            user=user,
+            query={"query": f"id:{post_id}", "fields": "id,card"},
+        )
+    )["results"]
+    assert listed_cards[0]["card"]["avatar"]["listed"] is False
+
+    # Listing the avatar post updates listed everywhere CardAvatar appears.
+    avatar_post = posts.get_post_by_id(avatar_id)
+    avatar_post.listed = True
+    db.session.flush()
+
+    card_answer = ok(client.get(f"/modules/cards/post/{post_id}", user=user))
+    assert card_answer["avatar"]["listed"] is True
+    assert all("listed" not in item["post"] for item in card_answer["images"])
+
+    version_answer = ok(
+        client.get(f"/modules/cards/post/{post_id}/document-version/0", user=user)
+    )
+    assert version_answer["card"]["avatar"]["listed"] is True
+
+    listed_cards = ok(
+        client.get(
+            "/posts",
+            user=user,
+            query={"query": f"id:{post_id}", "fields": "id,card"},
+        )
+    )["results"]
+    assert listed_cards[0]["card"]["avatar"]["listed"] is True

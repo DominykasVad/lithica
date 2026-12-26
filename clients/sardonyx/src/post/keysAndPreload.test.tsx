@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { CARD } from "@/card/fixtures";
 import { fakeSite, INFO, renderApp } from "@/test-utils";
 import { CATEGORIES, POST } from "./fixtures";
 import { MAX_PRELOAD_BYTES, preloadUrl } from "./neighbours";
@@ -265,6 +266,20 @@ describe("neighbour preloading", () => {
         hidden,
       ),
     ).toBeNull();
+    // Card post (even PNG with type: "image"): never preloaded
+    expect(
+      preloadUrl(
+        {
+          id: 6,
+          kind: "card",
+          type: "image",
+          fileSize: 100_000,
+          contentUrl: "data/posts/6.png",
+          nsfw: false,
+        },
+        visible,
+      ),
+    ).toBeNull();
     // Revealed / Show NSFW on
     expect(
       preloadUrl(
@@ -467,5 +482,91 @@ describe("neighbour preloading", () => {
       expect(screen.getByRole("heading", { name: "Post 6" })).toBeInTheDocument(),
     );
     expect(screen.queryByText(/Loading post/)).toBeNull();
+  });
+
+  it("prefetches neighbouring cards ahead without preloading pictures so Next skips Loading the card", async () => {
+    const srcs: string[] = [];
+    vi.stubGlobal(
+      "Image",
+      class MockImage {
+        set src(value: string) {
+          srcs.push(value);
+        }
+      },
+    );
+
+    const cardSummary = (name: string) => ({
+      name,
+      creator: "Ann Marie",
+      spec: "v3",
+      format: "png",
+      greetingCount: 1,
+      lorebookEntryCount: 0,
+    });
+    let card6Fetches = 0;
+    const held = new Promise<never>(() => {});
+
+    const sent = mediaSite(
+      { kind: "card", card: cardSummary("Card Five") },
+      [
+        {
+          id: 5,
+          kind: "card",
+          type: "image",
+          fileSize: 200_000,
+          contentUrl: "data/posts/5.png",
+          nsfw: false,
+        },
+        {
+          id: 6,
+          kind: "card",
+          type: "image",
+          fileSize: 200_000,
+          contentUrl: "data/posts/6.png",
+          nsfw: false,
+        },
+      ],
+      {
+        "GET /post/5": {
+          body: { ...POST, id: 5, kind: "card", card: cardSummary("Card Five") },
+        },
+        "GET /post/6": {
+          body: { ...POST, id: 6, kind: "card", card: cardSummary("Card Six") },
+        },
+        "GET /post/5/typed-relations": { body: { results: [] } },
+        "GET /post/6/typed-relations": { body: { results: [] } },
+        "GET /post/5/document-versions": { body: { total: 0, results: [] } },
+        "GET /post/6/document-versions": { body: { total: 0, results: [] } },
+        "GET /modules/cards/post/5": {
+          body: { ...CARD, postId: 5, name: "Card Five" },
+        },
+        "GET /modules/cards/post/6": async () => {
+          card6Fetches += 1;
+          if (card6Fetches > 1) {
+            await held;
+          }
+          return { body: { ...CARD, postId: 6, name: "Card Six" } };
+        },
+      },
+    );
+
+    renderApp("/posts/5?pos=0");
+    await screen.findByRole("heading", { name: "Card Five", level: 1 });
+    await screen.findByRole("link", { name: "Next" });
+
+    // Neighbouring card JSON is prefetched ahead; no card pictures preloaded
+    await waitFor(() => {
+      expect(sent.some((one) => one.path === "/modules/cards/post/6")).toBe(true);
+    });
+    expect(srcs).toEqual([]);
+
+    // Moving to Next renders Card Six immediately without flashing "Loading the card…"
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Card Six", level: 1 }),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/Loading the card/)).toBeNull();
   });
 });

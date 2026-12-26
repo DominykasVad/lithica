@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { cn } from "@/lib/utils";
-import { CardText } from "@/text/CardText";
+import { CardText, CopyTextButton, useCurrentTextMode } from "@/text/CardText";
 import {
   detailsOf,
   entryTitle,
@@ -28,6 +28,7 @@ export function EntryRow({
 }) {
   const { entry } = numbered;
   const id = useId();
+  const mode = useCurrentTextMode();
   const disabled = isDisabled(entry);
   const Chevron = open ? ChevronDown : ChevronRight;
   const details = detailsOf(entry);
@@ -62,7 +63,17 @@ export function EntryRow({
       {open ? (
         <div id={id} className="flex flex-col gap-2.5 px-4 pt-1 pb-4 sm:pl-11">
           {entry.content ? (
-            <CardText text={entry.content} />
+            <>
+              {mode === "source" ? (
+                <div className="flex justify-end">
+                  <CopyTextButton
+                    text={entry.content}
+                    label={`Copy ${entryTitle(numbered)}`}
+                  />
+                </div>
+              ) : null}
+              <CardText text={entry.content} />
+            </>
           ) : (
             <p className="text-muted-foreground">No content.</p>
           )}

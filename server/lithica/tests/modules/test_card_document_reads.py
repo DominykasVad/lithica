@@ -36,7 +36,10 @@ def test_card_answer_matches_file_and_lorebook_endpoint(site, user):
             "assetType": None,
             "relation": "avatar-of",
             "label": None,
-            "post": {**expected_avatar, "mimeType": "image/png"},
+            "post": {
+                **{k: v for k, v in expected_avatar.items() if k != "listed"},
+                "mimeType": "image/png",
+            },
         }
     ]
     assert {k: v for k, v in answer.items() if k != "lorebooks"} == expected

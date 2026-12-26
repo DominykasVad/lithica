@@ -4,16 +4,22 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { type Card, type CardVersion, typedRelationsQuery } from "@/post/queries";
+import {
+  type Card,
+  type CardVersion,
+  type TypedRelation,
+  typedRelationsQuery,
+} from "@/post/queries";
 import {
   type CardImageMap,
   CardImageMapProvider,
   CardText,
+  CopyTextButton,
   EMPTY_IMAGE_MAP,
   examples,
+  type TextMode,
   TextModeProvider,
-  TextModeSwitch,
-  useTextMode,
+  useCurrentTextMode,
 } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
@@ -136,10 +142,21 @@ export function tabsOf(
   return tabs.filter(([, shown]) => shown).map(([tab]) => tab);
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="font-semibold text-xl">{title}</h2>
+    <section className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-base md:text-sm">{title}</h2>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -147,13 +164,25 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Fields of the card under their titles, those that are not empty. */
 function Fields({ fields }: { fields: [string, string | undefined][] }) {
+  const mode = useCurrentTextMode();
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-5">
       {fields
         .filter(([, text]) => !blank(text))
         .map(([title, text]) => (
-          <Section key={title} title={title}>
-            <CardText text={text ?? ""} className="text-base leading-relaxed" />
+          <Section
+            key={title}
+            title={title}
+            action={
+              mode === "source" ? (
+                <CopyTextButton text={text ?? ""} label={`Copy ${title}`} />
+              ) : undefined
+            }
+          >
+            <CardText
+              text={text ?? ""}
+              className="text-base leading-relaxed md:text-sm md:leading-relaxed"
+            />
           </Section>
         ))}
     </div>
@@ -161,6 +190,7 @@ function Fields({ fields }: { fields: [string, string | undefined][] }) {
 }
 
 function Greetings({ card }: { card: Card | CardVersion }) {
+  const mode = useCurrentTextMode();
   const greetings = greetingsOf(card);
   const [shown, setShown] = useState(0);
   const at = Math.min(shown, greetings.length - 1);
@@ -171,53 +201,77 @@ function Greetings({ card }: { card: Card | CardVersion }) {
   const step = (by: number) =>
     setShown((at + by + greetings.length) % greetings.length);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="font-semibold text-xl">{greeting.title}</h2>
-        <span className="text-muted-foreground text-sm">
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold text-base md:text-sm">{greeting.title}</h2>
+        <span className="text-muted-foreground text-sm md:text-xs">
           {at + 1} of {greetings.length}
         </span>
-        {greetings.length > 1 ? (
-          <span className="ml-auto flex gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Previous greeting"
-              onClick={() => step(-1)}
-            >
-              <ArrowLeft />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Next greeting"
-              onClick={() => step(1)}
-            >
-              <ArrowRight />
-            </Button>
+        {mode === "source" || greetings.length > 1 ? (
+          <span className="ml-auto flex flex-wrap items-center gap-1.5">
+            {mode === "source" ? (
+              <CopyTextButton
+                key={at}
+                text={greeting.text}
+                label={`Copy ${greeting.title}`}
+              />
+            ) : null}
+            {greetings.length > 1 ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Previous greeting"
+                  className="size-10 border-control-border md:h-[26px] md:w-8"
+                  onClick={() => step(-1)}
+                >
+                  <ArrowLeft />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Next greeting"
+                  className="size-10 border-control-border md:h-[26px] md:w-8"
+                  onClick={() => step(1)}
+                >
+                  <ArrowRight />
+                </Button>
+              </>
+            ) : null}
           </span>
         ) : null}
       </div>
       <CardText
         text={greeting.text}
-        className="rounded-xl bg-background px-6 py-5 text-base leading-relaxed"
+        className="text-base leading-relaxed md:text-sm md:leading-relaxed"
       />
     </div>
   );
 }
 
 function Examples({ text }: { text: string }) {
+  const mode = useCurrentTextMode();
+  if (mode === "source") {
+    return (
+      <Section
+        title="Example messages"
+        action={<CopyTextButton text={text} label="Copy Example messages" />}
+      >
+        <CardText text={text} />
+      </Section>
+    );
+  }
   return (
     <Section title="Example messages">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {examples(text).map((dialogue, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the dialogues in order
-          <div key={i} className="flex flex-col gap-1.5">
+          <div key={i} className="flex flex-col gap-1">
             {/* the marker the card splits them with, shown as it is written */}
             <span className="font-mono text-muted-foreground text-xs">{"<START>"}</span>
             <CardText
               text={dialogue}
-              className="rounded-xl bg-background px-5 py-4 leading-relaxed"
+              className="rounded-md bg-card px-4 py-3 text-base leading-relaxed md:text-sm md:leading-relaxed"
             />
           </div>
         ))}
@@ -275,9 +329,11 @@ function LorebookTab({ card }: { card: Card | CardVersion }) {
           </ol>
         </div>
       ) : null}
-      <h2 className="font-semibold text-xl">{lorebook?.name || "Lorebook"}</h2>
+      <h2 className="font-semibold text-base md:text-sm">
+        {lorebook?.name || "Lorebook"}
+      </h2>
       <p className="text-muted-foreground">{facts.join(" · ")}</p>
-      <div className="rounded-xl border [&>*:last-child]:border-b-0">
+      <div className="rounded-md border bg-card [&>*:last-child]:border-b-0">
         {entries.slice(0, PREVIEW_ENTRIES).map((entry, index) => (
           <EntryRow
             // biome-ignore lint/suspicious/noArrayIndexKey: an entry's place is what keys it
@@ -307,6 +363,7 @@ function LorebookTab({ card }: { card: Card | CardVersion }) {
  */
 export function CardViewer({
   card,
+  mode,
   tab,
   onTab,
   isVersion = false,
@@ -314,8 +371,10 @@ export function CardViewer({
   versionsPanel,
   currentVersionNumber,
   onReloadVersions,
+  relations: passedRelations,
 }: {
   card: Card | CardVersion;
+  mode: TextMode;
   tab: string | undefined;
   onTab(tab: string): void;
   isVersion?: boolean;
@@ -323,52 +382,49 @@ export function CardViewer({
   versionsPanel?: ReactNode;
   currentVersionNumber?: number;
   onReloadVersions?(): void;
+  relations?: readonly TypedRelation[];
 }) {
-  const [mode, setMode] = useTextMode();
   // the card's pictures load in Styled only when asked, for this card only
   // (the viewer is made anew for another card)
   const [images, setImages] = useState(false);
   const imageMap = useMemo(() => buildCardImageMap(card, isVersion), [card, isVersion]);
   const hosts = useMemo(() => imageHosts(cardTexts(card), imageMap), [card, imageMap]);
-  const relations = useQuery({
+  const fetchedRelations = useQuery({
     ...typedRelationsQuery(card.postId ?? 0),
-    enabled: !isVersion && card.postId != null,
+    enabled: !isVersion && passedRelations === undefined && card.postId != null,
   });
+  const relationList = passedRelations ?? fetchedRelations.data?.results ?? [];
   const { groups: imageGroups, count: imageCount } = useMemo(
     () =>
-      isVersion
-        ? { groups: [], count: 0 }
-        : groupImages(relations.data?.results ?? [], card.avatar?.id),
-    [isVersion, relations.data, card.avatar?.id],
+      isVersion ? { groups: [], count: 0 } : groupImages(relationList, card.avatar?.id),
+    [isVersion, relationList, card.avatar?.id],
   );
   const tabs = tabsOf(card, imageCount, versionCount, isVersion);
   const current = tabs.find((one) => one.id === tab) ?? tabs[0];
   if (!current) {
-    return <p className="p-6 text-muted-foreground">This card has no text to show.</p>;
+    return <p className="py-4 text-muted-foreground">This card has no text to show.</p>;
   }
   return (
     <TextModeProvider mode={mode}>
       <CardImageMapProvider images={imageMap}>
         <CardImages allowed={images}>
-          <Tabs
-            value={current.id}
-            onValueChange={onTab}
-            className="min-w-0 rounded-2xl border bg-card"
-          >
-            <div className="flex flex-wrap items-end justify-between gap-2 border-b">
-              <TabsList aria-label="Card sections" className="border-b-0">
-                {tabs.map((one) => (
-                  <TabsTrigger key={one.id} value={one.id}>
-                    {one.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <div className="px-3 py-2">
-                <TextModeSwitch mode={mode} onChange={setMode} />
-              </div>
-            </div>
+          <Tabs value={current.id} onValueChange={onTab} className="min-w-0">
+            <TabsList
+              aria-label="Card sections"
+              className="gap-0.5 border-border border-b px-0 pt-0 pb-1.5"
+            >
+              {tabs.map((one) => (
+                <TabsTrigger
+                  key={one.id}
+                  value={one.id}
+                  className="mb-0 min-h-10 rounded-md border-b-0 px-2.5 font-normal text-foreground text-sm hover:bg-muted data-[state=active]:border-transparent data-[state=active]:bg-accent data-[state=active]:font-semibold data-[state=active]:text-accent-foreground md:h-7 md:min-h-0 md:text-xs"
+                >
+                  {one.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
             {mode === "styled" && hosts.length > 0 ? (
-              <div className="border-b px-5 py-3 sm:px-9">
+              <div className="border-border border-b py-2.5">
                 <ImagesBar
                   hosts={hosts}
                   allowed={images}
@@ -376,7 +432,7 @@ export function CardViewer({
                 />
               </div>
             ) : null}
-            <div className="px-5 pt-7 pb-10 sm:px-9">
+            <div className="min-w-0 pt-3 pb-6">
               <TabsContent value="overview">
                 <Fields
                   fields={[
@@ -385,7 +441,7 @@ export function CardViewer({
                     ["Scenario", card.scenario],
                   ]}
                 />
-                <p className="mt-7 text-muted-foreground text-sm">
+                <p className="mt-5 text-muted-foreground text-sm md:text-xs">
                   Placeholders such as <span className="font-mono">{"{{user}}"}</span>{" "}
                   are shown as the card writes them; the chat program fills them in.
                 </p>
