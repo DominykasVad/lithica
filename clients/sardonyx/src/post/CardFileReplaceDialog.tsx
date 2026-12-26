@@ -497,9 +497,7 @@ export function CardFileReplace({
         className="h-10 min-w-0 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent"
         onClick={() => setOpen(true)}
       >
-        <span className="truncate">
-          {hasFile ? "Replace the file…" : "Add a file…"}
-        </span>
+        <span className="truncate">{hasFile ? "Replace file…" : "Add a file…"}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

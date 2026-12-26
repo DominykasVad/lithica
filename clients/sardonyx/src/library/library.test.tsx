@@ -409,6 +409,24 @@ describe("the per page setting", () => {
   });
 });
 
+describe("the results bar", () => {
+  it.each(["auto", "50"])(
+    "keeps the focus on Sort when an order is chosen, per page %s",
+    async (perPage) => {
+      localStorage.setItem("sardonyx.perPage", perPage);
+      library();
+      const view = renderApp("/library");
+      await screen.findByText("1000");
+      const sort = screen.getByLabelText("Sort");
+      await userEvent.setup().selectOptions(sort, "sort:edit-date");
+      await waitFor(() => expect(search(view).q).toBe("sort:edit-date"));
+      await screen.findByText("1000");
+      expect(screen.getByLabelText("Sort")).toBe(sort);
+      expect(sort).toHaveFocus();
+    },
+  );
+});
+
 describe("page mode", () => {
   it("asks for a page of the chosen size, from the page that holds at", async () => {
     pageMode(50);

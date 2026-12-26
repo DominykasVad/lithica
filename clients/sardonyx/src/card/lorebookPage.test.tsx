@@ -192,12 +192,17 @@ describe("the lorebook page", () => {
         .querySelector("[data-entry='2']") as HTMLElement;
     const toggle = within(third()).getByRole("button");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const rowKeys = third().querySelector("[data-slot='entry-row-keys']");
+    expect(rowKeys).not.toHaveClass("md:hidden");
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     // opened entry displays all keys cleanly
     const allKeys = third().querySelector("[data-slot='entry-all-keys']");
     expect(allKeys).toHaveTextContent("key2");
     expect(allKeys).toHaveTextContent("forest");
+    // once: from md up below the line only, under md in the line only
+    expect(rowKeys).toHaveClass("md:hidden");
+    expect(allKeys).toHaveClass("hidden", "md:flex");
     expect(third()).toHaveTextContent("Entry 2 tells of the lamp.");
     expect(third()).toHaveTextContent("Order:2");
     expect(third()).toHaveTextContent("Position:before_char");

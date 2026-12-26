@@ -54,13 +54,13 @@ describe("deleting a card's original file", () => {
     setup({ rank: "regular" });
     const first = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
-    expect(screen.queryByRole("button", { name: /Delete the original/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delete original/ })).toBeNull();
     first.unmount();
 
     setup({ post: { type: null, contentUrl: null, thumbnailUrl: null } });
     renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
-    expect(screen.queryByRole("button", { name: /Delete the original/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delete original/ })).toBeNull();
   });
 
   it("shows lost items including cardData and files, trims and NFC-normalises the name, and sends the typed body", async () => {
@@ -125,9 +125,7 @@ describe("deleting a card's original file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: "Delete the original…" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Delete original…" }));
 
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete the original file?",
@@ -173,7 +171,7 @@ describe("deleting a card's original file", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Original deleted");
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
-      expect(screen.queryByRole("button", { name: /Delete the original/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Delete original/ })).toBeNull();
       expect(screen.getByRole("button", { name: "Export…" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Add a file…" })).toBeInTheDocument();
     });
@@ -197,9 +195,7 @@ describe("deleting a card's original file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: "Delete the original…" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Delete original…" }));
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete the original file?",
     });
@@ -241,9 +237,7 @@ describe("deleting a card's original file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: "Delete the original…" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Delete original…" }));
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete the original file?",
     });
@@ -279,9 +273,7 @@ describe("deleting a card's original file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: "Delete the original…" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Delete original…" }));
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete the original file?",
     });
@@ -321,9 +313,7 @@ describe("deleting a card's original file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", { name: "Delete the original…" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Delete original…" }));
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete the original file?",
     });

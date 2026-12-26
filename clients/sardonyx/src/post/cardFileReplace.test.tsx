@@ -73,7 +73,7 @@ describe("replacing a card's file", () => {
     setup({ rank: "regular" });
     const first = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
-    expect(screen.queryByRole("button", { name: /Replace the file/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Replace file/ })).toBeNull();
     first.unmount();
 
     // Missing uploads:create
@@ -83,7 +83,7 @@ describe("replacing a card's file", () => {
     });
     const second = renderApp("/posts/5");
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
-    expect(screen.queryByRole("button", { name: /Replace the file/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Replace file/ })).toBeNull();
     second.unmount();
 
     // File-less card with privileges -> "Add a file…"
@@ -123,7 +123,7 @@ describe("replacing a card's file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Replace the file…" }));
+    await user.click(await screen.findByRole("button", { name: "Replace file…" }));
     const dialog = await screen.findByRole("dialog", { name: "Replace the file" });
 
     const input = within(dialog).getByLabelText("Card file (PNG or CHARX)");
@@ -211,7 +211,7 @@ describe("replacing a card's file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Replace the file…" }));
+    await user.click(await screen.findByRole("button", { name: "Replace file…" }));
     const dialog = await screen.findByRole("dialog", { name: "Replace the file" });
 
     const input = within(dialog).getByLabelText("Card file (PNG or CHARX)");
@@ -263,7 +263,7 @@ describe("replacing a card's file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Replace the file…" }));
+    await user.click(await screen.findByRole("button", { name: "Replace file…" }));
     const dialog = await screen.findByRole("dialog", { name: "Replace the file" });
 
     const input = within(dialog).getByLabelText("Card file (PNG or CHARX)");
@@ -311,7 +311,7 @@ describe("replacing a card's file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Replace the file…" }));
+    await user.click(await screen.findByRole("button", { name: "Replace file…" }));
     const dialog = await screen.findByRole("dialog", { name: "Replace the file" });
 
     const input = within(dialog).getByLabelText("Card file (PNG or CHARX)");
@@ -349,7 +349,7 @@ describe("replacing a card's file", () => {
     });
     renderApp("/posts/5");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Replace the file…" }));
+    await user.click(await screen.findByRole("button", { name: "Replace file…" }));
     const dialog = await screen.findByRole("dialog", { name: "Replace the file" });
 
     const input = within(dialog).getByLabelText("Card file (PNG or CHARX)");

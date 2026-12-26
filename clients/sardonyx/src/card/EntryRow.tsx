@@ -14,7 +14,8 @@ import {
 /**
  * One lorebook entry: a compact line (~30 px from md up, >=44 px below) with
  * its name, keys (wrapping below md, clipped from md up), mode, size and
- * "disabled" only when disabled. Opening shows all keys, content and details.
+ * "disabled" only when disabled. Opening shows all keys, content and details;
+ * from md up the line then leaves the keys out, as they are in full below it.
  */
 export function EntryRow({
   numbered,
@@ -54,7 +55,13 @@ export function EntryRow({
           </span>
         </span>
         {keys.length > 0 ? (
-          <span className="order-last flex min-w-0 basis-full flex-wrap items-center gap-1 pl-5 md:order-none md:basis-auto md:flex-1 md:flex-nowrap md:overflow-hidden md:pl-0">
+          <span
+            data-slot="entry-row-keys"
+            className={cn(
+              "order-last flex min-w-0 basis-full flex-wrap items-center gap-1 pl-5 md:order-none md:basis-auto md:flex-1 md:flex-nowrap md:overflow-hidden md:pl-0",
+              open && "md:hidden",
+            )}
+          >
             {keys.map((key, i) => (
               <span
                 // biome-ignore lint/suspicious/noArrayIndexKey: keys may repeat

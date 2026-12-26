@@ -293,7 +293,7 @@ export function CardFileDelete({
       className="inline-flex min-h-10 cursor-pointer items-center border-0 bg-transparent p-0 text-destructive text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-[22px] md:text-xs"
       onClick={() => setOpen(true)}
     >
-      Delete the original…
+      Delete original…
     </button>
   );
 }

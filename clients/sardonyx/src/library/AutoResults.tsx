@@ -5,7 +5,6 @@ import { ArrowUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Section } from "@/app/sections";
 import { Button } from "@/components/ui/button";
-import type { SortOption, SortState, SortValue } from "@/search/sort";
 import {
   LorebookRow,
   LorebookRowPlaceholder,
@@ -14,9 +13,8 @@ import {
 } from "./LorebookTable";
 import { useTileLayout } from "./layout";
 import { PostTile, TilePlaceholder } from "./PostTile";
-import type { PerPage } from "./perPage";
 import { BATCH, fetchPosts, type Post } from "./posts";
-import { Failed, NoResults, ResultsBar } from "./ResultsBar";
+import { Failed, NoResults } from "./ResultsBar";
 import { librarySearch } from "./search";
 import type { TileSize } from "./tileSize";
 
@@ -64,30 +62,21 @@ export function AutoResults({
   section,
   q,
   apiQuery,
-  others,
   at,
   returnTo = null,
   fields,
-  onPerPage,
-  sort,
-  onSort,
-  sortOptions,
   tileSize,
-  onTileSize,
+  onTotal,
 }: {
   section: Section;
   q: string;
   apiQuery: string;
-  others: readonly Section[];
   at: number;
   returnTo?: number | null;
   fields: string;
-  onPerPage(next: PerPage): void;
-  sort: SortState;
-  onSort(next: SortValue): void;
-  sortOptions?: readonly SortOption[];
   tileSize?: TileSize;
-  onTileSize?(next: TileSize): void;
+  /** the number of results for the bar above, null until it is known */
+  onTotal(total: number | null): void;
 }) {
   const navigate = useNavigate();
   const measureRef = useRef<HTMLDivElement>(null);
@@ -124,6 +113,7 @@ export function AutoResults({
     }
   }
   const total = known.current?.total ?? null;
+  useLayoutEffect(() => onTotal(total), [onTotal, total]);
 
   const byIndex = useMemo(() => {
     const found = new Map<number, Post>();
@@ -347,18 +337,6 @@ export function AutoResults({
 
   return (
     <>
-      <ResultsBar
-        total={total}
-        perPage="auto"
-        onPerPage={onPerPage}
-        q={q}
-        others={others}
-        sort={sort}
-        onSort={onSort}
-        sortOptions={sortOptions}
-        tileSize={tileSize}
-        onTileSize={onTileSize}
-      />
       <div ref={measureRef} className="w-full">
         {total === 0 ? <NoResults q={q} /> : null}
         {isTable ? (
