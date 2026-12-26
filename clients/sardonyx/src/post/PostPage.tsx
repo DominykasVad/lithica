@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Download } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   type MouseEvent,
   type ReactNode,
@@ -105,14 +105,11 @@ function TagGroups({
   tags,
   to,
   hideCreators,
-  compact = false,
 }: {
   tags: NonNullable<Post["tags"]>;
   to: SectionPath;
   /** a NSFW card's creator is hidden: the `creator` category is left out */
   hideCreators: boolean;
-  /** dense media-column style */
-  compact?: boolean;
 }) {
   const categories = useQuery(categoriesQuery);
   // in the categories' order once the site has said it (or could not)
@@ -138,20 +135,16 @@ function TagGroups({
     .filter((group) => group.tags.length > 0)
     .filter((group) => !(hideCreators && group.name === CREATOR_CATEGORY));
   if (!groups.length) {
-    return (
-      <p className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}>
-        No tags.
-      </p>
-    );
+    return <p className="text-muted-foreground text-xs">No tags.</p>;
   }
   return (
-    <div className={cn("flex flex-col", compact ? "gap-2" : "gap-3")}>
+    <div className="flex flex-col gap-2">
       {groups.map((group) => (
         <section
           key={group.name}
           aria-label={group.isDefault ? "Tags" : `Tags: ${group.name || "no category"}`}
         >
-          {group.isDefault ? null : compact ? (
+          {group.isDefault ? null : (
             <h3 className="mb-1 flex items-center gap-1.5 font-normal text-[11px] text-muted-foreground">
               {group.color ? (
                 <span
@@ -163,20 +156,8 @@ function TagGroups({
               ) : null}
               {group.name || "no category"}
             </h3>
-          ) : (
-            <h3 className="mb-1.5 flex items-center gap-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-              {group.color ? (
-                <span
-                  aria-hidden
-                  data-color={group.color}
-                  className="size-2.5 rounded-full border"
-                  style={{ backgroundColor: group.color }}
-                />
-              ) : null}
-              {group.name || "no category"}
-            </h3>
           )}
-          <ul className={cn("flex flex-wrap", compact ? "gap-1" : "gap-1.5")}>
+          <ul className="flex flex-wrap gap-1">
             {group.tags.map((tag) => {
               const name = tag.names?.[0] ?? "";
               return (
@@ -184,24 +165,10 @@ function TagGroups({
                   <Link
                     to={to}
                     search={{ q: escapeValue(name) }}
-                    className={
-                      compact
-                        ? "inline-flex min-h-10 max-w-full items-center gap-1 rounded-[5px] bg-secondary px-2 py-1 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
-                        : "inline-flex max-w-full items-center gap-1.5 rounded-2xl bg-secondary px-2.5 py-1 text-secondary-foreground text-sm hover:bg-accent hover:text-accent-foreground"
-                    }
-                    style={
-                      !compact && group.color
-                        ? { boxShadow: `inset 3px 0 0 ${group.color}` }
-                        : undefined
-                    }
+                    className="inline-flex min-h-10 max-w-full items-center gap-1 rounded-[5px] bg-secondary px-2 py-1 text-secondary-foreground hover:bg-accent hover:text-accent-foreground md:min-h-0 md:px-[7px] md:py-[1px]"
                   >
                     <span className="min-w-0 wrap-anywhere">{name}</span>{" "}
-                    <span
-                      className={cn(
-                        "shrink-0 text-muted-foreground",
-                        compact ? "text-[11px]" : "text-xs",
-                      )}
-                    >
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
                       {tag.usages}
                     </span>
                   </Link>
@@ -382,7 +349,6 @@ function PrevNext({
   aroundSearch,
   fields,
   hasCards = false,
-  dense = false,
   keysDisabled = false,
   currentLoaded = false,
 }: {
@@ -393,7 +359,6 @@ function PrevNext({
   aroundSearch: string;
   fields: string;
   hasCards?: boolean;
-  dense?: boolean;
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
@@ -452,9 +417,8 @@ function PrevNext({
     }
   };
 
-  const pill = dense
-    ? "inline-flex min-h-10 items-center gap-1 rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]"
-    : "inline-flex items-center gap-1 rounded-full border border-control-border px-3 py-0.5 text-foreground hover:bg-accent";
+  const pill =
+    "inline-flex min-h-10 items-center gap-1 rounded-md border border-control-border px-2.5 text-foreground hover:bg-accent md:min-h-0 md:h-[26px]";
   return (
     <span className="ml-auto flex gap-2">
       {prev?.post.id !== undefined ? (
@@ -491,13 +455,11 @@ function DownloadButton({
   post,
   card,
   hideName = false,
-  compact = false,
   className,
 }: {
   post: Post;
   card: Card | null;
   hideName?: boolean;
-  compact?: boolean;
   className?: string;
 }) {
   const id = post.id ?? 0;
@@ -515,21 +477,14 @@ function DownloadButton({
       ? `Download ${card.name}.${card.format ?? "png"}`
       : card
         ? "Download the card"
-        : compact
-          ? "Download original"
-          : "Download the original";
+        : "Download original";
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Button
-        className={
-          compact
-            ? "h-10 rounded-md font-semibold text-sm md:h-[30px] md:text-[13px]"
-            : "h-11 rounded-xl"
-        }
+        className="h-10 rounded-md font-semibold text-sm md:h-[30px] md:text-[13px]"
         disabled={save.isPending || !post.contentUrl}
         onClick={() => save.mutate()}
       >
-        {compact ? null : <Download />}
         <span className="truncate">{label}</span>
       </Button>
       {save.isError ? <ApiErrorMessage error={save.error} /> : null}
@@ -844,7 +799,7 @@ function CardParts({
           </p>
           {!hidden && comparePair === null ? (
             <div className="ml-auto self-center">
-              <TextModeSwitch mode={mode} onChange={setMode} compact />
+              <TextModeSwitch mode={mode} onChange={setMode} />
             </div>
           ) : null}
         </div>
@@ -863,12 +818,7 @@ function CardParts({
         <PostFacts post={post} card={card.data} sourceNote={versions.sourceNote} />
         <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
           {hasFile ? (
-            <DownloadButton
-              post={post}
-              card={card.data}
-              hideName={namesHidden}
-              compact
-            />
+            <DownloadButton post={post} card={card.data} hideName={namesHidden} />
           ) : (
             <Button
               type="button"
@@ -890,7 +840,6 @@ function CardParts({
             postFields={fields}
             from={from}
             backTo={section.to}
-            compact
             layout="grid"
             onShare={canShare ? () => setShareOpen(true) : undefined}
             beforeEdit={
@@ -910,7 +859,6 @@ function CardParts({
                 post={post}
                 card={card.data}
                 postFields={fields}
-                compact
                 onReplaced={(kept) => {
                   setDeletedOriginalPostId(null);
                   setKeptNotice(
@@ -924,7 +872,6 @@ function CardParts({
                 post={post}
                 postFields={fields}
                 hideNames={namesHidden}
-                compact
                 onDeleted={() => {
                   setKeptNotice(null);
                   setDeletedOriginalPostId(id);
@@ -964,7 +911,6 @@ function CardParts({
             tags={post.tags ?? []}
             to={section.to}
             hideCreators={namesHidden}
-            compact
           />
         </div>
       </aside>
@@ -1066,7 +1012,6 @@ function LorebookLayout({
               postFields={fields}
               from={from}
               backTo={section.to}
-              compact
             />
           </div>
         ) : null}
@@ -1079,7 +1024,6 @@ function LorebookLayout({
             tags={post.tags ?? []}
             to={section.to}
             hideCreators={namesHidden}
-            compact
           />
         </div>
         {versions.total > 0 ? (
@@ -1188,14 +1132,13 @@ function MediaLayout({
       >
         <PostFacts post={post} />
         <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
-          <DownloadButton post={post} card={null} compact />
+          <DownloadButton post={post} card={null} />
           <PostActions
             post={post}
             name={null}
             postFields={fields}
             from={from}
             backTo={section.to}
-            compact
             onShare={canShare ? () => setShareOpen(true) : undefined}
           />
           {canShare ? (
@@ -1209,12 +1152,7 @@ function MediaLayout({
         <UsedIn postId={post.id ?? 0} hasCards={hasCards} />
         <div className="flex flex-col gap-2 border-border border-t py-2.5">
           <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
-          <TagGroups
-            tags={post.tags ?? []}
-            to={section.to}
-            hideCreators={false}
-            compact
-          />
+          <TagGroups tags={post.tags ?? []} to={section.to} hideCreators={false} />
         </div>
       </aside>
       <MediaPicture
@@ -1237,7 +1175,6 @@ function Breadcrumb({
   fields,
   from,
   hasCards = false,
-  dense = false,
   heading = false,
   keysDisabled = false,
   currentLoaded = false,
@@ -1250,8 +1187,6 @@ function Breadcrumb({
   fields?: string;
   from: LibrarySearch;
   hasCards?: boolean;
-  /** dense media/card layout */
-  dense?: boolean;
   /** render the post title as the page's h1 (media post layout) */
   heading?: boolean;
   keysDisabled?: boolean;
@@ -1260,19 +1195,12 @@ function Breadcrumb({
   return (
     <nav
       aria-label="Breadcrumb"
-      className={
-        dense
-          ? "flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground"
-          : "mb-5 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
-      }
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-muted-foreground"
     >
       <Link
         to={section ? section.to : "/posts"}
         search={from}
-        className={cn(
-          "text-link underline-offset-4 hover:underline",
-          dense && "inline-flex min-h-10 items-center md:min-h-0 md:py-0.5",
-        )}
+        className="inline-flex min-h-10 items-center text-link underline-offset-4 hover:underline md:min-h-0 md:py-0.5"
       >
         {section ? `Back to ${section.name}` : "Back"}
       </Link>
@@ -1282,7 +1210,7 @@ function Breadcrumb({
           {title}
         </h1>
       ) : (
-        <span className={cn(dense && "min-w-0 flex-1 wrap-anywhere")}>{title}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere">{title}</span>
       )}
       {id !== null &&
       section !== null &&
@@ -1297,7 +1225,6 @@ function Breadcrumb({
           aroundSearch={aroundSearch}
           fields={fields}
           hasCards={hasCards}
-          dense={dense}
           keysDisabled={keysDisabled}
           currentLoaded={currentLoaded}
         />
@@ -1389,7 +1316,6 @@ export function PostPage() {
         fields={fields}
         from={from}
         hasCards={hasCards}
-        dense
         heading={isMedia}
         keysDisabled={fullSize}
         currentLoaded={loadedPostId === id}

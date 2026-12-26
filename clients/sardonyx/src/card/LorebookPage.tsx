@@ -486,7 +486,7 @@ export function LorebookParts({
           {lorebook?.name || "Unnamed lorebook"}
         </h1>
         <div className="ml-auto self-center">
-          <TextModeSwitch mode={mode} onChange={setMode} compact />
+          <TextModeSwitch mode={mode} onChange={setMode} />
         </div>
       </div>
       <a

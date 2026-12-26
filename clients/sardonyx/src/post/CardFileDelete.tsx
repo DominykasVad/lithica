@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
@@ -246,13 +246,11 @@ export function CardFileDelete({
   postFields,
   hideNames,
   onDeleted,
-  compact = false,
 }: {
   post: Post;
   postFields: string;
   hideNames: boolean;
   onDeleted(): void;
-  compact?: boolean;
 }) {
   const can = usePrivileges();
   const [open, setOpen] = useState(false);
@@ -288,29 +286,14 @@ export function CardFileDelete({
     );
   }
 
-  if (compact) {
-    return (
-      <button
-        ref={triggerRef}
-        type="button"
-        className="inline-flex min-h-10 cursor-pointer items-center border-0 bg-transparent p-0 text-destructive text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-[22px] md:text-xs"
-        onClick={() => setOpen(true)}
-      >
-        Delete the original…
-      </button>
-    );
-  }
-
   return (
-    <Button
+    <button
       ref={triggerRef}
       type="button"
-      variant="ghost"
-      className="h-11 rounded-xl text-destructive hover:text-destructive"
+      className="inline-flex min-h-10 cursor-pointer items-center border-0 bg-transparent p-0 text-destructive text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-[22px] md:text-xs"
       onClick={() => setOpen(true)}
     >
-      <Trash2 />
       Delete the original…
-    </Button>
+    </button>
   );
 }
