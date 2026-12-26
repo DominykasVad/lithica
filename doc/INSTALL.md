@@ -40,7 +40,7 @@ from your existing data.
    configuration template, also when you run published images:
 
     ```console
-    user@host:~$ git clone --branch v0.5.0 https://github.com/DominykasVad/lithica.git lithica
+    user@host:~$ git clone --branch v0.6.0 https://github.com/DominykasVad/lithica.git lithica
     user@host:~$ cd lithica
     ```
 
@@ -268,15 +268,23 @@ for future module work; it does not add image archiving or conversions to it.
 **Sardonyx** is the web client: the `client` service of
 `docker-compose.yml`, built from `clients/sardonyx` or run from the image
 `lithica-client`, served on `PORT`. It browses, searches, shows, uploads,
-edits and deletes posts, and with the `cards` module on it is a card
-library: a card's text, greetings and lorebook, filters for the `card-`
-search tokens, the download under the card's name. Logging in, a password
-reset by mail and changing one's password are in it too. The account page
+edits and deletes posts, in sections: Library for pictures and videos, and
+with the `cards` module on, Cards and Lorebooks. Lists have tile sizes (or, for
+lorebooks, a table), sorting, filters and a menu of the results' tags. A card's
+page has its pictures, text, greetings, lorebook and versions, the download
+under the card's name and the export; a lorebook has a page of its own with
+the cards linked to it. Without `cards`, Library is the only section and shows
+every post.
+
+Logging in, a password reset by mail and changing one's password are in it
+too. Theme, Show NSFW, results per page, tile size and card text mode are kept
+with the account, and without logging in, in the browser. The account page
 manages app tokens and share links; administrators have a site settings page.
-It has no pages for pools, notes, favourites, comments, users, tag categories,
-implications and suggestions yet, and no sign-up page (see steps 5 to 7 of [Install](#install): the first account is made before the client
-starts). Until it has them, those are reached through the
-[API](API.md) only.
+
+It has no pages for pools, notes, favourites, comments, users, tag
+categories, implications and suggestions yet, and no sign-up page (see steps
+5 to 7 of [Install](#install): the first account is made before the client
+starts). Until it has them, those are reached through the [API](API.md) only.
 
 Sardonyx is served at the root of its host: `https://booru.example.com/`,
 not `https://example.com/booru/`. Serving the site under a path is not
@@ -309,10 +317,10 @@ in may see. It is `open` by default.
   Sardonyx shows only its login and password reset pages.
 
 Clients blur NSFW posts until the viewer chooses to see them (Sardonyx's
-"Show NSFW", kept with the account when logged in, off by default). With `nsfw_hide_names: true`
-they hide the name and creator of a NSFW post's card as well. This is a
-hint to clients, not a rule: the API gives the names to whoever may see the
-post.
+"Show NSFW", kept with the account when logged in, off by default). With
+`nsfw_hide_names: true` they hide the name and creator of a NSFW post's card
+as well. This is a hint to clients, not a rule: the API gives the names to
+whoever may see the post.
 
 **Signed file links.** `visibility` decides what the API gives out, but the
 files of posts are served by the client's nginx straight from the data
