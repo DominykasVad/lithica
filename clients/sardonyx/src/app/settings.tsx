@@ -5,12 +5,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { api } from "@/api/client";
+import { unwrap } from "@/api/errors";
 
 /*
  * The viewer's settings: one list of them, and one store that holds them.
  * localStorage keeps this browser's copy, for the next visit and for use
  * without an account: one key each, the setting's name; the default is
- * kept by removing the key.
+ * kept by removing the key. When logged in, the account keeps them too,
+ * under the same names (`/user/{name}/settings`), and the account's win.
  */
 
 export const THEMES = ["light", "dark", "dracula", "system"] as const;
@@ -133,10 +136,22 @@ function withValue<K extends SettingName>(
   return { ...values, [name]: value };
 }
 
-/** The settings of this page: what is shown, and this browser's copy. */
+/**
+ * The settings of this page: what is shown, this browser's copy, and the
+ * account's while logged in.
+ */
 export class SettingsStore {
   private values: Settings;
   private listeners = new Set<() => void>();
+  /** the account changes are saved to, or null */
+  private user: string | null = null;
+  /** changed here and not yet sent to the account, the last value of each */
+  private pending: Partial<Settings> = {};
+  private sending = false;
+  /** changed here since the account's settings were asked for */
+  private changed = new Set<SettingName>();
+  /** counts the accounts followed, so an answer for an earlier one is dropped */
+  private generation = 0;
 
   constructor() {
     let values = DEFAULTS;
@@ -156,11 +171,111 @@ export class SettingsStore {
 
   readonly get = (): Settings => this.values;
 
-  /** A change made here: shown at once and kept in this browser. */
+  /**
+   * A change made here: shown at once, kept in this browser and, when
+   * logged in, saved to the account in the background.
+   */
   set<K extends SettingName>(name: K, value: Settings[K]): void {
     this.values = withValue(this.values, name, value);
     writeStored(name, value);
+    this.changed.add(name);
+    if (this.user !== null) {
+      // the default too, as its value: an account without the setting
+      // would take another browser's old one
+      this.pending = { ...this.pending, [name]: value };
+      void this.send();
+    }
     this.emit();
+  }
+
+  /**
+   * Follow an account: ask for its settings and take them, and save to it
+   * those it does not have and this browser has stored. A failed request
+   * leaves this browser's settings as they are. Never throws.
+   */
+  async load(user: string, signal?: AbortSignal): Promise<void> {
+    const generation = ++this.generation;
+    this.user = user;
+    this.pending = {};
+    this.changed.clear();
+    let account: Record<string, unknown>;
+    try {
+      const answer = await unwrap(
+        api.GET("/user/{user_name}/settings", {
+          params: { path: { user_name: user } },
+          signal,
+        }),
+      );
+      account = answer.values ?? {};
+    } catch {
+      return;
+    }
+    if (generation !== this.generation || signal?.aborted) {
+      return;
+    }
+    for (const name of NAMES) {
+      this.take(name, account);
+    }
+    this.emit();
+    void this.send();
+  }
+
+  private take<K extends SettingName>(name: K, account: Record<string, unknown>): void {
+    // a change made here while the answer was on its way stays
+    if (this.changed.has(name)) {
+      return;
+    }
+    const { name: key, check } = SETTINGS[name];
+    if (Object.hasOwn(account, key)) {
+      // a value this version does not know is left alone, here and there
+      const value = check(account[key]);
+      if (value !== undefined) {
+        this.values = withValue(this.values, name, value);
+        writeStored(name, value);
+      }
+      return;
+    }
+    const stored = readStored(name);
+    if (stored !== undefined) {
+      this.pending = { ...this.pending, [name]: stored };
+    }
+  }
+
+  /** Stop following the account: nothing more is saved to it. */
+  leave(): void {
+    this.generation++;
+    this.user = null;
+    this.pending = {};
+    this.changed.clear();
+  }
+
+  // One request at a time: what changes meanwhile goes in the next one, so
+  // a slow older request never overwrites a newer choice. A failed save is
+  // not repeated; the choice holds in this browser.
+  private async send(): Promise<void> {
+    const user = this.user;
+    const names = Object.keys(this.pending) as SettingName[];
+    if (this.sending || user === null || names.length === 0) {
+      return;
+    }
+    const batch = this.pending;
+    this.pending = {};
+    this.sending = true;
+    try {
+      await api.PUT("/user/{user_name}/settings", {
+        params: { path: { user_name: user } },
+        body: {
+          values: Object.fromEntries(
+            names.map((name) => [SETTINGS[name].name, batch[name]]),
+          ),
+        },
+      });
+    } catch {
+      // not saved to the account
+    } finally {
+      this.sending = false;
+    }
+    void this.send();
   }
 
   private emit(): void {

@@ -35,8 +35,9 @@ type Handler = (sent: Sent) => Answer | Promise<Answer>;
 
 /**
  * The site, as far as a test needs it: answers by "METHOD /path" (the path
- * without /api), and remembers every request. What it has no answer for is
- * a 404 in the API's form.
+ * without /api), and remembers every request. An account's settings are
+ * empty unless given; anything else it has no answer for is a 404 in the
+ * API's form.
  */
 export function fakeSite(routes: Record<string, Answer | Handler>) {
   const sent: Sent[] = [];
@@ -54,9 +55,15 @@ export function fakeSite(routes: Record<string, Answer | Handler>) {
       },
     };
     sent.push(one);
+    const pathname = url.pathname.replace(/^\/api/, "");
     const route =
       routes[`${one.method} ${one.path}`] ??
-      routes[`${one.method} ${url.pathname.replace(/^\/api/, "")}`];
+      routes[`${one.method} ${pathname}`] ??
+      // a logged-in app asks for the account's settings: none, unless a
+      // test says otherwise
+      (one.method === "GET" && /^\/user\/[^/]+\/settings$/.test(pathname)
+        ? { body: { values: {} } }
+        : undefined);
     const answer =
       typeof route === "function"
         ? await route(one)
