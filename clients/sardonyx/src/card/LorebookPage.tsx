@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { EyeOff } from "lucide-react";
 import {
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useDeferredValue,
@@ -35,8 +36,9 @@ import { countsOf, formatNumber, isKind, type Numbered, searchText } from "./lor
 
 // how long typing in the filter rests before the URL says it
 const WRITE_MS = 300;
-// a closed entry's height, until it is measured
-const ROW_ESTIMATE = 30;
+// a closed entry's height, until it is measured (30 px from md up, ~56 px below md)
+export const ROW_ESTIMATE_DESKTOP = 30;
+export const ROW_ESTIMATE_MOBILE = 56;
 // linked cards shown in the sidebar before "Show all"
 export const INITIAL_LINKED_CARDS = 12;
 
@@ -423,14 +425,97 @@ export function LorebookParts({
       return next;
     });
 
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
   const list = useRef<HTMLDivElement>(null);
   const virtualizer = useWindowVirtualizer({
     count: shown.length,
-    estimateSize: () => ROW_ESTIMATE,
+    estimateSize: () => (isMobile ? ROW_ESTIMATE_MOBILE : ROW_ESTIMATE_DESKTOP),
     overscan: 6,
     scrollMargin: list.current?.offsetTop ?? 0,
     getItemKey: (i) => shown[i]?.index ?? i,
   });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure entries when crossing md
+  useLayoutEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, isMobile]);
+
+  const jumpCleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => jumpCleanup.current?.(), []);
+
+  const onJumpToDetails = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const target = document.getElementById(detailsId);
+    if (!target) {
+      return;
+    }
+    event.preventDefault();
+    jumpCleanup.current?.();
+
+    const align = () => {
+      const top = Math.max(
+        0,
+        Math.round(target.getBoundingClientRect().top + window.scrollY) - 8,
+      );
+      if (Math.abs(window.scrollY - top) > 1) {
+        window.scrollTo({ top });
+      }
+    };
+
+    align();
+
+    let timer: number | undefined;
+    let observer: ResizeObserver | undefined;
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+      observer?.disconnect();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("keydown", stop);
+      if (jumpCleanup.current === stop) {
+        jumpCleanup.current = null;
+      }
+    };
+    const scheduleStop = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+      timer = window.setTimeout(stop, 300);
+    };
+
+    // Keep the details column's top in view while the jump brings the last
+    // virtualized entries into view and measures their real heights.
+    if (list.current && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        align();
+        scheduleStop();
+      });
+      observer.observe(list.current);
+    }
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchstart", stop, { passive: true });
+    window.addEventListener("keydown", stop);
+    requestAnimationFrame(() => align());
+    scheduleStop();
+    jumpCleanup.current = stop;
+  };
 
   const pickKind = (next: Kind) =>
     navigate({
@@ -491,6 +576,7 @@ export function LorebookParts({
       </div>
       <a
         href={`#${detailsId}`}
+        onClick={onJumpToDetails}
         className="inline-flex min-h-10 w-fit items-center text-link text-sm underline-offset-4 hover:underline md:min-h-0 md:text-xs lg:hidden"
       >
         Details and linked cards

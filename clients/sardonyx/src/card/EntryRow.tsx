@@ -47,9 +47,11 @@ export function EntryRow({
         onClick={onToggle}
         className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-1.5 py-1.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring md:min-h-[30px] md:flex-nowrap md:py-1"
       >
-        <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 max-w-full truncate font-semibold text-sm md:min-w-[140px] md:max-w-[260px] md:shrink-0 md:text-[13px]">
-          {entryTitle(numbered)}
+        <span className="flex min-w-0 max-w-full items-center gap-2 md:min-w-[140px] md:max-w-[260px] md:shrink-0">
+          <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate font-semibold text-sm md:text-[13px]">
+            {entryTitle(numbered)}
+          </span>
         </span>
         {keys.length > 0 ? (
           <span className="order-last flex min-w-0 basis-full flex-wrap items-center gap-1 pl-5 md:order-none md:basis-auto md:flex-1 md:flex-nowrap md:overflow-hidden md:pl-0">
