@@ -153,7 +153,6 @@ export function Library({
 
   // the fields and kind filter depend on the modules: wait for the site to say
   const known = hasInfo || infoFailed;
-  const dense = true;
   const fields = isLorebooks ? lorebookListFields() : tileFields(hasCards);
   const apiQuery = scopedQuery(q, section, hasCards);
   const showCardFilters = section.kind === "card" && hasCards;
@@ -168,20 +167,9 @@ export function Library({
     available.length > 1 ? available.filter((one) => one.to !== section.to) : [];
 
   return (
-    <main
-      className={
-        dense
-          ? "flex flex-col gap-2.5 px-4 pt-2.5 pb-5 text-sm md:text-xs"
-          : "mx-auto flex max-w-[1360px] flex-col gap-5 px-4 py-6 sm:px-8"
-      }
-    >
+    <main className="flex flex-col gap-2.5 px-4 pt-2.5 pb-5 text-sm md:text-xs">
       <h1 className="sr-only">{section.name}</h1>
-      <SearchBox
-        value={draft}
-        onChange={setDraft}
-        onSubmit={() => search(draft)}
-        dense={dense}
-      >
+      <SearchBox value={draft} onChange={setDraft} onSubmit={() => search(draft)}>
         <Button
           type="button"
           variant="outline"
@@ -193,13 +181,7 @@ export function Library({
           {showFilters ? filterCount(activeFilters) : "Tags"}
         </Button>
       </SearchBox>
-      <div
-        className={
-          dense
-            ? "flex flex-col gap-3 md:flex-row md:items-start md:gap-4"
-            : "flex flex-col gap-5 md:flex-row md:items-start md:gap-7"
-        }
-      >
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:gap-4">
         <div
           id={filtersId}
           className={cn(
@@ -220,14 +202,7 @@ export function Library({
             enabled={known}
           />
         </div>
-        <section
-          aria-label="Results"
-          className={
-            dense
-              ? "flex min-w-0 flex-1 flex-col gap-2.5"
-              : "flex min-w-0 flex-1 flex-col gap-4"
-          }
-        >
+        <section aria-label="Results" className="flex min-w-0 flex-1 flex-col gap-2.5">
           {known ? (
             perPage === "auto" ? (
               <AutoResults

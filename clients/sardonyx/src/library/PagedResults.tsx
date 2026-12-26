@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Section } from "@/app/sections";
 import type { SortOption, SortState, SortValue } from "@/search/sort";
 import { LorebookRow, LorebookRowPlaceholder, LorebookTable } from "./LorebookTable";
-import { useTileLayout, withCaptions } from "./layout";
+import { useTileLayout } from "./layout";
 import { Paging } from "./Paging";
 import { PostTile, TilePlaceholder } from "./PostTile";
 import type { PerPage } from "./perPage";
@@ -58,7 +58,6 @@ export function PagedResults({
   const box = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const tbody = useRef<HTMLTableSectionElement>(null);
-  const dense = true;
   const layout = useTileLayout(box, section.kind, tileSize ?? "large");
   const isTable = layout.mode === "table";
   const offset = Math.floor(at / size) * size;
@@ -164,7 +163,7 @@ export function PagedResults({
   ]);
 
   useEffect(() => {
-    if (!dense || results.length === 0) {
+    if (results.length === 0) {
       return;
     }
     const onScroll = () => {
@@ -213,7 +212,7 @@ export function PagedResults({
     }
     prevLayout.current = { columns: layout.columns, rowHeight: layout.rowHeight };
     const el = isTable ? tbody.current : grid.current;
-    if (!dense || !el || results.length === 0) {
+    if (!el || results.length === 0) {
       return;
     }
     const targetIndex = Math.min(anchor.current, results.length - 1);
@@ -235,7 +234,6 @@ export function PagedResults({
         onPerPage={onPerPage}
         q={q}
         others={others}
-        dense={dense}
         sort={sort}
         onSort={onSort}
         sortOptions={sortOptions}
@@ -268,19 +266,12 @@ export function PagedResults({
         ) : (
           <div
             ref={grid}
-            className={dense ? "grid w-full" : "grid items-start justify-start"}
-            style={
-              dense
-                ? {
-                    gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
-                    gap: layout.gap,
-                    overflowAnchor: "none",
-                  }
-                : {
-                    gridTemplateColumns: `repeat(auto-fill, ${layout.tileWidth}px)`,
-                    gap: layout.gap,
-                  }
-            }
+            className="grid w-full"
+            style={{
+              gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
+              gap: layout.gap,
+              overflowAnchor: "none",
+            }}
           >
             {page.isPending
               ? Array.from({ length: PLACEHOLDERS }, (_, i) => (
@@ -291,14 +282,7 @@ export function PagedResults({
                   <PostTile
                     key={post.id}
                     post={post}
-                    layout={
-                      dense
-                        ? layout
-                        : withCaptions(
-                            layout,
-                            post.card || post.lorebook ? "card" : "plain",
-                          )
-                    }
+                    layout={layout}
                     from={librarySearch(q, offset)}
                     pos={offset + index}
                   />

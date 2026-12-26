@@ -93,7 +93,6 @@ export function AutoResults({
   const measureRef = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const tbody = useRef<HTMLTableSectionElement>(null);
-  const dense = true;
   const layout = useTileLayout(measureRef, section.kind, tileSize ?? "large");
   const isTable = layout.mode === "table";
   const { columns, gap, rowHeight } = layout;
@@ -354,7 +353,6 @@ export function AutoResults({
         onPerPage={onPerPage}
         q={q}
         others={others}
-        dense={dense}
         sort={sort}
         onSort={onSort}
         sortOptions={sortOptions}
@@ -406,15 +404,11 @@ export function AutoResults({
           <>
             {pending ? (
               <div
-                className={dense ? "grid w-full" : "flex flex-wrap"}
-                style={
-                  dense
-                    ? {
-                        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                        gap,
-                      }
-                    : { gap }
-                }
+                className="grid w-full"
+                style={{
+                  gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                  gap,
+                }}
               >
                 {Array.from({ length: PLACEHOLDERS }, (_, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have nothing else
@@ -431,17 +425,11 @@ export function AutoResults({
               {items.map((item) => (
                 <div
                   key={item.key}
-                  className={
-                    dense
-                      ? "absolute top-0 left-0 grid w-full"
-                      : "absolute top-0 left-0 flex w-full"
-                  }
+                  className="absolute top-0 left-0 grid w-full"
                   style={{
                     height: rowHeight,
                     gap,
-                    ...(dense
-                      ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
-                      : {}),
+                    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                     transform: `translateY(${item.start - scrollMargin}px)`,
                   }}
                 >

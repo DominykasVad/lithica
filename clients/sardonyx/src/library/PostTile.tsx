@@ -3,7 +3,6 @@ import { useCallback, useState } from "react";
 import {
   BLURRED,
   NSFW_CARD_NAME,
-  NSFW_LOREBOOK_NAME,
   NsfwCover,
   useNsfwHidden,
   useNsfwNamesHidden,
@@ -120,122 +119,10 @@ function TileImage({ src, blurred }: { src: string; blurred: boolean }) {
   );
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-function cardFacts(card: NonNullable<Post["card"]>): string {
-  return [
-    card.greetingCount == null
-      ? null
-      : plural(card.greetingCount, "greeting", "greetings"),
-    card.lorebookEntryCount == null ? null : `lorebook ${card.lorebookEntryCount}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-/** Legacy tile used by the Lorebooks list until 8.2d. */
-function LegacyPostTile({
-  post,
-  layout,
-  from,
-  pos,
-}: {
-  post: Post;
-  layout: TileLayout;
-  from?: LibrarySearch;
-  pos?: number;
-}) {
-  const { card, lorebook } = post;
-  const thumbnail = card?.avatar?.thumbnailUrl ?? post.thumbnailUrl;
-  const badge = (card?.format ?? post.type ?? post.kind ?? "").toUpperCase();
-  const { hidden, reveal } = useNsfwHidden(post);
-  const namesHidden = useNsfwNamesHidden(post);
-  const oneLine = layout.textHeight < 64;
-  return (
-    <div className="relative" style={{ width: layout.tileWidth }}>
-      <Link
-        to="/posts/$id"
-        params={{ id: String(post.id) }}
-        search={tileSearch(from, pos)}
-        className="group flex flex-col gap-2 rounded-xl text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        style={{ width: layout.tileWidth, height: layout.tileHeight }}
-      >
-        <div
-          className="relative overflow-hidden rounded-xl border bg-muted"
-          style={{ width: layout.tileWidth, height: layout.pictureHeight }}
-        >
-          {thumbnail ? (
-            <img
-              src={new URL(thumbnail, SITE).href}
-              alt=""
-              width={layout.tileWidth}
-              height={layout.pictureHeight}
-              loading="lazy"
-              className={cn("size-full object-cover", hidden && BLURRED)}
-            />
-          ) : null}
-          {badge ? (
-            <span className="absolute top-2 left-2 rounded-md bg-card px-2 py-0.5 font-semibold text-[11px] text-muted-foreground">
-              {badge}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex min-w-0 flex-col" style={{ height: layout.textHeight }}>
-          {card && oneLine ? (
-            <span className="truncate font-semibold leading-tight group-hover:text-primary">
-              {namesHidden ? NSFW_CARD_NAME : card.name || "Unnamed card"}
-            </span>
-          ) : card ? (
-            <>
-              <span className="truncate font-semibold text-lg leading-tight group-hover:text-primary">
-                {namesHidden ? NSFW_CARD_NAME : card.name || "Unnamed card"}
-              </span>
-              {card.creator && !namesHidden ? (
-                <span className="truncate text-muted-foreground text-sm">
-                  by {card.creator}
-                </span>
-              ) : null}
-              <span className="truncate text-muted-foreground text-xs">
-                {cardFacts(card)}
-              </span>
-            </>
-          ) : lorebook && oneLine ? (
-            <span className="truncate font-semibold leading-tight group-hover:text-primary">
-              {namesHidden ? NSFW_LOREBOOK_NAME : lorebook.name || "Unnamed lorebook"}
-            </span>
-          ) : lorebook ? (
-            <>
-              <span className="truncate font-semibold text-lg leading-tight group-hover:text-primary">
-                {namesHidden ? NSFW_LOREBOOK_NAME : lorebook.name || "Unnamed lorebook"}
-              </span>
-              <span className="truncate text-muted-foreground text-xs">
-                {lorebook.entryCount ?? 0} entries
-              </span>
-            </>
-          ) : (
-            <span className="text-muted-foreground text-sm">Post {post.id}</span>
-          )}
-        </div>
-      </Link>
-      {hidden ? (
-        <NsfwCover
-          compact
-          onReveal={reveal}
-          className="rounded-xl"
-          style={{ height: layout.pictureHeight }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
 /**
- * One post in a list: a 3:4 picture tile in Library (no caption), a 3:4
- * picture with one caption line in Cards, or the legacy tile in Lorebooks.
- * A NSFW post's thumbnail is blurred unless NSFW is shown; a click on its
- * cover reveals it and opens nothing.
+ * One post in a list: a 3:4 picture tile in Library (no caption), or a 3:4
+ * picture with one caption line in Cards. A NSFW post's thumbnail is blurred
+ * unless NSFW is shown; a click on its cover reveals it and opens nothing.
  */
 export function PostTile({
   post,
@@ -251,9 +138,6 @@ export function PostTile({
   const { hidden, reveal } = useNsfwHidden(post);
   const namesHidden = useNsfwNamesHidden(post);
 
-  if (layout.mode === "legacy") {
-    return <LegacyPostTile post={post} layout={layout} from={from} pos={pos} />;
-  }
   if (layout.mode === "table") {
     return null;
   }
@@ -365,32 +249,16 @@ export function TilePlaceholder({ layout }: { layout: TileLayout }) {
       />
     );
   }
-  if (layout.mode === "card") {
-    return (
-      <div
-        aria-hidden
-        data-placeholder
-        className="flex w-full flex-col overflow-hidden rounded bg-card"
-      >
-        <div className="aspect-[3/4] w-full animate-pulse bg-secondary" />
-        <div className="flex items-center px-2" style={{ height: CARD_CAPTION_HEIGHT }}>
-          <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
-        </div>
-      </div>
-    );
-  }
   return (
     <div
       aria-hidden
       data-placeholder
-      className="flex flex-col gap-2"
-      style={{ width: layout.tileWidth, height: layout.tileHeight }}
+      className="flex w-full flex-col overflow-hidden rounded bg-card"
     >
-      <div
-        className="animate-pulse rounded-xl bg-muted"
-        style={{ height: layout.pictureHeight }}
-      />
-      <div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
+      <div className="aspect-[3/4] w-full animate-pulse bg-secondary" />
+      <div className="flex items-center px-2" style={{ height: CARD_CAPTION_HEIGHT }}>
+        <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+      </div>
     </div>
   );
 }
