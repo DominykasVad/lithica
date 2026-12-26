@@ -9,6 +9,7 @@
  *   mobile field font size >= 16 px, and 2,500-entry virtualized book.
  */
 import { expect, type Page, test } from "@playwright/test";
+import { pngCard, v3Card } from "./cards.ts";
 import {
   ADMIN,
   api,
@@ -18,6 +19,7 @@ import {
   LARGE_LOREBOOK,
   logIn,
   scrollsSideways,
+  upload,
 } from "./support.ts";
 
 const TABLE_TAG = "e2e_lb_table";
@@ -52,7 +54,8 @@ async function ensureBook(
   if (res.status !== 200) {
     throw new Error(`could not create lorebook ${name}: ${JSON.stringify(res.body)}`);
   }
-  return res.body.id as number;
+  const post = res.body.post as { id?: number } | undefined;
+  return (post?.id ?? res.body.id) as number;
 }
 
 async function ensureBulkBooks(request: Parameters<typeof api>[0]): Promise<void> {
@@ -350,5 +353,224 @@ test.describe("Lorebooks table and lorebook page", () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(firstEntry.locator("[data-slot='entry-all-keys']")).toBeVisible();
+  });
+
+  test("phone layout at 390 px: single-line breadcrumb with long name, details jump keeps first fact in view, and entry arrow stays beside long name", async ({
+    page,
+    request,
+  }) => {
+    const longName = "The Cartographer's Atlas of the Northern Coast";
+    const longEntryName =
+      "The Cartographer's Atlas of the Northern Coast — Chapter Seven: Harbour Soundings and Tides";
+    const cardTag = "e2e_phone_crumb_card";
+    const bookTag = "e2e_phone_crumb_book";
+
+    // Create 3 cards so the middle one has both Previous and Next
+    const existingCards = await api(
+      request,
+      "GET",
+      `/posts?query=${encodeURIComponent(`${cardTag} kind:card`)}&limit=10&fields=id,card`,
+      { user: ADMIN },
+    );
+    let middleCardId = (
+      (existingCards.body.results ?? []) as { id: number; card?: { name?: string } }[]
+    ).find((p) => p.card?.name === longName)?.id;
+    if (!middleCardId) {
+      await upload(
+        request,
+        "phone-card-1.png",
+        pngCard(v3Card({ name: "Phone Card Before", creator: "e2e_phone" }), 9601),
+        [cardTag],
+      );
+      const mid = await upload(
+        request,
+        "phone-card-2.png",
+        pngCard(v3Card({ name: longName, creator: "e2e_phone" }), 9602),
+        [cardTag],
+      );
+      middleCardId = mid.id as number;
+      await upload(
+        request,
+        "phone-card-3.png",
+        pngCard(v3Card({ name: "Phone Card After", creator: "e2e_phone" }), 9603),
+        [cardTag],
+      );
+    }
+
+    // Create 3 lorebooks (middle has 200 entries + long entry name) and one hidden NSFW book
+    const nsfwTag = "e2e_phone_crumb_nsfw";
+    const existingBooks = await api(
+      request,
+      "GET",
+      `/posts?query=${encodeURIComponent(`${bookTag} kind:lorebook`)}&limit=10&fields=id,lorebook,nsfw`,
+      { user: ADMIN },
+    );
+    const existingBookList = (existingBooks.body.results ?? []) as {
+      id: number;
+      nsfw?: boolean;
+      lorebook?: { name?: string };
+    }[];
+    let middleBookId = existingBookList.find(
+      (p) => !p.nsfw && p.lorebook?.name === longName,
+    )?.id;
+    if (!middleBookId) {
+      await ensureBook(request, "Phone Book Before", [bookTag], "Before.");
+      const res = await api(request, "POST", "/modules/cards/lorebooks", {
+        user: ADMIN,
+        data: {
+          safety: "safe",
+          tags: [bookTag],
+          spec: "v3",
+          book: {
+            name: longName,
+            entries: Array.from({ length: 200 }, (_, i) => ({
+              name: i === 0 ? longEntryName : `Entry ${i + 1}`,
+              keys: i % 3 === 0 ? [`key_${i}`, `harbour_${i}`] : [`key_${i}`],
+              content: `Content for entry ${i + 1}.`,
+              enabled: true,
+              insertion_order: i,
+            })),
+          },
+        },
+      });
+      expect(res.status).toBe(200);
+      middleBookId = (res.body.post as { id: number }).id;
+      await ensureBook(request, "Phone Book After", [bookTag], "After.");
+    }
+
+    const existingNsfw = await api(
+      request,
+      "GET",
+      `/posts?query=${encodeURIComponent(`${nsfwTag} kind:lorebook`)}&limit=1&fields=id`,
+      { user: ADMIN },
+    );
+    let nsfwBookId = ((existingNsfw.body.results ?? []) as { id: number }[])[0]?.id;
+    if (!nsfwBookId) {
+      const nsfwBookRes = await api(request, "POST", "/modules/cards/lorebooks", {
+        user: ADMIN,
+        data: {
+          safety: "unsafe",
+          tags: ["nsfw", nsfwTag],
+          spec: "v3",
+          book: {
+            name: longName,
+            entries: [
+              {
+                keys: ["secret_phone_crumb"],
+                content: "Hidden phone crumb book.",
+                enabled: true,
+                insertion_order: 1,
+              },
+            ],
+          },
+        },
+      });
+      expect(nsfwBookRes.status).toBe(200);
+      nsfwBookId = (nsfwBookRes.body.post as { id: number }).id;
+    }
+
+    const largeCardId = await cardPost(request, LARGE_LOREBOOK);
+    const largeBookId = await cardLorebook(request, largeCardId);
+
+    await logIn(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // 1a) Card breadcrumb at 390 px with Previous & Next is one row high (<= 48 px)
+    await page.goto(`/posts/${middleCardId}?q=${cardTag}&pos=1`);
+    await expect(page.getByRole("heading", { name: longName, level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Previous" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Next" })).toBeVisible();
+    const cardCrumbBox = await page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .boundingBox();
+    expect(cardCrumbBox).toBeTruthy();
+    expect(cardCrumbBox?.height, "card breadcrumb <= 48 px").toBeLessThanOrEqual(48);
+    expect(await scrollsSideways(page), "card 390px no sideways scroll").toBe(false);
+
+    // 1b) Lorebook breadcrumb at 390 px with Previous & Next is one row high (<= 48 px)
+    //     and entry arrow stays on the same line as the long entry name
+    await page.goto(`/posts/${middleBookId}?q=${bookTag}&pos=1`);
+    await expect(page.getByRole("heading", { name: longName, level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Previous" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Next" })).toBeVisible();
+    const bookCrumbBox = await page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .boundingBox();
+    expect(bookCrumbBox).toBeTruthy();
+    expect(bookCrumbBox?.height, "lorebook breadcrumb <= 48 px").toBeLessThanOrEqual(
+      48,
+    );
+    expect(await scrollsSideways(page), "lorebook 390px no sideways scroll").toBe(
+      false,
+    );
+
+    // 3) Entry arrow and long entry name stay on one line, name truncated
+    const firstEntryBtn = page
+      .getByTestId("lorebook-entries")
+      .locator("[data-entry='0'] button");
+    await expect(firstEntryBtn).toBeVisible();
+    const arrowBox = await firstEntryBtn.locator("svg").boundingBox();
+    const nameBox = await firstEntryBtn.getByText(longEntryName).boundingBox();
+    expect(arrowBox && nameBox).toBeTruthy();
+    if (arrowBox && nameBox) {
+      const arrowMid = arrowBox.y + arrowBox.height / 2;
+      const nameMid = nameBox.y + nameBox.height / 2;
+      expect(
+        Math.abs(arrowMid - nameMid),
+        "arrow and entry name on one line",
+      ).toBeLessThanOrEqual(4);
+      expect(nameBox.height, "entry name is single line").toBeLessThanOrEqual(26);
+    }
+
+    // 2a) "Details and linked cards" jump in 200-entry book keeps first fact in view
+    await page.getByRole("link", { name: "Details and linked cards" }).click();
+    await page.waitForTimeout(450);
+    const firstFact200 = await page
+      .getByRole("complementary", { name: "Details" })
+      .locator("dt")
+      .first()
+      .boundingBox();
+    expect(firstFact200).toBeTruthy();
+    expect(firstFact200?.y, "200-entry first fact top >= 0").toBeGreaterThanOrEqual(0);
+    expect(
+      (firstFact200?.y ?? 9999) + (firstFact200?.height ?? 0),
+      "200-entry first fact in viewport",
+    ).toBeLessThanOrEqual(844);
+
+    // 2b) "Details and linked cards" jump in 2500-entry book keeps first fact in view
+    await page.goto(`/posts/${largeBookId}`);
+    await expect(
+      page.getByRole("heading", { name: LARGE_LOREBOOK, level: 1 }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Details and linked cards" }).click();
+    await page.waitForTimeout(450);
+    const firstFact2500 = await page
+      .getByRole("complementary", { name: "Details" })
+      .locator("dt")
+      .first()
+      .boundingBox();
+    expect(firstFact2500).toBeTruthy();
+    expect(firstFact2500?.y, "2500-entry first fact top >= 0").toBeGreaterThanOrEqual(
+      0,
+    );
+    expect(
+      (firstFact2500?.y ?? 9999) + (firstFact2500?.height ?? 0),
+      "2500-entry first fact in viewport",
+    ).toBeLessThanOrEqual(844);
+
+    // 1c) Hidden NSFW lorebook (no h1): breadcrumb still shows truncated name on one row
+    await page.goto(`/posts/${nsfwBookId}?q=${bookTag}`);
+    await expect(page.getByRole("region", { name: "Card text hidden" })).toBeVisible();
+    const hiddenCrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(hiddenCrumb.getByText(longName)).toBeVisible();
+    const hiddenCrumbBox = await hiddenCrumb.boundingBox();
+    expect(hiddenCrumbBox).toBeTruthy();
+    expect(
+      hiddenCrumbBox?.height,
+      "hidden NSFW lorebook breadcrumb <= 48 px",
+    ).toBeLessThanOrEqual(48);
+    expect(await scrollsSideways(page), "hidden NSFW 390px no sideways scroll").toBe(
+      false,
+    );
   });
 });
