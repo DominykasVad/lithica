@@ -21,6 +21,8 @@ site settings with feature switches, and durable background jobs. `v0.5.0`
 stores cards and lorebooks as versioned data with standalone deduplicated
 lorebooks, related card images, card-text image archiving, data imports, and
 PNG/CHARX/JSON export with file replacement and original-file deletion.
+`v0.6.0` splits Sardonyx into Library, Cards and Lorebooks sections with new
+pages for each, and keeps a viewer's settings with the account.
 Versions are `v0.x` until the project is called stable; [PLAN.md](PLAN.md)
 has the roadmap.
 
@@ -39,9 +41,12 @@ has the roadmap.
 
 **Sardonyx**, the web client ([details and current limits](doc/INSTALL.md#the-web-client)):
 
-- Library browsing and search with tag completion and card filters;
-  card text, greetings and lorebooks, with Readable, Source and Styled views.
-- Upload, download, post editing and deletion; tag completion when editing.
+- Sections for pictures and videos (Library), and with `cards` for cards and
+  lorebooks; search with tag completion, filters, sorting and three tile sizes.
+- Picture-first media pages; card pages with gallery, greetings and lorebooks,
+  in Readable, Source and Styled views; lorebook pages with their linked cards.
+- Upload, download, post editing and deletion; card versions and export.
+- Theme, Show NSFW, page and tile size and card text mode kept per account.
 - Login, password reset and password changes; app-token and share-link management.
 - Administrator site settings and feature switches.
 

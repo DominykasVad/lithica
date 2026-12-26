@@ -75,6 +75,9 @@ every privileged request must be authenticated. Available privileges depend on
 the user's rank. The way how rank translates to privileges is defined in the
 server's configuration.
 
+A malformed `Authorization` header is refused with 400 `ValidationError`; the
+error does not repeat the header.
+
 It is recommended to add `?bump-login` GET parameter to the first request in a
 client "session" (where the definition of a session is up to the client), so
 that the user's last login time is kept up to date.
@@ -469,7 +472,7 @@ adds:
   `card-greetings:<number or range>`.
 - **Post field `card`**, returned only when `fields` names it: `name`,
   `creator`, `spec`, `format`, `avatar` (`{id, thumbnailUrl, contentUrl,
-  mimeType}` or `null`), `greetingCount` and `lorebookEntryCount`, or `null`
+  mimeType, listed}` or `null`), `greetingCount` and `lorebookEntryCount`, or `null`
   for a post without a card.
 - **Post field `lorebook`**, returned only when `fields` names it: `name` and
   `entryCount` from `cards_lorebook`, or `null` for a post that is not a
@@ -1088,12 +1091,15 @@ One file together with its metadata posted to the site.
   post content.
 - `<checksum-MD5>`: the MD5 file checksum.
 - `<canvas-width>` and `<canvas-height>`: the original width and height of the
-  post content.
+  post content, as shown: a picture's or video's rotation is applied. Posts
+  uploaded before 0.6.0 may have the stored size, before rotation.
 - `<content-url>`: where the post content is located. On a site that signs
   its file links (`file_link_secret`), with `?e=<expiry>&s=<signature>`:
   see [Signed file links](#signed-file-links).
 - `<thumbnail-url>`: where the post thumbnail is located; signed as
-  `<content-url>` is.
+  `<content-url>` is. It keeps the post's proportions, 600 pixels on the
+  shorter side and at most 1200 on the longer by default, and is never
+  enlarged (`thumbnails` in the server's config).
 - `<flags>`: various flags such as whether the post is looped, represented as
   array of plain strings.
 - `<tags>`: list of tags the post is tagged with, serialized as [micro
@@ -2231,7 +2237,7 @@ A card document (schema version 2) names its main image as `avatar`, a media
 post ID or `null`. Older versions without the field read as `null`; validation
 drops deleted or non-media avatars. Other `avatar-of` relations are alternate
 avatars. The card answer and `card` post field return a visible avatar as
-`{id, thumbnailUrl, contentUrl, mimeType}`, otherwise `null`. Fileless cards have a
+`{id, thumbnailUrl, contentUrl, mimeType, listed}`, otherwise `null`. Fileless cards have a
 `null` format. Replacing a file retains the main avatar.
 
 
