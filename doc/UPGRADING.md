@@ -9,25 +9,110 @@
 
 ## From 0.5.0 to 0.6.0
 
-### Post thumbnails
+0.6.0 rebuilds Sardonyx around sections, with new media, card and lorebook
+pages, larger thumbnails and a new look. A viewer's settings are now kept with
+the account. The server's side is small: one new table and a few API changes.
 
-- **New defaults:** `thumbnails.post_width` and `thumbnails.post_height` now
-  default to `600` (was `300`), and the new setting `thumbnails.post_max_side`
-  defaults to `1200`. A post thumbnail scales so the shorter side reaches
-  `post_width`/`post_height` while the longer side is at most `post_max_side`,
-  keeping proportions and never enlarging smaller pictures. Avatar sizes
-  (`thumbnails.avatar_width`, `thumbnails.avatar_height`) stay `300`.
-- **Custom configuration:** a site that sets its own `thumbnails` values in
-  `server/config.yaml` keeps those sizes (any omitted key, such as
-  `thumbnails.post_max_side`, takes the new default from
-  `server/config.yaml.dist`).
-- **Existing posts:** existing thumbnail files are not replaced automatically.
-  Run `--regenerate-thumbnails` once after upgrading to regenerate the
-  thumbnails of all existing posts:
+### Steps
+
+1. **Back up** uploads (`MOUNT_DATA`), the database, `server/config.yaml`
+   and `.env` before changing anything.
+2. **Get the release:**
+
+    ```console
+    user@host:lithica$ git fetch --tags && git checkout v0.6.0
+    ```
+
+    Reapply any local customisations to `docker-compose.yml` and compare
+    `.env` with `doc/example.env`.
+3. **Build or pull, and start:**
+
+    ```console
+    user@host:lithica$ docker compose build     # or: docker compose pull
+    user@host:lithica$ docker compose up -d
+    ```
+
+    For published images, set the `image` tags to `v0.6.0` for both server
+    and client first ([instructions](INSTALL.md#using-published-images)).
+    Server startup runs `alembic upgrade head` automatically, applying 1 new
+    migration before serving.
+
+    **To go back to 0.5.0, restore the backup from step 1.** The 0.5.0 server
+    does not start on the 0.6.0 database (`Can't locate revision`); with the
+    0.5.0 database restored it does.
+4. **Regenerate the thumbnails once after upgrading.** Existing thumbnail
+   files are not replaced automatically, and look blurred on the larger tiles
+   until this has run:
 
     ```console
     user@host:lithica$ docker compose run --rm server ./lithica-admin --regenerate-thumbnails
     ```
+
+    In testing this took 55 seconds for 107 posts (pictures up to 12
+    megapixels, two short videos, five cards), about half a second per post.
+    It can run while the server is up.
+
+### What is new
+
+- **Sections:** Library shows pictures and videos, and with `cards` enabled
+  Cards shows cards and Lorebooks shows lorebooks. Old links keep working:
+  `/posts?q=…` goes to the section that fits the search, and a post's address
+  stays `/posts/<id>`.
+- **Lists:** three tile sizes, sorting, a menu of the tags in the results,
+  filters for type and safety in Library and for cards in Cards, and a "Show
+  NSFW" switch above the lists as well as in the Display menu. Lorebooks are a
+  table with name, entries, tags and date edited.
+- **Media pages** put the picture first, as large as the window allows, with
+  full size on request. Previous and Next follow the order of the list, and
+  going back returns to the last post seen.
+- **Card pages** show details, a large picture with its gallery, and the text
+  side by side on wide windows; pictures can be enlarged, and Source text can
+  be copied.
+- **Lorebook pages** use the whole width, with the entries beside the facts
+  and the linked cards.
+- **A new look:** neutral greys with a red accent, in the light and dark
+  themes, and a layout that fits phones.
+- **Settings kept with the account:** theme, Show NSFW, per page, tile size and
+  card text mode follow the account to every browser. Each is taken from the
+  first browser that logs in; afterwards the account's values win. Logging out
+  sets the defaults in that browser and leaves the account's alone.
+- **Width and height of rotated photos and videos** are right for new uploads.
+  Posts already uploaded keep the old numbers, also in searches by size.
+
+### New and changed settings
+
+These are in `server/config.yaml`, under `thumbnails:`, and need a restart.
+
+| Setting | Default | Effect after upgrading |
+|---|---|---|
+| `post_width`, `post_height` | `600` (was `300`) | The size the shorter side of a post thumbnail reaches, keeping proportions. Smaller pictures are not enlarged. |
+| `post_max_side` | `1200` | New. The most the longer side may have. |
+
+A site that sets its own `thumbnails` values keeps them; a key it leaves out
+takes the default. Avatar sizes stay `300`. The server refuses to start with a
+size that is not a whole number above 0.
+
+### API changes for scripts and other clients
+
+Paths below are server paths; through the client image prefix API routes
+with `/api`. See the generated [contract](openapi.json) for request and
+response schemas.
+
+1. **Settings per account:** `GET` and `PUT /user/{name}/settings` are new.
+   See [Settings per account](API.md#settings-per-account).
+2. **Edits that change nothing are refused:** a `PUT` of a post, tag, tag
+   category, pool, pool category or user with only `version` answers 400
+   `ValidationError`, or 403 `AuthError` with an app token, which was refused
+   already. See [Versioning](API.md#versioning).
+3. **Sorting:** entries without a value for a `sort:` column come last in both
+   directions; in descending order they came first. See
+   [Search](API.md#search).
+4. **`canvasWidth` and `canvasHeight`** are the size as shown, after rotation,
+   for posts uploaded from now on. See [Post](API.md#post).
+5. **A malformed `Authorization` header** is no longer repeated in the error.
+   See [Authentication](API.md#authentication).
+6. **A card's `avatar`** has a new field, `listed`.
+7. **Post thumbnails** are larger; see the settings above.
 
 ## From 0.4.0 to 0.5.0
 
