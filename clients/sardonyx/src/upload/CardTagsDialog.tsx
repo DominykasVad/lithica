@@ -1,0 +1,471 @@
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NSFW_CARD_NAME, useIsNsfwHidden, useIsNsfwNamesHidden } from "@/app/nsfw";
+import { ApiErrorMessage } from "@/components/ApiErrorMessage";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import type { AskedCard } from "./askTags";
+import { CardPicture, useCardPictures } from "./CardPictures";
+import { TagFields } from "./TagFields";
+import {
+  type Choice,
+  fieldsOf,
+  isNsfw,
+  move,
+  showCard,
+  showTogether,
+  skipped,
+} from "./tagChoice";
+
+// the narrowest a card gets in the row of cards, and the space between two
+const CARD_WIDTH = 144;
+const CARD_GAP = 8;
+
+interface ShownCard {
+  id: number;
+  name: string;
+  creator: string;
+  tagCount: number;
+  url: string | undefined;
+  covered: boolean;
+}
+
+/** The files whose tags are not known here, in a line. */
+function Unreadable({ names }: { names: readonly string[] }) {
+  if (!names.length) {
+    return null;
+  }
+  const more = names.length - 2;
+  const listed =
+    more > 1 ? `${names.slice(0, 2).join(", ")} and ${more} more` : names.join(", ");
+  return (
+    <p className="break-words text-sm text-warn">
+      The tags of {listed} can't be read here: the site adds them all.
+    </p>
+  );
+}
+
+/** Small pictures of the cards with their names, on at most two lines. */
+function CardRow({
+  cards,
+  onMore,
+  moreRef,
+}: {
+  cards: readonly ShownCard[];
+  onMore(): void;
+  moreRef: React.Ref<HTMLButtonElement>;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const [columns, setColumns] = useState(5);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) {
+      return;
+    }
+    const measure = () => {
+      if (element.clientWidth) {
+        setColumns(
+          Math.max(
+            1,
+            Math.floor((element.clientWidth + CARD_GAP) / (CARD_WIDTH + CARD_GAP)),
+          ),
+        );
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const places = columns * 2;
+  const shown = cards.length > places ? cards.slice(0, places - 1) : cards;
+  return (
+    <ul
+      ref={list}
+      aria-label="Cards"
+      className="grid shrink-0"
+      style={{
+        gap: CARD_GAP,
+        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+      }}
+    >
+      {shown.map((card) => (
+        <li key={card.id} className="flex min-w-0 items-center gap-2">
+          <CardPicture url={card.url} covered={card.covered} className="h-12 w-9" />
+          <span className="line-clamp-2 min-w-0 break-words text-xs">{card.name}</span>
+        </li>
+      ))}
+      {shown.length < cards.length ? (
+        <li>
+          <Button
+            ref={moreRef}
+            type="button"
+            variant="outline"
+            className="h-12 w-full"
+            onClick={onMore}
+          >
+            {cards.length - shown.length} more
+          </Button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+/** Every card, in place of the fields: choosing one shows its tags. */
+function AllCards({
+  cards,
+  onChoose,
+  onBack,
+}: {
+  cards: readonly ShownCard[];
+  onChoose(at: number): void;
+  onBack(): void;
+}) {
+  return (
+    <div className="flex min-h-48 flex-1 flex-col gap-2">
+      <Button
+        type="button"
+        variant="ghost"
+        autoFocus
+        className="h-10 self-start md:h-9"
+        onClick={onBack}
+      >
+        <ArrowLeft />
+        Back to the tags
+      </Button>
+      <ul
+        aria-label="All cards"
+        className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto overscroll-contain p-1 md:grid-cols-6"
+      >
+        {cards.map((card, at) => (
+          <li key={card.id} className="min-w-0">
+            <button
+              type="button"
+              onClick={() => onChoose(at)}
+              className="flex w-full cursor-pointer flex-col gap-1 rounded-md border bg-card p-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <CardPicture
+                url={card.url}
+                covered={card.covered}
+                className="aspect-3/4 w-full"
+              />
+              <span className="w-full truncate font-medium text-xs">{card.name}</span>{" "}
+              <span className="text-[11px] text-muted-foreground">
+                {card.tagCount} {card.tagCount === 1 ? "tag" : "tags"}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The one card shown: its picture, name, creator and place among the others. */
+function OneCard({
+  card,
+  at,
+  count,
+  children,
+}: {
+  card: ShownCard;
+  at: number;
+  count: number;
+  children?: ReactNode;
+}) {
+  return (
+    <section
+      aria-label="Card"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2"
+    >
+      <CardPicture url={card.url} covered={card.covered} className="h-20 w-[60px]" />
+      <div aria-live="polite" className="flex min-w-0 flex-1 basis-40 flex-col">
+        <span className="line-clamp-2 break-words font-semibold">{card.name}</span>
+        {card.creator ? (
+          <span className="truncate text-muted-foreground text-sm">
+            by {card.creator}
+          </span>
+        ) : null}
+        {count > 1 ? (
+          <span className="text-muted-foreground text-xs">
+            card {at + 1} of {count}
+          </span>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const MODE_CLASS =
+  "h-10 flex-1 cursor-pointer rounded px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-background data-[state=checked]:font-medium data-[state=checked]:shadow-xs md:h-8 md:flex-none";
+
+function Chooser({
+  start,
+  asked,
+  unreadable,
+  onUpload,
+  onCancel,
+}: {
+  start: Choice;
+  asked: readonly AskedCard[];
+  unreadable: readonly string[];
+  onUpload(skip: Map<number, string[]>): void;
+  onCancel(): void;
+}) {
+  const [choice, setChoice] = useState(start);
+  const [allCards, setAllCards] = useState(false);
+  const isHidden = useIsNsfwHidden();
+  const areNamesHidden = useIsNsfwNamesHidden();
+  const more = useRef<HTMLButtonElement>(null);
+  const nextCard = useRef<HTMLButtonElement>(null);
+  // where the focus goes once what had it is gone
+  const focusNext = useRef<"more" | "card" | null>(null);
+
+  // the same list as long as the cards are the same: moving tags is not
+  // a reason to make the pictures again
+  const files = useMemo(
+    () => asked.filter((one) => start.cards.some((card) => card.id === one.id)),
+    [asked, start],
+  );
+  const urls = useCardPictures(files);
+  const cards = choice.cards.map((card): ShownCard => {
+    const file = files.find((one) => one.id === card.id);
+    const post = { nsfw: file?.nsfw || isNsfw(choice, card) };
+    const nameless = areNamesHidden(post);
+    return {
+      id: card.id,
+      name: nameless ? NSFW_CARD_NAME : (file?.name ?? ""),
+      creator: nameless ? "" : (file?.creator ?? ""),
+      tagCount: card.tags.length,
+      url: urls.get(card.id),
+      covered: isHidden(post),
+    };
+  });
+
+  useLayoutEffect(() => {
+    const target = focusNext.current === "more" ? more : nextCard;
+    if (focusNext.current && target.current) {
+      focusNext.current = null;
+      target.current.focus();
+    }
+  });
+
+  const several = cards.length > 1;
+  const single = !several || choice.mode === "single";
+  const shown = single ? cards[choice.at] : undefined;
+  const last = choice.at === cards.length - 1;
+  const { on, out } = fieldsOf(choice);
+
+  const go = (at: number) => setChoice((current) => showCard(current, at));
+
+  return (
+    <>
+      {several ? (
+        <RadioGroupPrimitive.Root
+          aria-label="Choose tags for"
+          value={choice.mode}
+          onValueChange={(mode) => {
+            setAllCards(false);
+            setChoice((current) =>
+              mode === "single" ? showCard(current, 0) : showTogether(current),
+            );
+          }}
+          className="flex shrink-0 gap-1 self-stretch rounded-md bg-muted p-1 md:self-start"
+        >
+          <RadioGroupPrimitive.Item value="together" className={MODE_CLASS}>
+            All cards together
+          </RadioGroupPrimitive.Item>
+          <RadioGroupPrimitive.Item value="single" className={MODE_CLASS}>
+            One by one
+          </RadioGroupPrimitive.Item>
+        </RadioGroupPrimitive.Root>
+      ) : null}
+      <Unreadable names={unreadable} />
+      {allCards ? (
+        <AllCards
+          cards={cards}
+          onChoose={(at) => {
+            focusNext.current = "card";
+            setAllCards(false);
+            go(at);
+          }}
+          onBack={() => {
+            focusNext.current = "more";
+            setAllCards(false);
+          }}
+        />
+      ) : (
+        <>
+          {shown ? (
+            <OneCard card={shown} at={choice.at} count={cards.length}>
+              {several ? (
+                <div className="flex gap-2 max-md:w-full">
+                  {/* not `disabled`, which would lose the focus */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-disabled={choice.at === 0}
+                    className="h-10 aria-disabled:opacity-50 max-md:flex-1 md:h-9"
+                    onClick={() => go(choice.at - 1)}
+                  >
+                    <ChevronLeft />
+                    Previous card
+                  </Button>
+                  <Button
+                    ref={nextCard}
+                    type="button"
+                    variant="outline"
+                    aria-disabled={last}
+                    className="h-10 aria-disabled:opacity-50 max-md:flex-1 md:h-9"
+                    onClick={() => go(choice.at + 1)}
+                  >
+                    Next card
+                    <ChevronRight />
+                  </Button>
+                </div>
+              ) : null}
+            </OneCard>
+          ) : (
+            <CardRow cards={cards} moreRef={more} onMore={() => setAllCards(true)} />
+          )}
+          <TagFields
+            // another card starts at the top of its lists
+            key={shown?.id ?? "together"}
+            on={on}
+            out={out}
+            cardCount={single ? null : cards.length}
+            onMove={(keys, toCard) =>
+              setChoice((current) => move(current, keys, toCard))
+            }
+          />
+        </>
+      )}
+      <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end">
+        <DialogDescription className="min-w-0 flex-1 basis-64 text-xs">
+          New tags you leave out aren't created. The creator is always added.
+        </DialogDescription>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10 md:h-9"
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          className="h-10 md:h-9"
+          onClick={() => onUpload(skipped(choice))}
+        >
+          {shown && !last ? "Use the same for the rest" : "Upload"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/**
+ * Asked before cards are uploaded: which of their tags go on them. Tags the
+ * site has start on the card, new ones left out. `onUpload` gets the names
+ * left out by file; closing it any other way is `onCancel`.
+ */
+export function CardTagsDialog({
+  cards,
+  unreadable,
+  choice,
+  error,
+  retrying,
+  onRetry,
+  onUpload,
+  onCancel,
+  returnFocus,
+}: {
+  cards: readonly AskedCard[];
+  /** names of card files whose tags could not be read here */
+  unreadable: readonly string[];
+  /** null: the site did not say which tags it has, see `error` */
+  choice: Choice | null;
+  error: unknown;
+  retrying: boolean;
+  onRetry(): void;
+  onUpload(skip: Map<number, string[]>): void;
+  onCancel(): void;
+  /** the dialog is gone: put the focus back where it was opened from */
+  returnFocus(): void;
+}) {
+  const count = choice ? choice.cards.length : cards.length;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          onCancel();
+        }
+      }}
+    >
+      <DialogContent
+        // a click beside it would throw the choice away
+        onInteractOutside={(event) => event.preventDefault()}
+        // not on a button: the key that opened it could press that one too
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus();
+        }}
+        className={
+          choice
+            ? "flex h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] flex-col gap-3 overflow-y-auto p-4 sm:max-w-[min(820px,calc(100%-1rem))] md:h-[min(86dvh,44rem)] md:p-5"
+            : "max-h-[86dvh] overflow-y-auto"
+        }
+      >
+        <DialogTitle className="shrink-0 pr-8">
+          {count === 1 ? "Tags of this card" : `Tags of ${count} cards`}
+        </DialogTitle>
+        {choice ? (
+          <Chooser
+            start={choice}
+            asked={cards}
+            unreadable={unreadable}
+            onUpload={onUpload}
+            onCancel={onCancel}
+          />
+        ) : (
+          <>
+            <DialogDescription>
+              The site could not be asked which of these tags it has.
+            </DialogDescription>
+            <ApiErrorMessage error={error} />
+            <Unreadable names={unreadable} />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onCancel}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onUpload(new Map())}
+              >
+                Upload with all tags
+              </Button>
+              <Button type="button" aria-disabled={retrying} onClick={onRetry}>
+                {retrying ? "Trying again…" : "Try again"}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -12,9 +12,12 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import { CompletionInput } from "@/search/CompletionInput";
+import { type AskedCard, lookUpTags, readCards } from "./askTags";
+import { CardTagsDialog } from "./CardTagsDialog";
 import { cardSaysNsfw } from "./cardTags";
 import { formatBytes, refusal } from "./files";
 import { type Batch, type Outcome, send } from "./send";
+import { type Choice, makeChoice } from "./tagChoice";
 
 /** Files sent at the same time. */
 export const PARALLEL = 2;
@@ -37,7 +40,22 @@ interface Item {
   step: Step;
   /** share of the file sent, 0 to 1 */
   sent: number;
+  /** the card's own tags left out of its post, as chosen before the upload */
+  skip?: string[];
   outcome?: Outcome;
+}
+
+/** The files about to be sent, while the tags of the cards among them are asked. */
+interface Asking {
+  ids: ReadonlySet<number>;
+  /** what the dialog shows; null: still finding out, or nothing to ask */
+  dialog: {
+    cards: AskedCard[];
+    unreadable: string[];
+    choice: Choice | null;
+    error: unknown;
+  } | null;
+  busy: boolean;
 }
 
 /**
@@ -210,6 +228,9 @@ function Uploader() {
   const [tags, setTags] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const lookup = useRef<AbortController>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
   const running = useRef(new Map<number, AbortController>());
 
   const update = (itemId: number, change: Partial<Item>) =>
@@ -271,7 +292,11 @@ function Uploader() {
       update(item.id, { step: "uploading", sent: 0 });
       send(
         item.file,
-        { safety, tags: tagsFor(tags, item.nsfw, nsfwTag) },
+        {
+          safety,
+          tags: tagsFor(tags, item.nsfw, nsfwTag),
+          skipAutoTags: item.skip,
+        },
         {
           signal: controller.signal,
           cards: hasCards,
@@ -289,18 +314,89 @@ function Uploader() {
   useEffect(() => {
     const controllers = running.current;
     return () => {
+      lookup.current?.abort();
       for (const controller of controllers.values()) {
         controller.abort();
       }
     };
   }, []);
 
-  const startAll = () =>
+  const sendable = items.filter((item) => item.step === "ready" && !item.refused);
+
+  /** Send these files, each card without the tags left out for it. */
+  const start = (ids: ReadonlySet<number>, skip?: Map<number, string[]>) => {
+    lookup.current?.abort();
+    setAsking(null);
     setItems((current) =>
       current.map((item) =>
-        item.step === "ready" && !item.refused ? { ...item, step: "waiting" } : item,
+        ids.has(item.id)
+          ? { ...item, step: "waiting", skip: skip?.get(item.id) }
+          : item,
       ),
     );
+  };
+
+  /** Ask the site for the cards' tags, then the user, if there is a choice. */
+  const ask = async (
+    ids: ReadonlySet<number>,
+    read: { cards: AskedCard[]; unreadable: string[] },
+    signal: AbortSignal,
+  ) => {
+    const typed = tagsFor(tags, false, nsfwTag);
+    try {
+      const names = [...read.cards.flatMap((card) => card.tags), ...typed];
+      const choice = makeChoice(read.cards, await lookUpTags(names, signal), typed);
+      if (signal.aborted) {
+        return;
+      }
+      if (choice) {
+        setAsking({ ids, dialog: { ...read, choice, error: null }, busy: false });
+      } else {
+        start(ids);
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        setAsking({ ids, dialog: { ...read, choice: null, error }, busy: false });
+      }
+    }
+  };
+
+  const startAll = async () => {
+    if (asking) {
+      return;
+    }
+    const ids = new Set(sendable.map((item) => item.id));
+    if (!hasCards) {
+      start(ids);
+      return;
+    }
+    const controller = new AbortController();
+    lookup.current = controller;
+    setAsking({ ids, dialog: null, busy: true });
+    const read = await readCards(sendable);
+    if (controller.signal.aborted) {
+      return;
+    }
+    if (read.cards.length) {
+      await ask(ids, read, controller.signal);
+    } else {
+      start(ids);
+    }
+  };
+
+  const askAgain = () => {
+    if (asking?.dialog && !asking.busy) {
+      const controller = new AbortController();
+      lookup.current = controller;
+      setAsking({ ...asking, busy: true });
+      ask(asking.ids, asking.dialog, controller.signal);
+    }
+  };
+
+  const stopAsking = () => {
+    lookup.current?.abort();
+    setAsking(null);
+  };
 
   const cancel = (item: Item) => {
     const controller = running.current.get(item.id);
@@ -335,14 +431,13 @@ function Uploader() {
     }
   };
 
-  const sendable = items.filter((item) => item.step === "ready" && !item.refused);
-
   return (
     <main className="mx-auto flex max-w-[1360px] flex-col gap-5 px-4 py-6 sm:px-8">
       <h1 className="font-semibold text-3xl">Upload</h1>
 
       <section
         aria-label="Files"
+        inert={asking !== null}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -378,6 +473,7 @@ function Uploader() {
 
       <section
         aria-label="For every file"
+        inert={asking !== null}
         className="flex flex-col gap-4 rounded-2xl border bg-card p-4 sm:flex-row sm:items-start sm:gap-8"
       >
         <fieldset className="flex flex-col gap-2">
@@ -421,7 +517,7 @@ function Uploader() {
           aria-label="Upload list"
           className="flex flex-col rounded-2xl border bg-card"
         >
-          <ul className="divide-y">
+          <ul className="divide-y" inert={asking !== null}>
             {items.map((item) => (
               <li
                 key={item.id}
@@ -499,8 +595,20 @@ function Uploader() {
           </ul>
           <div className="flex flex-wrap items-center gap-3 border-t px-4 py-3">
             {sendable.length ? (
-              <Button onClick={startAll}>
-                Upload {sendable.length} file{sendable.length === 1 ? "" : "s"}
+              // not `disabled` meanwhile: the focus comes back here
+              <Button
+                ref={uploadButton}
+                onClick={startAll}
+                aria-disabled={asking !== null}
+              >
+                {asking && !asking.dialog
+                  ? "Reading the cards' tags…"
+                  : `Upload ${sendable.length} file${sendable.length === 1 ? "" : "s"}`}
+              </Button>
+            ) : null}
+            {asking && !asking.dialog ? (
+              <Button variant="outline" onClick={stopAsking}>
+                Cancel
               </Button>
             ) : null}
             {busy ? (
@@ -520,6 +628,16 @@ function Uploader() {
         </section>
       ) : null}
       {info.isError ? <ApiErrorMessage error={info.error} /> : null}
+      {asking?.dialog ? (
+        <CardTagsDialog
+          {...asking.dialog}
+          retrying={asking.busy}
+          onRetry={askAgain}
+          onUpload={(skip) => start(asking.ids, skip)}
+          onCancel={stopAsking}
+          returnFocus={() => uploadButton.current?.focus()}
+        />
+      ) : null}
     </main>
   );
 }
