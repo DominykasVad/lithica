@@ -42,6 +42,7 @@ from lithica.func import (
     mime,
     post_metadata,
     posts,
+    tags,
 )
 from lithica.modules.cards import (
     archived_links,
@@ -56,6 +57,7 @@ from lithica.modules.cards import (
     reading,
     related_images,
     replacement,
+    tag_lookup,
     view,
 )
 from lithica.modules.cards import card as card_format
@@ -1106,6 +1108,59 @@ def create_lorebook_from_data(
         result = {"post": posts.serialize_post(post, user, fields), "outcome": outcome}
     db.session.commit()
     return result
+
+
+class TagLookupInput(RequestModel):
+    names: Annotated[
+        list[Annotated[str, Field(max_length=1000)]], Field(max_length=5000)
+    ] = required()
+
+
+class TagLookupResult(resources.Resource):
+    name: str
+    sources: list[str]
+    tag: resources.MicroTag | None
+    fixed: bool
+
+
+@cards.post(
+    "/tag-lookup",
+    operation_id="look_up_card_tags",
+    response_model=resources.Unpaged[TagLookupResult],
+    openapi_extra=request_body(TagLookupInput),
+    summary="Look up a card's tags",
+)
+def look_up_card_tags(
+    _auth_user: Annotated[model.User, Depends(require("tags:list"))],
+    body: Annotated[TagLookupInput, Depends(read_body(TagLookupInput))],
+) -> dict[str, Any]:
+    """Tell which of a card's tags the site has; nothing is created.
+
+    `names` are tags as cards write them, at most 5000 of at most 1000
+    characters. There is one result per different tag, in the order first
+    asked: `name` as the site would write it, the `sources` that became it,
+    the existing `tag` or null, and whether it is `fixed`: the NSFW tag, also
+    when the site has none yet, or a tag that implies it. Names the site does
+    not accept as a tag have no result.
+
+    Errors:
+
+    - there are too many names, or one is too long
+    - privileges are too low
+    """
+    return {
+        "results": [
+            {
+                "name": result.name,
+                "sources": result.sources,
+                "tag": None
+                if result.tag is None
+                else tags.serialize_relation(result.tag),
+                "fixed": result.fixed,
+            }
+            for result in tag_lookup.look_up(body.require("names"))
+        ]
+    }
 
 
 # both, under the module's path; a plain router, so that the download is not

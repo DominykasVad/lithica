@@ -2150,6 +2150,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modules/cards/tag-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look up a card's tags
+         * @description Tell which of a card's tags the site has; nothing is created.
+         *
+         *     `names` are tags as cards write them, at most 5000 of at most 1000
+         *     characters. There is one result per different tag, in the order first
+         *     asked: `name` as the site would write it, the `sources` that became it,
+         *     the existing `tag` or null, and whether it is `fixed`: the NSFW tag, also
+         *     when the site has none yet, or a tag that implies it. Names the site does
+         *     not accept as a tag have no result.
+         *
+         *     Errors:
+         *
+         *     - there are too many names, or one is too long
+         *     - privileges are too low
+         */
+        post: operations["look_up_card_tags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modules/cards/post/{post_id}/download": {
         parameters: {
             query?: never;
@@ -3503,6 +3535,16 @@ export interface components {
             /** Default */
             default?: boolean;
         };
+        /** TagLookupResult */
+        TagLookupResult: {
+            /** Name */
+            name?: string;
+            /** Sources */
+            sources?: string[];
+            tag?: components["schemas"]["MicroTag"] | null;
+            /** Fixed */
+            fixed?: boolean;
+        };
         /** TagSibling */
         TagSibling: {
             tag?: components["schemas"]["Tag"];
@@ -3589,6 +3631,11 @@ export interface components {
         Unpaged_TagCategory_: {
             /** Results */
             results?: components["schemas"]["TagCategory"][];
+        };
+        /** Unpaged[TagLookupResult] */
+        Unpaged_TagLookupResult_: {
+            /** Results */
+            results?: components["schemas"]["TagLookupResult"][];
         };
         /** Unpaged[TagSibling] */
         Unpaged_TagSibling_: {
@@ -7766,6 +7813,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DataCreated"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    look_up_card_tags: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    names: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unpaged_TagLookupResult_"];
                 };
             };
             /** @description The request was refused. */

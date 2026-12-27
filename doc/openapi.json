@@ -9291,6 +9291,83 @@
         }
       }
     },
+    "/modules/cards/tag-lookup": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Look up a card's tags",
+        "description": "Tell which of a card's tags the site has; nothing is created.\n\n`names` are tags as cards write them, at most 5000 of at most 1000\ncharacters. There is one result per different tag, in the order first\nasked: `name` as the site would write it, the `sources` that became it,\nthe existing `tag` or null, and whether it is `fixed`: the NSFW tag, also\nwhen the site has none yet, or a tag that implies it. Names the site does\nnot accept as a tag have no result.\n\nErrors:\n\n- there are too many names, or one is too long\n- privileges are too low",
+        "operationId": "look_up_card_tags",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unpaged_TagLookupResult_"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "names": {
+                    "items": {
+                      "maxLength": 1000,
+                      "type": "string"
+                    },
+                    "maxItems": 5000,
+                    "type": "array"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "names"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/modules/cards/post/{post_id}/download": {
       "get": {
         "tags": [
@@ -12542,6 +12619,38 @@
         "type": "object",
         "title": "TagCategory"
       },
+      "TagLookupResult": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MicroTag"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fixed": {
+            "type": "boolean",
+            "title": "Fixed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TagLookupResult"
+      },
       "TagSibling": {
         "properties": {
           "tag": {
@@ -12788,6 +12897,20 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Unpaged[TagCategory]"
+      },
+      "Unpaged_TagLookupResult_": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/TagLookupResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Unpaged[TagLookupResult]"
       },
       "Unpaged_TagSibling_": {
         "properties": {

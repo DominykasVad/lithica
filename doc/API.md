@@ -467,6 +467,17 @@ adds:
 - **Tags.** A post gets its card's creator as a tag in the category
   `creator`, and the card's own tags in the default category, when the file
   is uploaded.
+- **`POST modules/cards/tag-lookup`** (`look_up_card_tags`): which of a card's
+  tags the site has, asked before the card is uploaded; with `tags:list`.
+  Nothing is created. Send `{"names": [...]}`, tags as cards write them, at
+  most 5000 of at most 1000 characters each. The answer is `{"results":
+  [...]}`, one entry per different tag, in the order first asked: `name` (as
+  the site would write it: lower case, whitespace as `_`), `sources` (the
+  different names sent that became this entry), `tag` (the existing tag as a
+  [micro tag](#micro-tag), found by any of its names in any case, or `null`)
+  and `fixed` (`true` for the NSFW tag, also when it does not exist yet, and
+  for every tag that implies it). Two names of one tag are one entry. Names
+  the site does not accept as a tag have no entry.
 - **Search tokens.** `card-creator:<pattern>`, `card-spec:v1|v2|v3`,
   `card-format:png|charx`, `card-lorebook:yes|no` and
   `card-greetings:<number or range>`.

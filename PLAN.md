@@ -310,6 +310,11 @@ Additions only; nothing existing changes shape.
    on the longer, never enlarged (`thumbnails`; sizes that are not positive
    whole numbers are refused at start).
 
+### Intentional API changes (after 0.6.0)
+
+1. `POST /modules/cards/tag-lookup` is new: which of a card's tags the site
+   has, and which of them make a post NSFW. It creates nothing.
+
 ### Allowed dialect exceptions
 
 - `sa.ARRAY` in migrations `8f3a1c2d4e5b` and `b7d2e9a4c1f3` only: they read and (on downgrade) restore the old
