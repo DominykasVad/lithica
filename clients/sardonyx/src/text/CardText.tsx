@@ -10,6 +10,7 @@ import Markdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import { SETTINGS, type TextMode, useSetting } from "@/app/settings";
 import { cn } from "@/lib/utils";
+import { madeUpTagsInText } from "./madeUpTags";
 import {
   archivedImages,
   htmlAsText,
@@ -26,7 +27,7 @@ import { needsFrame } from "./styled";
 
 /**
  * The ways card text can be shown, in the switch's order: Readable
- * (sanitised Markdown, HTML as its text), Styled (the card's HTML and CSS
+ * (sanitised Markdown, HTML as its text, made-up tags as written), Styled (the card's HTML and CSS
  * as written, in a sandboxed frame) and Source (the text as written). A
  * mode is one entry here and one renderer below.
  */
@@ -99,6 +100,8 @@ function rehypePluginsFor(images: CardImageMap) {
   ];
 }
 
+const REMARK_PLUGINS = [madeUpTagsInText];
+
 const COMPONENTS: Components = {
   a({ href, children }) {
     // only http(s) links are left as links (linksWithUrl); checked again
@@ -158,7 +161,11 @@ function ReadableText({
       data-text="readable"
       className={cn("max-w-[75ch] break-words", MARKDOWN_CLASS, className)}
     >
-      <Markdown rehypePlugins={plugins as never} components={COMPONENTS}>
+      <Markdown
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={plugins as never}
+        components={COMPONENTS}
+      >
         {text}
       </Markdown>
     </div>

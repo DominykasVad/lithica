@@ -5,8 +5,8 @@
  *
  * Before rehype-sanitize:
  * - HTML in the text becomes the text it shows (htmlToText): no markup,
- *   no CSS, line breaks for its blocks. Without this, the sanitiser would
- *   drop it without a trace.
+ *   no CSS, line breaks for its blocks; tags that are not HTML, as `<Nora>`,
+ *   as written. Without this, the sanitiser would drop it without a trace.
  * - An image is not loaded: it becomes the text `[image: alt]`.
  * - A link shows its URL; only an http(s) one stays a link.
  *
@@ -81,12 +81,43 @@ export function isWebUrl(href: string): boolean {
 }
 
 // a lone tag of a block element, as `<br>` or `</p>` in a paragraph
-const BLOCK_TAG = /^<\/?(p|div|br|li|h[1-6]|tr|hr)\b[^>]*>$/i;
+const BLOCK_TAG = /^<\/?(p|div|br|li|h[1-6]|tr|hr)(?![a-z0-9-])[^>]*>$/i;
+// `<style>` or `<script>` in a paragraph: its content is in the nodes after it
+const CODE_TAG = /^<(\/?)(style|script)(?![a-z0-9-])/i;
+
+/**
+ * Drops what an inline `<style>` or `<script>` holds. One never closed drops
+ * nothing: the rest of the text is not its content.
+ */
+function dropInlineCode(parent: Parent): void {
+  const kept: Node[] = [];
+  // where in `kept` each open one starts
+  const open = new Map<string, number>();
+  for (const node of parent.children) {
+    const tag = node.type === "raw" ? CODE_TAG.exec((node as Raw).value) : null;
+    const name = tag?.[2]?.toLowerCase() ?? "";
+    const start = open.get(name);
+    if (tag?.[1] && start !== undefined) {
+      kept.length = start;
+      open.clear();
+      continue;
+    }
+    if (tag && !tag[1] && start === undefined) {
+      open.set(name, kept.length);
+    }
+    if (hasChildren(node)) {
+      dropInlineCode(node);
+    }
+    kept.push(node);
+  }
+  parent.children = kept;
+}
 
 /**
  * HTML written in the text, as the text it shows. HTML on lines of its
  * own (an HTML block) becomes a paragraph; a tag within a paragraph, its
- * text, or a line break for a block element's tag.
+ * text, or a line break for a block element's tag. A made-up tag stays as
+ * written, as a text node.
  */
 export function htmlAsText() {
   return (tree: Parent) => {
@@ -101,6 +132,7 @@ export function htmlAsText() {
         : [];
     });
     // within paragraphs, lists and the rest: HTML among the text
+    dropInlineCode(tree);
     rewrite(tree, (node) => {
       if (node.type !== "raw") {
         return null;

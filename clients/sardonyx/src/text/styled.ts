@@ -5,6 +5,7 @@
  * and the one message the page takes from the frame.
  */
 import Markdown from "react-markdown";
+import { isHtmlName } from "./htmlNames";
 import { decodeEntities } from "./htmlText";
 import { macros } from "./rehype";
 
@@ -50,12 +51,25 @@ export function heightFrom(event: MessageEvent, frame: Window | null): number | 
   return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(data.height)));
 }
 
+// a whole tag, quoted values with `>` in them; and the name of any tag, also
+// of one that starts inside something else
+const WHOLE_TAG = /<\/?([a-z][^\s/<>"']*)(?![^\s/<>"'])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+const TAG_START = /<\/?([a-z][^\s/<>]*)(?![^\s/<>])(?=[^>]*>)/gi;
+
 /**
  * Whether Styled shows the text in a frame: when it holds HTML, or Markdown
- * pictures (Readable shows neither). Other text is shown as Readable.
+ * pictures (Readable shows neither). Other text is shown as Readable, and so
+ * is one whose only tags are made up: the browser would hide them.
  */
 export function needsFrame(text: string): boolean {
-  return /<\/?[a-z][^>]*>|!\[[^\]]*\]\(/i.test(text);
+  if (/!\[[^\]]*\]\(/.test(text)) {
+    return true;
+  }
+  // without the made-up tags, whose attributes may hold a `<b>`
+  const rest = text.replace(WHOLE_TAG, (tag, name: string) =>
+    isHtmlName(name) ? tag : " ",
+  );
+  return [...rest.matchAll(TAG_START)].some((match) => isHtmlName(match[1] ?? ""));
 }
 
 // where a card names a picture: src=, background=, srcset=, CSS url(),

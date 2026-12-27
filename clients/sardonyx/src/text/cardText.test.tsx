@@ -159,6 +159,128 @@ describe("card text, readable", () => {
   });
 });
 
+/** The blocks of the text shown: each one's element and text. */
+function blocks(text: string) {
+  const block = readable(text).querySelector("[data-text=readable]");
+  return [...(block?.children ?? [])].map((one) => [
+    one.tagName.toLowerCase(),
+    one.textContent,
+  ]);
+}
+
+describe("card text, readable, with made-up tags", () => {
+  it("shows them as written, with and without empty lines around them", () => {
+    expect(blocks("<Nora>\n\nTall.\n\n</Nora>")).toEqual([
+      ["p", "<Nora>"],
+      ["p", "Tall."],
+      ["p", "</Nora>"],
+    ]);
+    expect(blocks("<Nora>\nTall.\nQuiet.\n</Nora>")).toEqual([
+      ["p", "<Nora>\nTall.\nQuiet.\n</Nora>"],
+    ]);
+  });
+
+  it("reads the Markdown directly under them", () => {
+    const shown = readable(
+      "<Nora>\n- *tall*\n- quiet\n\n</Nora>\n**Loud** &amp; so on",
+    );
+    expect([...shown.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "tall",
+      "quiet",
+    ]);
+    expect(shown.querySelector("li em")).toHaveTextContent("tall");
+    expect(shown.querySelector("strong")).toHaveTextContent("Loud");
+    expect(shown.querySelector("[data-text]")?.lastElementChild?.textContent).toBe(
+      "</Nora>\nLoud & so on",
+    );
+    expect(blocks("<setting>\n# Harbour\ntext")).toEqual([
+      ["p", "<setting>"],
+      ["h1", "Harbour"],
+      ["p", "text"],
+    ]);
+  });
+
+  it.each([
+    ["in a sentence", "Ask <USER> about <my-note>it</my-note>."],
+    ["never closed", "<Nora>\nTall."],
+    ["self-closing", "<Nora/> and <Nora />"],
+    ["with attributes", '<Nora age="30" mood=\'*sad* &amp;  "low" {{x}}\'>'],
+    ["with a > in an attribute", '<Nora says="a > b">hi</Nora>'],
+    ["over two lines", '<Nora age="30"\nmood="low">'],
+    ["nested", "<Nora><looks>\ntall\n</looks></Nora>"],
+    ["named like the start of HTML", "<title-card>a</title-card> <p-note>b"],
+  ])("shows one %s", (_name, text) => {
+    expect(blocks(text)).toEqual([["p", text]]);
+  });
+
+  it("shows one in a list item and in a quote", () => {
+    const shown = readable("- <Nora>\n  *tall*\n- b\n\n> <USER>\n> **c**");
+    expect(shown.querySelector("li")).toHaveTextContent("<Nora> tall");
+    expect(shown.querySelector("li em")).toHaveTextContent("tall");
+    expect(shown.querySelector("blockquote")).toHaveTextContent("<USER> c");
+    expect(shown.querySelector("blockquote strong")).toHaveTextContent("c");
+  });
+
+  it("hides real HTML beside them, in blocks and in sentences", () => {
+    expect(
+      blocks(
+        '<div class="x">\n<Nora  mood="a  b &amp;">\n<b>Tall</b> &amp; quiet</Nora><br>\nmore\n</div>',
+      ),
+    ).toEqual([["p", '<Nora  mood="a  b &amp;"> Tall & quiet</Nora>\nmore']]);
+    expect(blocks("<Nora>\n<FONT color=red>red</FONT> <b>bold</b>")).toEqual([
+      ["p", "<Nora>\nred bold"],
+    ]);
+    // names writers also use as structure stay HTML
+    expect(blocks("<summary>short</summary>\n\n<circle>c</circle>")).toEqual([
+      ["p", "short"],
+      ["p", "c"],
+    ]);
+    // HTML alone on its line starts a block, but does not cut a paragraph
+    expect(blocks("<b>\n*as HTML*\n</b>")).toEqual([["p", "*as HTML*"]]);
+    expect(blocks("one\n<b>\n*two*\n</b>")).toEqual([["p", "one\n\ntwo\n"]]);
+  });
+
+  it("makes no element of them and runs nothing", () => {
+    const tag = '<Nora onclick="alert(1)">';
+    const shown = readable(
+      `${tag}hi</Nora>\n\n<nora><script>alert(2)</script></nora>\n\n<nora>\n<style>p{}</style>\n</nora>`,
+    );
+    const block = shown.querySelector("[data-text]") as HTMLElement;
+    expect([...block.children].map((one) => one.textContent)).toEqual([
+      `${tag}hi</Nora>`,
+      "<nora></nora>",
+      "<nora>",
+      "</nora>",
+    ]);
+    expect(block.querySelector(":not(p)")).toBeNull();
+    expect(block.querySelector("[onclick]")).toBeNull();
+  });
+
+  it("keeps the text after an inline script that is never closed", () => {
+    expect(blocks("a <script>b *c*")).toEqual([["p", "a b c"]]);
+  });
+
+  it("shows code as written", () => {
+    const shown = readable('`<Nora>` \\<USER>\n\n```\n<Nora a="&lt;">\n</Nora>\n```');
+    expect([...shown.querySelectorAll("code")].map((one) => one.textContent)).toEqual([
+      "<Nora>",
+      '<Nora a="&lt;">\n</Nora>\n',
+    ]);
+    expect(shown.querySelector("p")?.textContent).toBe("<Nora> <USER>");
+  });
+
+  it("shows a text with no other markup the same in Styled", () => {
+    const text = "<Nora>\n- tall\n\n</Nora>";
+    const styled = render(
+      <TextModeProvider mode="styled">
+        <CardText text={text} />
+      </TextModeProvider>,
+    ).container;
+    expect(styled.querySelector("iframe")).toBeNull();
+    expect(styled.innerHTML).toBe(readable(text).innerHTML);
+  });
+});
+
 describe("card text, source", () => {
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 
@@ -282,6 +404,16 @@ describe("the text of HTML", () => {
 
   it("reads a quoted > in an attribute as part of the tag", () => {
     expect(htmlToText('<a title="1 > 0" href="x">link</a>')).toBe("link");
+  });
+
+  it("keeps made-up tags as written", () => {
+    expect(htmlToText('<p>a <my-note  x="1  2">b</my-note></p><Nora/>')).toBe(
+      'a <my-note  x="1  2">b</my-note>\n<Nora/>',
+    );
+    // but not those in what is dropped
+    expect(htmlToText("<!-- <Nora> --><style><USER></style><setting>x")).toBe(
+      "<setting>x",
+    );
   });
 
   it("decodes entities, and leaves what is no entity as written", () => {
