@@ -285,7 +285,9 @@ with the `cards` module on, Cards and Lorebooks. Lists have tile sizes (or, for
 lorebooks, a table), sorting, filters and a menu of the results' tags. A card's
 page has its pictures, text, greetings, lorebook and versions, the download
 under the card's name and the export; a lorebook has a page of its own with
-the cards linked to it. Without `cards`, Library is the only section and shows
+the cards linked to it. Before cards are uploaded, it asks which of their tags
+to take: tags the site has are proposed, new ones are left out unless chosen.
+Without `cards`, Library is the only section and shows
 every post.
 
 Logging in, a password reset by mail and changing one's password are in it
