@@ -17,24 +17,61 @@ function chunk(type: string, data: Uint8Array): number[] {
   return [...u32(data.length), ...encoder.encode(type), ...data, 0, 0, 0, 0];
 }
 
-function card(tags: unknown): string {
-  return JSON.stringify({ spec: "chara_card_v2", data: { name: "Probe", tags } });
+/** A card's JSON: V2, or V3 where the place it goes in wants that. */
+function card(tags: unknown, spec: "v2" | "v3", data: object = {}): string {
+  return JSON.stringify({
+    spec: `chara_card_${spec}`,
+    data: { name: "Probe", tags, ...data },
+  });
+}
+
+/** What passes for a PNG picture where nothing decodes it. */
+export const PICTURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+
+/** A card as a text chunk holds it: base64 of UTF-8 JSON. */
+export function cardText(
+  tags: unknown,
+  spec: "v2" | "v3" = "v2",
+  data: object = {},
+): Uint8Array {
+  const json = encoder.encode(card(tags, spec, data));
+  return encoder.encode(
+    btoa(Array.from(json, (one) => String.fromCharCode(one)).join("")),
+  );
+}
+
+/** Bytes and texts, one after the other. */
+export function joined(...parts: (string | Uint8Array | number[])[]): Uint8Array {
+  return new Uint8Array(
+    parts.flatMap((one) => [...(typeof one === "string" ? encoder.encode(one) : one)]),
+  );
 }
 
 /**
  * A PNG with a V2 card in its `chara` chunk (or a `ccv3` one); `padding`
  * empty chunks before it; `overlong`, a last chunk that says it is longer
- * than the file.
+ * than the file; `data`, more of the card's fields; `before`, chunks in
+ * front of the card's.
  */
 export function pngCard(
   tags: unknown,
   keyword: "chara" | "ccv3" = "chara",
-  { padding = 0, overlong = false }: { padding?: number; overlong?: boolean } = {},
+  {
+    padding = 0,
+    overlong = false,
+    data = {},
+    before = [],
+  }: {
+    padding?: number;
+    overlong?: boolean;
+    data?: object;
+    before?: { type: string; data: Uint8Array }[];
+  } = {},
 ): Uint8Array {
   const text = new Uint8Array([
     ...encoder.encode(keyword),
     0,
-    ...encoder.encode(btoa(card(tags))),
+    ...cardText(tags, keyword === "ccv3" ? "v3" : "v2", data),
   ]);
   const empty = chunk("zzZz", new Uint8Array());
   const parts = [
@@ -42,6 +79,7 @@ export function pngCard(
     chunk("IHDR", new Uint8Array(13)),
     ...Array.from({ length: padding }, () => empty),
     ...(overlong ? [[...u32(1_000_000), ...encoder.encode("zzZz"), 1, 2, 3]] : []),
+    ...before.map((one) => chunk(one.type, one.data)),
     chunk("tEXt", text),
     chunk("IEND", new Uint8Array()),
   ];
@@ -54,21 +92,44 @@ export function pngCard(
   return out;
 }
 
-async function deflate(data: Uint8Array): Promise<Uint8Array> {
+export async function deflate(
+  data: Uint8Array,
+  format: "deflate" | "deflate-raw" = "deflate-raw",
+): Promise<Uint8Array> {
   const stream = new Response(data as BodyInit).body?.pipeThrough(
-    new CompressionStream("deflate-raw"),
+    new CompressionStream(format),
   );
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** A CHARX (a ZIP) with `card.json`, stored or deflated, and another entry. */
+/**
+ * A CHARX (a ZIP) with `card.json`, stored or deflated, and another entry;
+ * `files`, more entries; `sizes`, what the directory says some unpack to.
+ */
 export async function charxCard(
   tags: unknown,
-  { deflated = true, declaredSize }: { deflated?: boolean; declaredSize?: number } = {},
+  {
+    deflated = true,
+    declaredSize,
+    data: fields = {},
+    files: more = {},
+    sizes = {},
+  }: {
+    deflated?: boolean;
+    declaredSize?: number;
+    data?: object;
+    files?: Record<string, Uint8Array>;
+    sizes?: Record<string, number>;
+  } = {},
 ): Promise<Uint8Array> {
   const files: [string, Uint8Array, boolean][] = [
     ["assets/icon.txt", encoder.encode("not a picture"), false],
-    ["card.json", encoder.encode(card(tags)), deflated],
+    ["card.json", encoder.encode(card(tags, "v3", fields)), deflated],
+    ...Object.entries(more).map(([name, raw]): [string, Uint8Array, boolean] => [
+      name,
+      raw,
+      true,
+    ]),
   ];
   const local: number[] = [];
   const central: number[] = [];
@@ -76,7 +137,7 @@ export async function charxCard(
     const data = compress ? await deflate(raw) : raw;
     const nameBytes = encoder.encode(name);
     const offset = local.length;
-    const size = declaredSize ?? raw.length;
+    const size = declaredSize ?? sizes[name] ?? raw.length;
     local.push(
       ...le(0x04034b50, 4),
       ...le(20, 2),
