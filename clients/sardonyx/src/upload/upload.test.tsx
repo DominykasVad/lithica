@@ -1,31 +1,21 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
+import { renderApp } from "@/test-utils";
 import { cardSaysNsfw } from "./cardTags";
 import { refusal } from "./files";
 import { charxCard, FakeXhr, pngCard } from "./fixtures";
 import { send } from "./send";
 import { tagsFor } from "./UploadPage";
-
-const TOKEN = "f5a2c0de-0000-4000-8000-000000000001";
-const ACCEPTED = [
-  { mime: ["image/jpeg"], extensions: ["jpg", "jpeg", "jpe"] },
-  { mime: ["image/png"], extensions: ["png"] },
-  { mime: ["application/x-charx"], extensions: ["charx"] },
-];
-const SITE_INFO = {
-  ...INFO,
-  maxUploadSize: 1000,
-  acceptedTypes: ACCEPTED,
-  config: {
-    ...INFO.config,
-    privileges: { "uploads:create": "regular", "posts:create:identified": "regular" },
-  },
-};
-
-const file = (name: string, bytes: Uint8Array | string = "x", type = "") =>
-  new File([bytes as BlobPart], name, { type });
+import {
+  ACCEPTED,
+  choose,
+  file,
+  postsSent,
+  row,
+  site,
+  uploadAsAsked,
+} from "./uploadSite";
 
 beforeEach(() => {
   FakeXhr.all = [];
@@ -35,53 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-
-/** A site where `rank` is logged in as ada; POST /posts as `created` says. */
-function site({
-  rank = "regular",
-  loggedIn = true,
-  modules = ["cards"],
-  info = {},
-  created = (sent: Sent) => ({
-    body: {
-      id:
-        40 +
-        Number(String((sent.body as { contentToken: string }).contentToken).slice(-1)),
-      type: "image",
-      thumbnailUrl: "data/x.jpg",
-      card: null,
-    },
-  }),
-}: {
-  rank?: string;
-  loggedIn?: boolean;
-  modules?: string[];
-  /** more of GET /info, or other values */
-  info?: Record<string, unknown>;
-  created?: (sent: Sent) => { status?: number; body: unknown };
-} = {}) {
-  if (loggedIn) {
-    sessionStorage.setItem(
-      "sardonyx.session",
-      JSON.stringify({ user: "ada", token: TOKEN }),
-    );
-  }
-  return fakeSite({
-    "GET /info": { body: { ...SITE_INFO, modules, ...info } },
-    "GET /user/ada": { body: { name: "ada", rank } },
-    "GET /posts": { body: { total: 0, results: [] } },
-    "POST /posts": created,
-  } as never);
-}
-
-async function choose(...files: File[]) {
-  const picker = await screen.findByTestId("file-picker");
-  fireEvent.change(picker, { target: { files } });
-}
-
-const row = (name: string) => screen.getByRole("listitem", { name });
-const postsSent = (sent: Sent[]) =>
-  sent.filter((one) => one.method === "POST" && one.path.startsWith("/posts"));
 
 describe("who may upload", () => {
   it("shows the link and the page to a user who may", async () => {
@@ -308,6 +251,7 @@ describe("the NSFW box", () => {
     expect(box("other.png")).not.toBeChecked();
     expect(screen.getByText("Checked NSFW adds the tag explicit.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Upload 2 files" }));
+    await uploadAsAsked(user);
     for (let i = 0; i < 2; i++) {
       await waitFor(() => expect(FakeXhr.all.length).toBeGreaterThan(i));
       await act(async () => FakeXhr.all[i]?.respond(200, { token: `token-${i}` }));
@@ -347,6 +291,7 @@ describe("sending", () => {
     await user.click(await screen.findByRole("radio", { name: "Sketchy" }));
     await choose(file("one.png", pngCard(["sea"])));
     await user.click(screen.getByRole("button", { name: "Upload 1 file" }));
+    await uploadAsAsked(user);
     await waitFor(() => expect(FakeXhr.all).toHaveLength(1));
     const request = FakeXhr.all[0] as FakeXhr;
     expect(request.url).toMatch(/\/api\/uploads$/);
@@ -504,6 +449,7 @@ describe("what became of each file", () => {
     const user = userEvent.setup();
     await choose(file("mira.png", pngCard(["sea"])));
     await user.click(screen.getByRole("button", { name: "Upload 1 file" }));
+    await uploadAsAsked(user);
     await waitFor(() => expect(FakeXhr.all).toHaveLength(1));
     await act(async () => FakeXhr.all[0]?.respond(200, { token: "token-1" }));
     expect(

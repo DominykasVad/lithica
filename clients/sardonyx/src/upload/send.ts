@@ -23,6 +23,8 @@ export type Outcome =
 export interface Batch {
   safety: "safe" | "sketchy" | "unsafe";
   tags: string[];
+  /** names of the card's own tags that the site shall not add */
+  skipAutoTags?: string[];
 }
 
 const DUPLICATE = "PostAlreadyUploadedError";
@@ -145,7 +147,12 @@ export async function send(
   try {
     const { data, error, response } = await api.POST("/posts", {
       params: { query: { fields: cards ? `${CREATED_FIELDS},card` : CREATED_FIELDS } },
-      body: { safety: batch.safety, tags: batch.tags, contentToken: upload.token },
+      body: {
+        safety: batch.safety,
+        tags: batch.tags,
+        contentToken: upload.token,
+        ...(batch.skipAutoTags?.length ? { skipAutoTags: batch.skipAutoTags } : {}),
+      },
       // never aborted: a post the site has begun to make may be made all the
       // same, and only its answer says
     });
