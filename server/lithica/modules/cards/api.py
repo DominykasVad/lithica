@@ -28,6 +28,7 @@ from lithica.api.schemas import (
     Int,
     IntList,
     RequestModel,
+    SkipAutoTags,
     Str,
     StrList,
     optional,
@@ -645,6 +646,7 @@ class CardFileInput(RequestModel):
 class CardFileReplace(CardFileInput):
     version: Int = required()
     keep_old_picture: Bool = True
+    skip_auto_tags: SkipAutoTags = []
 
 
 class CardFileReplaced(resources.Resource):
@@ -673,6 +675,9 @@ def replace_card_file(
     media; identical pixels retain the existing avatar post. Creates a document
     version noted `File replaced.` only when data changes. Refused files leave
     database state and stored files unchanged; stale post versions give 409.
+
+    `skipAutoTags` names tags of the new file's card that are not added, as
+    on `POST /posts`. Tags the post has stay.
     """
     post = _post(post_id)
     kept_id, same = replacement.replace(
@@ -681,6 +686,7 @@ def replace_card_file(
         body.require("version"),
         body.keep_old_picture,
         auth_user,
+        skip_auto_tags=body.skip_auto_tags,
     )
     db.session.commit()
     return {
@@ -1140,8 +1146,9 @@ def look_up_card_tags(
     characters. There is one result per different tag, in the order first
     asked: `name` as the site would write it, the `sources` that became it,
     the existing `tag` or null, and whether it is `fixed`: the NSFW tag, also
-    when the site has none yet, or a tag that implies it. Names the site does
-    not accept as a tag have no result.
+    when the site has none yet, or a tag that implies it, which
+    `skipAutoTags` does not leave out. Names the site does not accept as a
+    tag have no result.
 
     Errors:
 

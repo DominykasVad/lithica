@@ -1,5 +1,7 @@
 """Replace a card file without passing failures through best-effort hooks."""
 
+from collections.abc import Sequence
+
 import sqlalchemy as sa
 
 from lithica import db, errors, model
@@ -43,6 +45,8 @@ def replace(
     based_on: int,
     keep_old_picture: bool,
     user: model.User,
+    *,
+    skip_auto_tags: Sequence[str] = (),
 ) -> tuple[int | None, bool]:
     document = card_document(post, lock=True)
     versions.verify_version(post, based_on)
@@ -56,7 +60,7 @@ def replace(
 
     # The document and image map are validated before any deferred file is saved.
     posts.update_post_content(post, content, allow_document=True, defer_file=True)
-    auto_tags = posts.update_post_auto_tags(post)
+    auto_tags = posts.update_post_auto_tags(post, skip=skip_auto_tags)
     data = uploads.build_version_data(post, user)
     images = file_images.start(
         post, user, content, preferred_avatar=old_media if same else None

@@ -22,6 +22,7 @@ from lithica.api.schemas import (
     Int,
     IntList,
     RequestModel,
+    SkipAutoTags,
     Str,
     StrList,
     VersionOnly,
@@ -65,6 +66,8 @@ class PostCreate(RequestModel):
     # when left out, the flags are worked out from the content
     flags: StrList = optional()
     anonymous: Bool = False
+    # tags the modules shall not add
+    skip_auto_tags: SkipAutoTags = []
 
 
 class PostUpdate(RequestModel):
@@ -185,10 +188,16 @@ def create_post(
     anonymous uploads completely from config.) For details on how to pass
     `content` and `thumbnail`, see file uploads.
 
+    Modules may add tags for what they read in the file. `skipAutoTags` names
+    tags, at most 1000, that they shall not add or create: by any name of the
+    tag, in any case. The site's NSFW tag, tags that imply it and tags a module
+    calls fixed are added all the same, and `tags` wins over the list.
+
     Errors:
 
     - tags have invalid names
     - safety, notes or flags are invalid
+    - `skipAutoTags` has too many names
     - relations refer to non-existing posts
     - privileges are too low
     """
@@ -202,6 +211,7 @@ def create_post(
     )
     safety = body.require("safety")
     source = body.source
+    skip_auto_tags = body.skip_auto_tags
     if body.has("content_url") and not source:
         source = body.content_url
     flags = body.flags if body.has("flags") else posts.get_default_flags(content)
@@ -219,7 +229,7 @@ def create_post(
     if data.has_file("thumbnail"):
         posts.update_post_thumbnail(post, data.get_file("thumbnail"))
     # tags the modules add are not the uploader's: no privilege is asked
-    new_tags = new_tags + posts.update_post_auto_tags(post)
+    new_tags = new_tags + posts.update_post_auto_tags(post, skip=skip_auto_tags)
     db.session.add(post)
     db.session.flush()
     post_content.after_file_or_kind(post, None if body.anonymous else auth_user)

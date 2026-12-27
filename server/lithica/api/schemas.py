@@ -92,6 +92,9 @@ AnyList = Annotated[list[Any], BeforeValidator(_to_list)]
 StrList = Annotated[list[str], BeforeValidator(_to_str_list)]
 IntList = Annotated[list[int], BeforeValidator(_to_int_list)]
 
+# names of tags the modules shall not add to a post for its file
+SkipAutoTags = Annotated[StrList, Field(max_length=1000)]
+
 
 # ---------------------------------------------------------------------------
 # request models

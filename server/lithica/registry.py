@@ -294,7 +294,17 @@ class AdminCommand:
     configure: Callable[[argparse.ArgumentParser], None] | None = None
 
 
-# extracted content of one post -> tag names to add, by tag category
+class FixedTag(str):
+    """
+    A tag name in the answer of an auto-tag hook that the uploader cannot
+    leave out (`skipAutoTags`), because the module relies on the tag.
+    """
+
+    __slots__ = ()
+
+
+# extracted content of one post -> tag names to add, by tag category; a name
+# is a FixedTag where the uploader has no say
 AutoTag = Callable[[Sequence[ExtractedContent]], Mapping[str, Sequence[str]]]
 
 # a field of the post resource: (post, requesting user) -> JSON value
@@ -325,7 +335,8 @@ class Module:
                     savepoint. Failures log only post id and exception type.
     duplicate_of    current module-data duplicate ID, before file storage;
                     never the post itself; a scalar lookup across visibility
-    auto_tag        tags to add to a post, from what was extracted
+    auto_tag        tags to add to a post, from what was extracted; the
+                    uploader may leave out those that are not a FixedTag
     search_filters  named tokens of the post search, e.g. `dummy-text:...`
     post_fields     extra fields of the post resource
     requested_post_fields

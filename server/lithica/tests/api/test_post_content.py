@@ -223,6 +223,31 @@ def test_tags_created_for_a_module_are_in_the_history(client, user, read_asset):
     ]
 
 
+def test_auto_tags_of_any_module_can_be_left_out(client, user, read_asset):
+    def auto_tag(_contents):
+        return {"meta": ["known", "probed", "nsfw", registry.FixedTag("fixed")]}
+
+    registry.use([_probe_module(auto_tag=auto_tag)])
+    db.session.add(tags.create_tag(["known"], "meta", [], []))
+    db.session.flush()
+    created = ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={
+                "safety": "safe",
+                "skipAutoTags": ["known", "Probed", "nsfw", "fixed"],
+            },
+            files={"content": read_asset("png.png")},
+        )
+    )
+    assert _tags(created["id"]) == {"nsfw": "meta", "fixed": "meta"}
+    assert tags.try_get_tag_by_name("probed") is None
+    # looking whether `known` makes a post NSFW came before the NSFW tag was
+    # created, and the answer still knows that tag
+    assert created["nsfw"] is True
+
+
 def test_failing_auto_tag_hook_does_not_fail_the_upload(client, user, read_asset):
     def broken(_contents):
         raise RuntimeError("no")

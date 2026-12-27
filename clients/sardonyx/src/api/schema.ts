@@ -1260,10 +1260,16 @@ export interface paths {
          *     anonymous uploads completely from config.) For details on how to pass
          *     `content` and `thumbnail`, see file uploads.
          *
+         *     Modules may add tags for what they read in the file. `skipAutoTags` names
+         *     tags, at most 1000, that they shall not add or create: by any name of the
+         *     tag, in any case. The site's NSFW tag, tags that imply it and tags a module
+         *     calls fixed are added all the same, and `tags` wins over the list.
+         *
          *     Errors:
          *
          *     - tags have invalid names
          *     - safety, notes or flags are invalid
+         *     - `skipAutoTags` has too many names
          *     - relations refer to non-existing posts
          *     - privileges are too low
          */
@@ -2033,6 +2039,9 @@ export interface paths {
          *     media; identical pixels retain the existing avatar post. Creates a document
          *     version noted `File replaced.` only when data changes. Refused files leave
          *     database state and stored files unchanged; stale post versions give 409.
+         *
+         *     `skipAutoTags` names tags of the new file's card that are not added, as
+         *     on `POST /posts`. Tags the post has stay.
          */
         put: operations["replace_card_file"];
         post?: never;
@@ -2167,8 +2176,9 @@ export interface paths {
          *     characters. There is one result per different tag, in the order first
          *     asked: `name` as the site would write it, the `sources` that became it,
          *     the existing `tag` or null, and whether it is `fixed`: the NSFW tag, also
-         *     when the site has none yet, or a tag that implies it. Names the site does
-         *     not accept as a tag have no result.
+         *     when the site has none yet, or a tag that implies it, which
+         *     `skipAutoTags` does not leave out. Names the site does not accept as a
+         *     tag have no result.
          *
          *     Errors:
          *
@@ -6114,6 +6124,7 @@ export interface operations {
                     notes?: unknown[];
                     flags?: string[];
                     anonymous?: boolean;
+                    skipAutoTags?: string[];
                 };
                 "multipart/form-data": {
                     metadata?: {
@@ -6128,6 +6139,7 @@ export interface operations {
                         notes?: unknown[];
                         flags?: string[];
                         anonymous?: boolean;
+                        skipAutoTags?: string[];
                     };
                     /** Format: binary */
                     content?: string;
@@ -7542,6 +7554,7 @@ export interface operations {
                     contentUrl?: string;
                     version: number;
                     keepOldPicture?: boolean;
+                    skipAutoTags?: string[];
                 };
                 "multipart/form-data": {
                     metadata?: {
@@ -7549,6 +7562,7 @@ export interface operations {
                         contentUrl?: string;
                         version: number;
                         keepOldPicture?: boolean;
+                        skipAutoTags?: string[];
                     };
                     /** Format: binary */
                     content?: string;

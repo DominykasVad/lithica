@@ -5303,7 +5303,7 @@
           "Posts"
         ],
         "summary": "Create a post",
-        "description": "Creates a new post. If specified tags do not exist yet, they will be\nautomatically created. Tags created automatically have no implications, no\nsuggestions, one name and their category is set to the first tag category\nfound. Safety must be any of `\"safe\"`, `\"sketchy\"` or `\"unsafe\"`. Relations\nmust contain valid post IDs. If `<flag>` is omitted, they will be defined by\ndefault (`\"loop\"` will be set for all video posts, and `\"sound\"` will be\nauto-detected). Sending empty `thumbnail` will cause the post to use default\nthumbnail. If `anonymous` is set to truthy value, the uploader name won't be\nrecorded (privilege verification still applies; it's possible to disallow\nanonymous uploads completely from config.) For details on how to pass\n`content` and `thumbnail`, see file uploads.\n\nErrors:\n\n- tags have invalid names\n- safety, notes or flags are invalid\n- relations refer to non-existing posts\n- privileges are too low",
+        "description": "Creates a new post. If specified tags do not exist yet, they will be\nautomatically created. Tags created automatically have no implications, no\nsuggestions, one name and their category is set to the first tag category\nfound. Safety must be any of `\"safe\"`, `\"sketchy\"` or `\"unsafe\"`. Relations\nmust contain valid post IDs. If `<flag>` is omitted, they will be defined by\ndefault (`\"loop\"` will be set for all video posts, and `\"sound\"` will be\nauto-detected). Sending empty `thumbnail` will cause the post to use default\nthumbnail. If `anonymous` is set to truthy value, the uploader name won't be\nrecorded (privilege verification still applies; it's possible to disallow\nanonymous uploads completely from config.) For details on how to pass\n`content` and `thumbnail`, see file uploads.\n\nModules may add tags for what they read in the file. `skipAutoTags` names\ntags, at most 1000, that they shall not add or create: by any name of the\ntag, in any case. The site's NSFW tag, tags that imply it and tags a module\ncalls fixed are added all the same, and `tags` wins over the list.\n\nErrors:\n\n- tags have invalid names\n- safety, notes or flags are invalid\n- `skipAutoTags` has too many names\n- relations refer to non-existing posts\n- privileges are too low",
         "operationId": "create_post",
         "security": [
           {
@@ -5415,6 +5415,13 @@
                   },
                   "anonymous": {
                     "type": "boolean"
+                  },
+                  "skipAutoTags": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
                   }
                 },
                 "type": "object",
@@ -5471,6 +5478,13 @@
                       },
                       "anonymous": {
                         "type": "boolean"
+                      },
+                      "skipAutoTags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 1000,
+                        "type": "array"
                       }
                     },
                     "type": "object",
@@ -8563,7 +8577,7 @@
           "cards"
         ],
         "summary": "Replace a character card's file",
-        "description": "Replace a converted card's file against its post version.\n\nkeepOldPicture defaults to true. Differing old pictures become related\nmedia; identical pixels retain the existing avatar post. Creates a document\nversion noted `File replaced.` only when data changes. Refused files leave\ndatabase state and stored files unchanged; stale post versions give 409.",
+        "description": "Replace a converted card's file against its post version.\n\nkeepOldPicture defaults to true. Differing old pictures become related\nmedia; identical pixels retain the existing avatar post. Creates a document\nversion noted `File replaced.` only when data changes. Refused files leave\ndatabase state and stored files unchanged; stale post versions give 409.\n\n`skipAutoTags` names tags of the new file's card that are not added, as\non `POST /posts`. Tags the post has stay.",
         "operationId": "replace_card_file",
         "security": [
           {
@@ -8653,6 +8667,13 @@
                   },
                   "keepOldPicture": {
                     "type": "boolean"
+                  },
+                  "skipAutoTags": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
                   }
                 },
                 "type": "object",
@@ -8678,6 +8699,13 @@
                       },
                       "keepOldPicture": {
                         "type": "boolean"
+                      },
+                      "skipAutoTags": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 1000,
+                        "type": "array"
                       }
                     },
                     "type": "object",
@@ -9297,7 +9325,7 @@
           "cards"
         ],
         "summary": "Look up a card's tags",
-        "description": "Tell which of a card's tags the site has; nothing is created.\n\n`names` are tags as cards write them, at most 5000 of at most 1000\ncharacters. There is one result per different tag, in the order first\nasked: `name` as the site would write it, the `sources` that became it,\nthe existing `tag` or null, and whether it is `fixed`: the NSFW tag, also\nwhen the site has none yet, or a tag that implies it. Names the site does\nnot accept as a tag have no result.\n\nErrors:\n\n- there are too many names, or one is too long\n- privileges are too low",
+        "description": "Tell which of a card's tags the site has; nothing is created.\n\n`names` are tags as cards write them, at most 5000 of at most 1000\ncharacters. There is one result per different tag, in the order first\nasked: `name` as the site would write it, the `sources` that became it,\nthe existing `tag` or null, and whether it is `fixed`: the NSFW tag, also\nwhen the site has none yet, or a tag that implies it, which\n`skipAutoTags` does not leave out. Names the site does not accept as a\ntag have no result.\n\nErrors:\n\n- there are too many names, or one is too long\n- privileges are too low",
         "operationId": "look_up_card_tags",
         "security": [
           {
