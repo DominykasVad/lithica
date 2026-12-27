@@ -222,6 +222,20 @@ describe("the lorebook page", () => {
     expect(third()).not.toHaveTextContent("Entry 2 tells of the lamp.");
   });
 
+  it("shows a made-up tag of an entry's content as written", async () => {
+    const book = bigBook(3);
+    (book.entries[1] as { content: string }).content = "<Nora>\n- *tall*\n\n</Nora>";
+    lorebookSite({ lorebook: book });
+    renderApp("/posts/12");
+    await waitFor(() => expect(rows().length).toBe(3));
+    const row = rows()[1] as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { expanded: false }));
+    const text = row.querySelector("[data-text=readable]");
+    expect(text?.firstElementChild?.textContent).toBe("<Nora>");
+    expect(text?.querySelector("li em")).toHaveTextContent("tall");
+    expect(text?.lastElementChild?.textContent).toBe("</Nora>");
+  });
+
   it("draws other entries as the window scrolls", async () => {
     lorebookSite({ lorebook: bigBook(2500) });
     renderApp("/posts/12");

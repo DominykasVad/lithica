@@ -438,4 +438,25 @@ describe("what goes into the frame", () => {
     expect(needsFrame("a ![p](https://a.example/p.png)")).toBe(true);
     expect(needsFrame("*just* Markdown, a < b and {{user}}")).toBe(false);
   });
+
+  it("is not used for made-up tags only", () => {
+    for (const text of [
+      "<Nora>\n- tall\n</Nora>",
+      '<Nora age="30" note="<b>"/> <USER> <my-note>',
+      "<title-card>",
+      "<https://a.example>",
+    ]) {
+      expect(needsFrame(text), text).toBe(false);
+    }
+    for (const text of [
+      "<Nora><b>tall</b></Nora>",
+      "<Nora>\n<BR/>",
+      "a <y and <br> z",
+      "</div>",
+      "<svg><linearGradient id='a'>",
+      "<Nora> ![p](https://a.example/p.png)",
+    ]) {
+      expect(needsFrame(text), text).toBe(true);
+    }
+  });
 });
