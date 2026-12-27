@@ -310,6 +310,48 @@ describe("several cards", () => {
   });
 });
 
+describe("finding a tag", () => {
+  const many = (count: number) => Array.from({ length: count }, (_, i) => `tag_${i}`);
+  const box = () => within(dialog()).queryByRole("textbox", { name: "Find a tag" });
+
+  it("has a box only with more than 30 tags", async () => {
+    site({ existing: {} });
+    const { user, view } = await press([card("Mira", many(30))]);
+    await screen.findByRole("dialog");
+    expect(box()).toBeNull();
+    await user.click(button("Cancel"));
+    view.unmount();
+    await press([card("Mira", many(31))]);
+    await screen.findByRole("dialog");
+    expect(box()).toBeInTheDocument();
+  });
+
+  it("filters both fields, and moves only what is shown", async () => {
+    const sent = site({ existing: { sea: 3, slow_dance: 1 } });
+    const { user } = await press([
+      card("Mira", [...many(30), "sea", "slow dance", "slow burn"]),
+    ]);
+    await screen.findByRole("dialog");
+    await user.type(box() as HTMLElement, "slow ");
+    expect(tagsIn("On the card")).toEqual(["slow_dance"]);
+    expect(tagsIn("Left out")).toEqual(["slow_burn"]);
+    expect(field("Left out")).toHaveTextContent("1 of 31");
+    await user.click(button("Leave these out"));
+    expect(field("On the card")).toHaveTextContent("No match here");
+    await user.click(button("Put these on"));
+    expect(tagsIn("On the card")).toEqual(["slow_dance", "slow_burn"]);
+    // Escape empties the box, and only then closes the dialog
+    await user.click(box() as HTMLElement);
+    await user.keyboard("{Escape}");
+    expect(box()).toHaveValue("");
+    expect(button("Leave all out")).toBeInTheDocument();
+    expect(tagsIn("On the card")).toEqual(["sea", "slow_dance", "slow_burn"]);
+    await user.click(button("Upload"));
+    const posts = await letThrough(sent, 1);
+    expect(posts["Mira.png"]?.skipAutoTags?.toSorted()).toEqual(many(30).toSorted());
+  });
+});
+
 describe("pictures", () => {
   it("are made once, and released with the dialog", async () => {
     site({ existing: EXISTING });

@@ -164,6 +164,12 @@ export function fieldsOf(choice: Choice): { on: ChoiceTag[]; out: ChoiceTag[] } 
   };
 }
 
+/** The tags with a name that holds this text, where a space counts as `_`. */
+export function matching(tags: readonly ChoiceTag[], text: string): ChoiceTag[] {
+  const wanted = tagName(text);
+  return tags.filter((tag) => tag.names.some((name) => name.includes(wanted)));
+}
+
 /** Tags put on, or left out: of all cards that have them, or from the card shown on. */
 export function move(choice: Choice, keys: readonly string[], on: boolean): Choice {
   const movable = keys.filter((key) => choice.tags.get(key)?.fixed === null);

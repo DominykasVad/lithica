@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { categoriesQuery } from "@/post/queries";
 import { swatch } from "@/tags/categories";
-import type { ChoiceTag } from "./tagChoice";
+import { type ChoiceTag, matching } from "./tagChoice";
 
 const FIXED_NOTES = {
   site: "the site keeps this tag",
@@ -15,8 +15,18 @@ const FIXED_NOTES = {
 type Side = "on" | "out";
 
 const TEXTS = {
-  on: { title: "On the card", all: "Leave all out", empty: "No tags" },
-  out: { title: "Left out", all: "Put all on", empty: "Nothing left out" },
+  on: {
+    title: "On the card",
+    all: "Leave all out",
+    found: "Leave these out",
+    empty: "No tags",
+  },
+  out: {
+    title: "Left out",
+    all: "Put all on",
+    found: "Put these on",
+    empty: "Nothing left out",
+  },
 } as const;
 
 function Row({
@@ -109,12 +119,15 @@ export function TagFields({
   on,
   out,
   cardCount = null,
+  search = "",
   onMove,
 }: {
   on: readonly ChoiceTag[];
   out: readonly ChoiceTag[];
   /** how many cards the tags are of, to say how many have each; null: one */
   cardCount?: number | null;
+  /** only the tags this text finds are shown, and moved */
+  search?: string;
   onMove(keys: string[], on: boolean): void;
 }) {
   const id = useId();
@@ -166,8 +179,10 @@ export function TagFields({
     }
   };
 
-  const field = (side: Side, tags: readonly ChoiceTag[]) => {
+  const searching = search.trim() !== "";
+  const field = (side: Side, all: readonly ChoiceTag[]) => {
     const texts = TEXTS[side];
+    const tags = searching ? matching(all, search) : all;
     const movable = tags.filter((tag) => !tag.fixed);
     return (
       <section
@@ -177,7 +192,9 @@ export function TagFields({
         <div className="flex items-center justify-between gap-2 border-b py-0.5 pr-1 pl-2.5">
           <h3 id={`${id}-${side}`} className="min-w-0 font-semibold text-sm">
             {texts.title}{" "}
-            <span className="font-normal text-muted-foreground">{tags.length}</span>
+            <span className="font-normal text-muted-foreground">
+              {searching ? `${tags.length} of ${all.length}` : all.length}
+            </span>
           </h3>
           {/* not `disabled`, which would lose the focus */}
           <Button
@@ -189,7 +206,7 @@ export function TagFields({
             className="h-10 aria-disabled:opacity-50 md:h-8"
             onClick={() => moveAll(side, movable)}
           >
-            {texts.all}
+            {searching ? texts.found : texts.all}
           </Button>
         </div>
         {tags.length ? (
@@ -206,7 +223,9 @@ export function TagFields({
             ))}
           </ul>
         ) : (
-          <p className="p-2.5 text-muted-foreground text-sm">{texts.empty}</p>
+          <p className="p-2.5 text-muted-foreground text-sm">
+            {searching ? "No match here" : texts.empty}
+          </p>
         )}
       </section>
     );

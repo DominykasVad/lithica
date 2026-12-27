@@ -4,6 +4,7 @@ import {
   fieldsOf,
   isNsfw,
   makeChoice,
+  matching,
   move,
   showCard,
   showTogether,
@@ -154,6 +155,36 @@ describe("all cards together", () => {
     expect(names(move(start, all, true)).out).toEqual([]);
     const some = [key(start, "oc")];
     expect(names(move(start, some, true)).out).toEqual(["zeal"]);
+  });
+});
+
+describe("a search", () => {
+  const choice = choiceOf(
+    [{ id: 1, tags: ["slow_burn", "ocean", "burning", "nsfw"] }],
+    [
+      lacks("slow_burn"),
+      lacks("burning"),
+      has("ocean", 9, ["Sea", "ocean"]),
+      { ...has("nsfw", 7), fixed: true },
+    ],
+  );
+  const found = (text: string) => {
+    const { on, out } = fieldsOf(choice);
+    return matching([...on, ...out], text).map((tag) => tag.name);
+  };
+
+  it("finds a tag by any of its names, a space for `_`", () => {
+    expect(found("BURN")).toEqual(["burning", "slow_burn"]);
+    expect(found(" slow b")).toEqual(["slow_burn"]);
+    expect(found("ocea")).toEqual(["Sea"]);
+    expect(found("sea")).toEqual(["Sea"]);
+    expect(found("dragon")).toEqual([]);
+    expect(found(" ")).toHaveLength(4);
+  });
+
+  it("moves only what it found", () => {
+    const shown = matching(fieldsOf(choice).out, "slow").map((tag) => tag.key);
+    expect(skips(move(choice, shown, true))).toEqual({ 1: ["burning"] });
   });
 });
 

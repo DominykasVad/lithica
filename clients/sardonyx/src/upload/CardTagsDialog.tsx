@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NSFW_CARD_NAME, useIsNsfwHidden, useIsNsfwNamesHidden } from "@/app/nsfw";
@@ -11,6 +11,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import type { AskedCard } from "./askTags";
 import { CardPicture, useCardPictures } from "./CardPictures";
 import { TagFields } from "./TagFields";
@@ -27,6 +28,9 @@ import {
 // the narrowest a card gets in the row of cards, and the space between two
 const CARD_WIDTH = 144;
 const CARD_GAP = 8;
+
+/** With more tags than this, there is a box to find one. */
+export const SEARCH_ABOVE = 30;
 
 interface ShownCard {
   id: number;
@@ -223,6 +227,7 @@ function Chooser({
 }) {
   const [choice, setChoice] = useState(start);
   const [allCards, setAllCards] = useState(false);
+  const [text, setText] = useState("");
   const isHidden = useIsNsfwHidden();
   const areNamesHidden = useIsNsfwNamesHidden();
   const more = useRef<HTMLButtonElement>(null);
@@ -264,30 +269,69 @@ function Chooser({
   const shown = single ? cards[choice.at] : undefined;
   const last = choice.at === cards.length - 1;
   const { on, out } = fieldsOf(choice);
+  const searchable = on.length + out.length > SEARCH_ABOVE;
 
-  const go = (at: number) => setChoice((current) => showCard(current, at));
+  // what is typed is about the tags in view: others start unfiltered
+  const change = (next: (current: Choice) => Choice) => {
+    setText("");
+    setAllCards(false);
+    setChoice(next);
+  };
+  const go = (at: number) => {
+    if (at >= 0 && at < cards.length) {
+      change((current) => showCard(current, at));
+    }
+  };
 
   return (
     <>
-      {several ? (
-        <RadioGroupPrimitive.Root
-          aria-label="Choose tags for"
-          value={choice.mode}
-          onValueChange={(mode) => {
-            setAllCards(false);
-            setChoice((current) =>
-              mode === "single" ? showCard(current, 0) : showTogether(current),
-            );
-          }}
-          className="flex shrink-0 gap-1 self-stretch rounded-md bg-muted p-1 md:self-start"
-        >
-          <RadioGroupPrimitive.Item value="together" className={MODE_CLASS}>
-            All cards together
-          </RadioGroupPrimitive.Item>
-          <RadioGroupPrimitive.Item value="single" className={MODE_CLASS}>
-            One by one
-          </RadioGroupPrimitive.Item>
-        </RadioGroupPrimitive.Root>
+      {several || searchable ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {several ? (
+            <RadioGroupPrimitive.Root
+              aria-label="Choose tags for"
+              value={choice.mode}
+              onValueChange={(mode) => {
+                change((current) =>
+                  mode === "single" ? showCard(current, 0) : showTogether(current),
+                );
+              }}
+              className="flex shrink-0 gap-1 rounded-md bg-muted p-1 max-md:w-full"
+            >
+              <RadioGroupPrimitive.Item value="together" className={MODE_CLASS}>
+                All cards together
+              </RadioGroupPrimitive.Item>
+              <RadioGroupPrimitive.Item value="single" className={MODE_CLASS}>
+                One by one
+              </RadioGroupPrimitive.Item>
+            </RadioGroupPrimitive.Root>
+          ) : null}
+          {searchable && !allCards ? (
+            <div className="relative min-w-48 flex-1">
+              <Search
+                aria-hidden
+                className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              {/* 16 px, or iOS zooms in */}
+              <Input
+                type="text"
+                inputMode="search"
+                aria-label="Find a tag"
+                placeholder="Find a tag"
+                autoComplete="off"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                onKeyDown={(event) => {
+                  // Escape empties the box first; the dialog closes on the next
+                  if (event.key === "Escape") {
+                    setText("");
+                  }
+                }}
+                className="h-10 pl-8 text-base md:text-base"
+              />
+            </div>
+          ) : null}
+        </div>
       ) : null}
       <Unreadable names={unreadable} />
       {allCards ? (
@@ -295,7 +339,6 @@ function Chooser({
           cards={cards}
           onChoose={(at) => {
             focusNext.current = "card";
-            setAllCards(false);
             go(at);
           }}
           onBack={() => {
@@ -342,6 +385,7 @@ function Chooser({
             key={shown?.id ?? "together"}
             on={on}
             out={out}
+            search={searchable ? text : ""}
             cardCount={single ? null : cards.length}
             onMove={(keys, toCard) =>
               setChoice((current) => move(current, keys, toCard))
@@ -415,6 +459,12 @@ export function CardTagsDialog({
       <DialogContent
         // a click beside it would throw the choice away
         onInteractOutside={(event) => event.preventDefault()}
+        // Escape in a search box with text empties it (see there)
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof HTMLInputElement && event.target.value) {
+            event.preventDefault();
+          }
+        }}
         // not on a button: the key that opened it could press that one too
         onOpenAutoFocus={(event) => {
           event.preventDefault();
