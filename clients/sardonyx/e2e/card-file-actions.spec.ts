@@ -2,8 +2,8 @@
 import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { pngCard, v3Card } from "./cards.ts";
-import { logIn, upload } from "./support.ts";
+import { picture, pngCard, v3Card } from "./cards.ts";
+import { ADMIN, api, logIn, scrollsSideways, upload } from "./support.ts";
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -277,3 +277,135 @@ test("no action of the card page is cut at 1400, 1440 and 2560 px", async ({
     }
   }
 });
+
+test("replace a card's file with tag choice: previously left-out tag stays out, chosen new tag is added", async ({
+  page,
+  request,
+}, testInfo) => {
+  const seed = randomInt(1_000_000_000);
+  const run = `${testInfo.project.name}_${seed}`;
+  const kept = `e2e_rt_kept_${run}`;
+  const leftOut = `e2e_rt_left_${run}`;
+  const added = `e2e_rt_new_${run}`;
+  const name = `ReplaceTags ${seed}`;
+
+  // Ensure leftOut already exists on the site so it tests the "previously left out" rule
+  await upload(request, `${leftOut}.png`, picture(seed), [leftOut]);
+
+  await logIn(page);
+  await page.goto("/upload");
+  const v0 = v3Card({
+    name,
+    creator: "e2e_author",
+    description: `First version ${seed}.`,
+    tags: [kept, leftOut],
+  });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: `${kept}_v0.png`,
+    mimeType: "image/png",
+    buffer: pngCard(v0, seed + 1),
+  });
+  await page.getByRole("button", { name: "Upload 1 file" }).click({ timeout: 30_000 });
+  const uploadDialog = page.getByRole("dialog");
+  await expect(uploadDialog).toBeVisible();
+  await uploadDialog.getByRole("button", { name: `Leave out ${leftOut}` }).click();
+  await uploadDialog.getByRole("button", { name: `Put ${kept} on the card` }).click();
+  await uploadDialog.getByRole("button", { name: "Upload" }).click();
+
+  const cardLink = page.getByRole("link", { name, exact: true });
+  await expect(cardLink).toBeVisible({ timeout: 60_000 });
+  const id = Number((await cardLink.getAttribute("href"))?.split("/").pop());
+  await cardLink.click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Replace file…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Replace the file" });
+  const v1 = v3Card({
+    name,
+    creator: "e2e_author",
+    description: `Second version ${seed}.`,
+    tags: [kept, leftOut, added],
+  });
+  await dialog.getByLabel("Card file (PNG or CHARX)").setInputFiles({
+    name: `${kept}_v1.png`,
+    mimeType: "image/png",
+    buffer: pngCard(v1, seed + 2),
+  });
+
+  const leftField = dialog.getByRole("region", { name: /^Left out/ });
+  // leftOut was left out at upload so it starts in Left out even though the site has it
+  await expect(leftField).toContainText(leftOut);
+  await expect(leftField).toContainText(added);
+  // kept is already on the post, so it is not listed
+  await expect(dialog.getByRole("region", { name: /^On the card/ })).not.toContainText(
+    kept,
+  );
+  await expect(leftField).not.toContainText(kept);
+
+  await dialog.getByRole("button", { name: `Put ${added} on the card` }).click();
+  await dialog.getByRole("button", { name: "Replace the file" }).click();
+  await expect(dialog).toBeHidden();
+
+  const post = await api(request, "GET", `/post/${id}`, { user: ADMIN });
+  const names = (post.body.tags as { names: string[] }[]).map(
+    (tag) => tag.names[0] ?? "",
+  );
+  expect(names).toContain(kept);
+  expect(names).toContain(added);
+  expect(names).not.toContain(leftOut);
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [1440, 900],
+] as const) {
+  test(`replace dialog with 99 tags at ${width} px: no horizontal scroll and buttons reachable`, async ({
+    page,
+    request,
+  }, testInfo) => {
+    const seed = randomInt(1_000_000_000);
+    const run = `${testInfo.project.name}_${seed}`;
+    const baseTag = `e2e_r99_base_${run}`;
+    const name = `ManyTags ${seed}`;
+    const v0 = v3Card({ name, creator: "e2e_author", tags: [baseTag] });
+    const post = await upload(request, `${baseTag}_v0.png`, pngCard(v0, seed), [
+      baseTag,
+    ]);
+    const id = post.id as number;
+
+    const manyTags = Array.from(
+      { length: 99 },
+      (_, i) => `e2e_r99_${run}_${"long_".repeat(4)}${i}`,
+    );
+    const v1 = v3Card({
+      name,
+      creator: "e2e_author",
+      description: `Many tags ${seed}.`,
+      tags: manyTags,
+    });
+
+    await page.setViewportSize({ width, height });
+    await logIn(page);
+    await page.goto(`/posts/${id}`);
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+
+    await page.getByRole("button", { name: "Replace file…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Replace the file" });
+    await dialog.getByLabel("Card file (PNG or CHARX)").setInputFiles({
+      name: `${baseTag}_v1.png`,
+      mimeType: "image/png",
+      buffer: pngCard(v1, seed + 1),
+    });
+
+    await expect(dialog.getByText("99", { exact: true })).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+    const dialogOverflowsX = await dialog.evaluate(
+      (el) => el.scrollWidth > el.clientWidth,
+    );
+    expect(dialogOverflowsX).toBe(false);
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport();
+    await expect(
+      dialog.getByRole("button", { name: "Replace the file" }),
+    ).toBeInViewport();
+  });
+}
