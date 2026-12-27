@@ -1,5 +1,6 @@
+import itertools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import sqlalchemy as sa
@@ -8,6 +9,9 @@ import sqlalchemy.orm as sa_orm
 
 from lithica import config, db, errors, model
 from lithica.func import serialization, tag_categories, util
+
+# how many names find_tags() asks the database for at a time
+FIND_BATCH_SIZE = 1000
 
 
 class TagNotFoundError(errors.NotFoundError):
@@ -95,7 +99,7 @@ def sort_tags(
     )
 
 
-def serialize_relation(tag):
+def serialize_relation(tag: model.Tag) -> dict[str, Any]:
     return {
         "names": [tag_name.name for tag_name in tag.names],
         "category": tag.category.name,
@@ -193,6 +197,40 @@ def get_tags_by_names(names: list[str]) -> list[model.Tag]:
         )
         .all()
     )
+
+
+def find_tags(names: Iterable[str]) -> dict[str, model.Tag]:
+    """
+    The tags that exist under any of these names, by the name in lower case;
+    a name no tag has is left out. For many names at once: they are asked
+    for in batches, with what a list shows of a tag.
+    """
+    wanted = list(dict.fromkeys(name.lower() for name in names))
+    found: dict[str, model.Tag] = {}
+    for batch in itertools.batched(wanted, FIND_BATCH_SIZE, strict=False):
+        # the name as the database folds it, as it was compared
+        folded = sa.func.lower(model.TagName.name)
+        ids: dict[str, int] = {
+            name: tag_id
+            for name, tag_id in db.session.execute(
+                sa.select(folded, model.TagName.tag_id).where(folded.in_(batch))
+            )
+        }
+        if not ids:
+            continue
+        rows = (
+            db.session.query(model.Tag)
+            .filter(model.Tag.tag_id.in_(sorted(set(ids.values()))))
+            .options(
+                sa_orm.lazyload("*"),
+                sa_orm.load_only(model.Tag.tag_id, model.Tag.post_count),
+                sa_orm.selectinload(model.Tag.names),
+                sa_orm.selectinload(model.Tag.category),
+            )
+        )
+        by_id = {tag.tag_id: tag for tag in rows}
+        found |= {name: by_id[tag_id] for name, tag_id in ids.items()}
+    return found
 
 
 def get_or_create_tags_by_names(

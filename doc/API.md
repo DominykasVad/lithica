@@ -465,8 +465,20 @@ with the card in a text chunk, or a CHARX file (post `type` `charx`). What it
 adds:
 
 - **Tags.** A post gets its card's creator as a tag in the category
-  `creator`, and the card's own tags in the default category, when the file
-  is uploaded.
+  `creator`, and the card's own tags (the first 99) in the default category,
+  when the file is uploaded or replaced. `skipAutoTags` leaves out the card's
+  own tags, never the creator, the NSFW tag or a tag that implies it.
+- **`POST modules/cards/tag-lookup`** (`look_up_card_tags`): which of a card's
+  tags the site has, asked before the card is uploaded; with `tags:list`.
+  Nothing is created. Send `{"names": [...]}`, tags as cards write them, at
+  most 5000 of at most 1000 characters each. The answer is `{"results":
+  [...]}`, one entry per different tag, in the order first asked: `name` (as
+  the site would write it: lower case, whitespace as `_`), `sources` (the
+  different names sent that became this entry), `tag` (the existing tag as a
+  [micro tag](#micro-tag), found by any of its names in any case, or `null`)
+  and `fixed` (`true` for the NSFW tag, also when it does not exist yet, and
+  for every tag that implies it). Two names of one tag are one entry. Names
+  the site does not accept as a tag have no entry.
 - **Search tokens.** `card-creator:<pattern>`, `card-spec:v1|v2|v3`,
   `card-format:png|charx`, `card-lorebook:yes|no` and
   `card-greetings:<number or range>`.
@@ -493,10 +505,12 @@ adds:
 
 - **`PUT modules/cards/post/<post_id>/file`** (`replace_card_file`): replace
   a converted card's file, with `posts:edit:content`. Send the post's required
-  `version` (stale gives 409), optional `keepOldPicture` (default `true`), and
-  `content`, `contentToken` or `contentUrl` as on `PUT /post`. URL downloads
-  never use the video downloader. The answer is `{post, keptPostId,
-  samePicture}`; `fields=` selects the returned post's fields.
+  `version` (stale gives 409), optional `keepOldPicture` (default `true`),
+  optional `skipAutoTags` (as on [`POST /posts`](#automatic-tags): it stops the
+  new file's tags, and tags the post has stay), and `content`, `contentToken`
+  or `contentUrl` as on `PUT /post`. URL downloads never use the video
+  downloader. The answer is `{post, keptPostId, samePicture}`; `fields=`
+  selects the returned post's fields.
   The new file must contain a character card and must differ from the current
   file. An unconverted card gives 404; a missing card, refused file, or
   duplicate gives 400 without changing the post or its stored files.
@@ -1137,6 +1151,21 @@ One file together with its metadata posted to the site.
 - `<pool>`: a [micro pool resource](#micro-pool) in which the post is a member of.
 - `<content-kinds>`: the kinds of [extracted content](#extracted-content) the
   post has, as a list of strings. Always empty on a site without modules.
+
+### Automatic tags
+
+Modules may add tags to a new post for what they read in its file, and create
+those that do not exist. `POST /posts` takes an optional `skipAutoTags`, a list
+of at most 1000 tag names that modules shall not add to this post. A tag with
+one of these names among its names, in any case, is neither added nor created.
+Three things win over the list, and naming them is no error:
+
+- the site's NSFW tag and every tag that implies it;
+- tags a module calls fixed, such as the creator of a card;
+- `tags` of the same request.
+
+Only the post's tags are affected: the file and what was read from it keep all
+of theirs. Without the field, or with an empty list, every tag is added.
 
 ## Extracted content
 **Description**

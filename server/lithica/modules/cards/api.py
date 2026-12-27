@@ -28,6 +28,7 @@ from lithica.api.schemas import (
     Int,
     IntList,
     RequestModel,
+    SkipAutoTags,
     Str,
     StrList,
     optional,
@@ -42,6 +43,7 @@ from lithica.func import (
     mime,
     post_metadata,
     posts,
+    tags,
 )
 from lithica.modules.cards import (
     archived_links,
@@ -56,6 +58,7 @@ from lithica.modules.cards import (
     reading,
     related_images,
     replacement,
+    tag_lookup,
     view,
 )
 from lithica.modules.cards import card as card_format
@@ -643,6 +646,7 @@ class CardFileInput(RequestModel):
 class CardFileReplace(CardFileInput):
     version: Int = required()
     keep_old_picture: Bool = True
+    skip_auto_tags: SkipAutoTags = []
 
 
 class CardFileReplaced(resources.Resource):
@@ -671,6 +675,9 @@ def replace_card_file(
     media; identical pixels retain the existing avatar post. Creates a document
     version noted `File replaced.` only when data changes. Refused files leave
     database state and stored files unchanged; stale post versions give 409.
+
+    `skipAutoTags` names tags of the new file's card that are not added, as
+    on `POST /posts`. Tags the post has stay.
     """
     post = _post(post_id)
     kept_id, same = replacement.replace(
@@ -679,6 +686,7 @@ def replace_card_file(
         body.require("version"),
         body.keep_old_picture,
         auth_user,
+        skip_auto_tags=body.skip_auto_tags,
     )
     db.session.commit()
     return {
@@ -1106,6 +1114,60 @@ def create_lorebook_from_data(
         result = {"post": posts.serialize_post(post, user, fields), "outcome": outcome}
     db.session.commit()
     return result
+
+
+class TagLookupInput(RequestModel):
+    names: Annotated[
+        list[Annotated[str, Field(max_length=1000)]], Field(max_length=5000)
+    ] = required()
+
+
+class TagLookupResult(resources.Resource):
+    name: str
+    sources: list[str]
+    tag: resources.MicroTag | None
+    fixed: bool
+
+
+@cards.post(
+    "/tag-lookup",
+    operation_id="look_up_card_tags",
+    response_model=resources.Unpaged[TagLookupResult],
+    openapi_extra=request_body(TagLookupInput),
+    summary="Look up a card's tags",
+)
+def look_up_card_tags(
+    _auth_user: Annotated[model.User, Depends(require("tags:list"))],
+    body: Annotated[TagLookupInput, Depends(read_body(TagLookupInput))],
+) -> dict[str, Any]:
+    """Tell which of a card's tags the site has; nothing is created.
+
+    `names` are tags as cards write them, at most 5000 of at most 1000
+    characters. There is one result per different tag, in the order first
+    asked: `name` as the site would write it, the `sources` that became it,
+    the existing `tag` or null, and whether it is `fixed`: the NSFW tag, also
+    when the site has none yet, or a tag that implies it, which
+    `skipAutoTags` does not leave out. Names the site does not accept as a
+    tag have no result.
+
+    Errors:
+
+    - there are too many names, or one is too long
+    - privileges are too low
+    """
+    return {
+        "results": [
+            {
+                "name": result.name,
+                "sources": result.sources,
+                "tag": None
+                if result.tag is None
+                else tags.serialize_relation(result.tag),
+                "fixed": result.fixed,
+            }
+            for result in tag_lookup.look_up(body.require("names"))
+        ]
+    }
 
 
 # both, under the module's path; a plain router, so that the download is not

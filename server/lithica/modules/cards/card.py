@@ -133,17 +133,18 @@ def _embedded(media_type: str, name: str | None, size: int) -> dict[str, Any]:
     return {"embedded": {"type": media_type or None, "name": name, "size": size}}
 
 
+def storable_text(text: str) -> str:
+    """The text without what PostgreSQL cannot store: NUL, lone surrogates."""
+    return _SURROGATES.sub(_REPLACEMENT, text.replace("\x00", ""))
+
+
 def _strip_text(text: str, name: str | None) -> str | dict[str, Any]:
     """
     The text without the binary data it carries as base64 data URIs. A text
     that is nothing but a data URI becomes what is known about the data; a
     data URI inside a longer text is cut out and its place marked.
     """
-    if "\x00" in text:
-        # PostgreSQL cannot store the character, and it is no part of a text
-        text = text.replace("\x00", "")
-    if _SURROGATES.search(text):
-        text = _SURROGATES.sub(_REPLACEMENT, text)
+    text = storable_text(text)
     if ";base64," not in text:
         return text
     parts: list[str] = []

@@ -153,6 +153,16 @@ def hiding_tag_ids(*, refresh: bool = False) -> frozenset[int]:
     return ids
 
 
+def is_hiding_tag(name: str, tag: model.Tag | None) -> bool:
+    """
+    Whether a tag makes a post NSFW, given the tag of this name, or None
+    where the site has none: the NSFW tag need not exist yet.
+    """
+    if tag is not None:
+        return tag.tag_id in hiding_tag_ids()
+    return name.lower() == nsfw_tag().lower()
+
+
 def is_nsfw(post: model.Post) -> bool:
     """Whether the post carries the NSFW tag or a tag that implies it."""
     ids = hiding_tag_ids()

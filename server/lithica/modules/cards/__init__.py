@@ -59,9 +59,10 @@ Tags. A post gets tags from its card when the card is uploaded:
 - the card's own tags, in the site's default category.
 
 Names are made to fit: lower case, whitespace as `_`; a name the site's
-rule for tag names still refuses is left out. The module does not create
-the `creator` category: the site's administrator does, once, with the
-colour and order the site wants. Until then the engine's rule for a
+rule for tag names still refuses is left out. The uploader may leave out
+the card's own tags (`skipAutoTags`), never the creator. The module does
+not create the `creator` category: the site's administrator does, once, with
+the colour and order the site wants. Until then the engine's rule for a
 missing category applies and creators are created in the default category,
 where they stay until someone moves them. As with every automatic tag,
 tags are added when the file is uploaded or replaced and never taken away,
@@ -171,7 +172,8 @@ def auto_tag(contents: Sequence[registry.ExtractedContent]) -> Mapping[str, list
     tags: dict[str, list[str]] = {}
     creator = card_format.creator_tag(content.kind, card)
     if creator:
-        tags[CREATOR_CATEGORY] = [creator]
+        # the uploader cannot leave it out: search by creator needs the tag
+        tags[CREATOR_CATEGORY] = [registry.FixedTag(creator)]
     own = card_format.card_tags(content.kind, card)
     if own:
         tags.setdefault(default_category, []).extend(own)

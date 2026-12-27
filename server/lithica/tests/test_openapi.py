@@ -117,6 +117,7 @@ def test_document_describes_the_whole_api(document):
         "/modules/cards/post/{post_id}/file",
         "/modules/cards/post/{post_id}/file/compare",
         "/modules/cards/post/{post_id}/file/deletion",
+        "/modules/cards/tag-lookup",
     ]
     for path, method, operation_id in (
         ("/modules/cards/post/{post_id}/archive", "post", "archive_card_images"),
@@ -136,6 +137,7 @@ def test_document_describes_the_whole_api(document):
         ),
         ("/modules/cards/file-picture", "post", "get_card_file_picture"),
         ("/modules/cards/cards", "post", "create_card_from_data"),
+        ("/modules/cards/tag-lookup", "post", "look_up_card_tags"),
         ("/modules/cards/lorebooks", "post", "create_lorebook_from_data"),
     ):
         assert document["paths"][path][method]["operationId"] == operation_id

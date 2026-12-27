@@ -1463,15 +1463,42 @@ def update_post_content(
     setattr(post, "__content", content)
 
 
+def _without_skipped(
+    wanted: list[tuple[str, str]], skip: Sequence[str]
+) -> list[tuple[str, str]]:
+    """
+    The tags wanted, minus those with one of the names to skip among their
+    names. The site decides what is NSFW: a tag that makes the post NSFW
+    stays, as does one its module calls fixed.
+    """
+    skipped = {name.lower() for name in skip}
+    existing = tags.find_tags(name for _, name in wanted)
+
+    def stays(name: str) -> bool:
+        if isinstance(name, registry.FixedTag):
+            return True
+        tag = existing.get(name.lower())
+        names = {name.lower()}
+        if tag is not None:
+            names |= {tag_name.name.lower() for tag_name in tag.names}
+        return skipped.isdisjoint(names) or visibility.is_hiding_tag(name, tag)
+
+    return [(category, name) for category, name in wanted if stays(name)]
+
+
 def update_post_auto_tags(
-    post: model.Post, *, wanted: list[tuple[str, str]] | None = None
+    post: model.Post,
+    *,
+    wanted: list[tuple[str, str]] | None = None,
+    skip: Sequence[str] = (),
 ) -> list[model.Tag]:
     """
     Add the tags the loaded modules derive from what was extracted from the
     post's file (see lithica.registry.Module.auto_tag). Tags the post has
     stay; a tag that does not exist yet is created in the category the
     module names, or in the default one if the site has no such category.
-    Returns the tags created.
+    Tags named in `skip` are neither added nor created, unless they are fixed
+    or make the post NSFW. Returns the tags created.
 
     Call it once the post has its tags and before the session is flushed.
     It never fails the request: a module's wish for a tag is not worth an
@@ -1479,6 +1506,8 @@ def update_post_auto_tags(
     """
     if wanted is None:
         wanted = post_content.get_auto_tags(post)
+    if wanted and skip:
+        wanted = _without_skipped(wanted, skip)
     if not wanted:
         return []
     present = {name.name.lower() for tag in post.tags for name in tag.names}
@@ -1504,6 +1533,10 @@ def update_post_auto_tags(
     except errors.BaseError as ex:
         # for one: a site without any tag category cannot create a tag
         logger.warning("Automatic tags were not all added: %s", ex)
+    if skip and new_tags:
+        # looking for what makes the post NSFW kept the answer for the
+        # request, and the NSFW tag may be one of those just created
+        visibility.hiding_tag_ids(refresh=True)
     return new_tags
 
 

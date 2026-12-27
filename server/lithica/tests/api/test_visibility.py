@@ -482,6 +482,9 @@ def _writes(site: Site, read_asset: Any) -> dict[str, list[dict[str, Any]]]:
             }
             for post_id in HIDDEN
         ],
+        "POST /modules/cards/tag-lookup": [
+            {"body": {"names": ["nsfw", "explicit", "velvet", "hidden maker"]}}
+        ],
         "POST /modules/cards/file-picture": [
             {"body": {"contentToken": file_uploads.save(cards.picture(5))}}
         ],

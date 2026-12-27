@@ -93,7 +93,7 @@ Settled during phase 4 (owner decisions marked).
 - **Size** (owner). The card kinds ask for 16 MiB of payload. A card over that refuses the upload, PNG and CHARX alike, and so does a card chunk over the 32 MiB that are read of one. A CHARX post is never stored without its card.
 - **ZIP safety.** Entries are read from the archive into memory, never extracted. Limits: 1000 entries, 512 MiB unpacked, 100:1 per entry, `card.json` 8 MiB, table of contents 1 MiB, icon 16 MiB; stored and deflate only; no encrypted entries, no absolute or `..` paths, no archive as the icon. Only a ZIP with a root `card.json` is judged by the limits; any other archive is refused as an unknown file.
 - **Thumbnail of a CHARX post.** The icon named `main`, else the first icon, from `embeded://`, `embedded://`, `__asset:` or a base64 `data:` URI. An icon elsewhere (`https:`) is never fetched.
-- **Tags.** Creator → category `creator` (made by the site's admin; else the engine's missing-category rule), the card's own tags → the default category; lower case, whitespace as `_`. A post gets the creator and at most 99 of the card's tags, because the engine takes 100 tags from one module.
+- **Tags.** Creator → category `creator` (made by the site's admin; else the engine's missing-category rule), the card's own tags → the default category; lower case, whitespace as `_`. A post gets the creator and at most 99 of the card's tags, because the engine takes 100 tags from one module. At upload and file replacement `skipAutoTags` leaves out the card's own tags; never the creator (`registry.FixedTag`), the NSFW tag or a tag that implies it.
 - **Search.** Greetings = the first message, if not empty, plus the alternate greetings; group-only greetings do not count. `card-lorebook:yes` means at least one entry. `card-creator:` matches the creator as the card has it, not the tag. The tokens are unindexed JSON lookups: fine for a personal library, no index for now.
 - **Download.** A plain route, not an `ApiRouter` one: it needs no `Accept: application/json`, and its errors are JSON. Names: at most 100 characters, NFC, no control or format characters, no path or Windows-reserved characters; ASCII `filename` plus `filename*`; fallback `card-<id>`. The name comes from the summary; the card is not read for a download.
 
@@ -310,6 +310,14 @@ Additions only; nothing existing changes shape.
    on the longer, never enlarged (`thumbnails`; sizes that are not positive
    whole numbers are refused at start).
 
+### Intentional API changes (after 0.6.0)
+
+1. `POST /modules/cards/tag-lookup` is new: which of a card's tags the site
+   has, and which of them make a post NSFW. It creates nothing.
+2. `POST /posts` and `PUT /modules/cards/post/{id}/file` take `skipAutoTags`:
+   names of tags that modules shall not add to the post. Without it nothing
+   changes.
+
 ### Allowed dialect exceptions
 
 - `sa.ARRAY` in migrations `8f3a1c2d4e5b` and `b7d2e9a4c1f3` only: they read and (on downgrade) restore the old
@@ -323,6 +331,8 @@ Rules: only real decisions (a choice between alternatives that later work must
 respect). One line each, max ~120 characters: `date — task — decision (reason)`.
 No status notes, no "left untouched", no results — those go in commit messages.
 When a whole phase is finished (its last sub-phase merged), its entries are folded into the tables above or deleted.
+
+- 2026-12-27 — card tags 1 — a card's tags can be left out at upload, NSFW and creator can't (the site decides what is NSFW, search by creator needs the tag).
 
 ---
 
