@@ -257,6 +257,7 @@ function ReplaceDialogContent({
 
   const abortRef = useRef<AbortController | null>(null);
   const blobUrlRef = useRef<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const revokeBlob = () => {
     if (blobUrlRef.current) {
@@ -422,7 +423,7 @@ function ReplaceDialogContent({
   return (
     <DialogContent
       onEscapeKeyDown={(event) => {
-        if (event.target instanceof HTMLInputElement && event.target.value) {
+        if (event.target === searchRef.current && tagSearch) {
           event.preventDefault();
         }
       }}
@@ -564,6 +565,7 @@ function ReplaceDialogContent({
                         />
                         {/* 16 px, or iOS zooms in */}
                         <Input
+                          ref={searchRef}
                           type="text"
                           inputMode="search"
                           aria-label="Find a tag"
@@ -572,7 +574,9 @@ function ReplaceDialogContent({
                           value={tagSearch}
                           onChange={(event) => setTagSearch(event.target.value)}
                           onKeyDown={(event) => {
-                            if (event.key === "Escape") {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                            } else if (event.key === "Escape") {
                               setTagSearch("");
                             }
                           }}

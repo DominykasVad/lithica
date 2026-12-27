@@ -709,4 +709,67 @@ describe("choosing tags when replacing a card's file", () => {
     await waitFor(() => expect(tagsIn(dialog, "On the card")).toEqual(["beta"]));
     expect(tagsIn(dialog, "Left out")).toEqual(["new_two"]);
   });
+
+  it("does not submit on Enter in Find a tag, and Escape empties Find a tag before closing", async () => {
+    const many = Array.from({ length: 35 }, (_, i) => `tag_${i}`);
+    const sent = setup({
+      post: { tags: [] },
+      card: { ...CARD, avatar: AVATAR, tags: [] },
+      routes: {
+        ...COMPARE_OK,
+        "POST /modules/cards/tag-lookup": lookupOf({}),
+      },
+    });
+    renderApp("/posts/5");
+    const { user, dialog } = await openAndPick(cardFile("many.png", many));
+
+    const search = within(dialog).getByRole("textbox", { name: "Find a tag" });
+    await user.click(search);
+    await user.type(search, "tag_1{Enter}");
+
+    // Enter in the search box must not submit the replacement PUT
+    expect(
+      sent.filter(
+        (one) =>
+          one.method === "PUT" && one.path.startsWith("/modules/cards/post/5/file"),
+      ),
+    ).toHaveLength(0);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(search).toHaveValue("tag_1");
+
+    // First Escape empties the search box and keeps the dialog open
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // Second Escape closes the dialog
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("closes on Escape when a file is chosen and the file input has focus", async () => {
+    setup({
+      post: { tags: [] },
+      card: { ...CARD, avatar: AVATAR, tags: [] },
+      routes: {
+        ...COMPARE_OK,
+        "POST /modules/cards/tag-lookup": lookupOf({ alpha: 2 }),
+      },
+    });
+    renderApp("/posts/5");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Replace file…" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByLabelText<HTMLInputElement>(
+      "Card file (PNG or CHARX)",
+    );
+    await user.upload(input, cardFile("one.png", ["alpha"]));
+    act(() => FakeXhr.all[0]?.respond(200, { token: "tok-esc" }));
+    await within(dialog).findByText(/Similarity 80%/);
+
+    expect(input).toHaveFocus();
+    expect(input.value).not.toBe("");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 });
