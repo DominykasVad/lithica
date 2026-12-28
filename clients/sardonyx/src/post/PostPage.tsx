@@ -1,5 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   type MouseEvent,
@@ -46,7 +52,7 @@ import { TextModeSwitch, useTextMode } from "@/text/CardText";
 import { isWebUrl } from "@/text/rehype";
 import { CardCompare } from "@/versions/CardCompare";
 import { LorebookCompare } from "@/versions/LorebookCompare";
-import { RestoreControl } from "@/versions/RestoreControl";
+import { DOCUMENT_EDIT_PRIVILEGE, RestoreControl } from "@/versions/RestoreControl";
 import { useDocumentVersions } from "@/versions/useDocumentVersions";
 import { VersionBar } from "@/versions/VersionBar";
 import { VersionList } from "@/versions/VersionList";
@@ -54,7 +60,7 @@ import { CardExportDialog } from "./CardExportDialog";
 import { CardFileDelete } from "./CardFileDelete";
 import { CardFileReplace } from "./CardFileReplaceDialog";
 import { download, fallbackName } from "./download";
-import { DELETE_PRIVILEGE, editableFields } from "./edit";
+import { DELETE_PRIVILEGE, EDIT_PRIVILEGES, editableFields } from "./edit";
 import { MediaPicture } from "./MediaPicture";
 import {
   neighbourSearch,
@@ -76,7 +82,13 @@ import {
   typedRelationsQuery,
 } from "./queries";
 import { ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
-import { formatCompare, fromLibrary, type PostSearch, parseCompare } from "./search";
+import {
+  formatCompare,
+  fromLibrary,
+  type PostSearch,
+  parseCompare,
+  placeInList,
+} from "./search";
 import { UsedIn } from "./UsedIn";
 
 // The URLs of the API, which may be relative to the site: resolved against
@@ -517,6 +529,28 @@ function CardParts({
   const { hidden, reveal } = useNsfwHidden(post);
   const namesHidden = useNsfwNamesHidden(post);
   const canShare = useCanShareLinks(post);
+  const can = usePrivileges();
+  const canEditTags = can?.(EDIT_PRIVILEGES.tags) ?? false;
+  const canEdit =
+    editableFields(can).length > 0 || (can?.(DOCUMENT_EDIT_PRIVILEGE) ?? false);
+  // what the editor saved, told once: a reload doesn't say it again
+  const saved = useLocation({ select: (one) => one.state.saved });
+  const [savedNotice, setSavedNotice] = useState<{
+    postId: number;
+    text: string;
+  } | null>(null);
+  useEffect(() => {
+    if (saved) {
+      setSavedNotice({ postId: id, text: saved });
+      navigate({
+        to: "/posts/$id",
+        params: { id: param },
+        search: (now) => now,
+        replace: true,
+        resetScroll: false,
+      });
+    }
+  }, [saved, id, param, navigate]);
   const [exportOpen, setExportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [lightbox, setLightbox] = useState<{
@@ -805,6 +839,11 @@ function CardParts({
             </div>
           ) : null}
         </div>
+        {savedNotice?.postId === id ? (
+          <p role="status" className="rounded-md border bg-card px-2.5 py-1.5">
+            {savedNotice.text}
+          </p>
+        ) : null}
         {mainContent}
       </section>
 
@@ -853,6 +892,19 @@ function CardParts({
                   onClick={() => setExportOpen(true)}
                 >
                   Export…
+                </Button>
+              ) : undefined
+            }
+            edit={
+              canEdit ? (
+                <Button asChild variant="outline" className={secondaryBtn}>
+                  <Link
+                    to="/posts/$id/edit"
+                    params={{ id: param }}
+                    search={placeInList(search)}
+                  >
+                    Edit
+                  </Link>
                 </Button>
               ) : undefined
             }
@@ -920,7 +972,21 @@ function CardParts({
           ) : null}
         </div>
         <div className="flex flex-col gap-2 border-border border-t py-2.5">
-          <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold text-[13px] text-foreground">Tags</h2>
+            {canEditTags ? (
+              <Link
+                to="/posts/$id/edit"
+                params={{ id: param }}
+                search={{ ...placeInList(search), tab: "details" }}
+                state={{ focusTags: true }}
+                aria-label="Edit tags"
+                className="inline-flex min-h-10 items-center text-link underline-offset-4 hover:underline md:min-h-0"
+              >
+                Edit
+              </Link>
+            ) : null}
+          </div>
           <TagGroups
             tags={post.tags ?? []}
             to={section.to}

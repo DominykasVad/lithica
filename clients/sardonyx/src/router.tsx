@@ -13,7 +13,7 @@ import { CARDS_SECTION, LIBRARY_SECTION, LOREBOOKS_SECTION } from "./app/section
 import { Library } from "./library/Library";
 import { PostsRedirect } from "./library/PostsRedirect";
 import { validateLibrarySearch } from "./library/search";
-import { validatePostSearch } from "./post/search";
+import { validateEditSearch, validatePostSearch } from "./post/search";
 import { validateTagsSearch } from "./tags/search";
 
 const rootRoute = createRootRoute({
@@ -132,6 +132,13 @@ export const postRoute = createRoute({
   component: lazyRouteComponent(() => import("./post/PostPage"), "PostPage"),
 });
 
+export const editCardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/posts/$id/edit",
+  validateSearch: validateEditSearch,
+  component: lazyRouteComponent(() => import("./card/EditCardPage"), "EditCardPage"),
+});
+
 export const uploadRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/upload",
@@ -158,6 +165,7 @@ export const routeTree = rootRoute.addChildren([
   lorebooksRoute,
   postsRoute,
   postRoute,
+  editCardRoute,
   uploadRoute,
   tagsRoute,
 ]);
@@ -197,5 +205,12 @@ export const router = makeRouter();
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
+  }
+  // what one page tells the next, in the history entry it makes
+  interface HistoryState {
+    /** the card page: what the editor has just saved */
+    saved?: string;
+    /** the card editor: start in the field of tags */
+    focusTags?: boolean;
   }
 }

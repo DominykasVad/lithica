@@ -351,6 +351,25 @@ function Greetings({ card }: { card: Card | CardVersion }) {
   );
 }
 
+/** Example messages, dialogue by dialogue. */
+export function Dialogues({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {examples(text).map((dialogue, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the dialogues in order
+        <div key={i} className="flex flex-col gap-1">
+          {/* the marker the card splits them with, shown as it is written */}
+          <span className="font-mono text-muted-foreground text-xs">{"<START>"}</span>
+          <CardText
+            text={dialogue}
+            className="rounded-md bg-card px-4 py-3 text-base leading-relaxed md:text-sm md:leading-relaxed"
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Examples({ text }: { text: string }) {
   const mode = useCurrentTextMode();
   if (mode === "source") {
@@ -365,19 +384,7 @@ function Examples({ text }: { text: string }) {
   }
   return (
     <Section title="Example messages">
-      <div className="flex flex-col gap-3">
-        {examples(text).map((dialogue, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the dialogues in order
-          <div key={i} className="flex flex-col gap-1">
-            {/* the marker the card splits them with, shown as it is written */}
-            <span className="font-mono text-muted-foreground text-xs">{"<START>"}</span>
-            <CardText
-              text={dialogue}
-              className="rounded-md bg-card px-4 py-3 text-base leading-relaxed md:text-sm md:leading-relaxed"
-            />
-          </div>
-        ))}
-      </div>
+      <Dialogues text={text} />
     </Section>
   );
 }
