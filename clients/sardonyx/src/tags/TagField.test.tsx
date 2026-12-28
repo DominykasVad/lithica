@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -299,5 +306,62 @@ describe("TagField clouds mode", () => {
       "gamma",
       "delta",
     ]);
+  });
+
+  it("leaves Enter, space and comma to the input method while composing", async () => {
+    const onSubmit = vi.fn();
+    renderField({ initial: "coastal", onSubmit });
+    const user = userEvent.setup();
+    const input = screen.getByRole("combobox", { name: "Tags" });
+    await user.type(input, "nihon");
+
+    for (const key of ["Enter", " ", ","]) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      });
+      input.dispatchEvent(event);
+      expect(event.defaultPrevented, `isComposing ${key}`).toBe(false);
+    }
+
+    // Still in the input, not turned into a cloud
+    expect(input).toHaveValue("nihon");
+    expect(
+      within(screen.getByRole("list", { name: "Selected tags" })).getAllByRole(
+        "listitem",
+      ),
+    ).toHaveLength(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("defers turning typed text into a cloud on pointer blur until after release", async () => {
+    renderField({ initial: "coastal" });
+    const user = userEvent.setup();
+    const input = screen.getByRole("combobox", { name: "Tags" });
+    await user.type(input, "harbor");
+
+    // Pointer press blurs the input without creating a cloud yet (no layout shift)
+    fireEvent(window, new Event("pointerdown"));
+    act(() => input.blur());
+    expect(input).toHaveValue("harbor");
+    expect(
+      within(screen.getByRole("list", { name: "Selected tags" })).getAllByRole(
+        "listitem",
+      ),
+    ).toHaveLength(1);
+    expect(screen.getByTestId("value")).toHaveTextContent("coastal harbor");
+
+    // After pointer release and click tick, the cloud is created
+    fireEvent(window, new Event("pointerup"));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "Selected tags" })).getAllByRole(
+          "listitem",
+        ),
+      ).toHaveLength(2),
+    );
+    expect(input).toHaveValue("");
   });
 });

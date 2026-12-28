@@ -652,6 +652,28 @@ test.describe("media picture fit, full size and mobile fields", () => {
     await expect(form).toBeHidden();
     await expect(page.getByRole("link", { name: /^e2e_tf_added \d+$/ })).toBeVisible();
 
+    // Long half-typed tag + pointer press/release on Save must not lose the click
+    const longHalfTyped = "e2e_tf_long_half_typed_tag_that_wraps_to_a_new_line";
+    await page.getByRole("button", { name: /^Edit/ }).click();
+    await expect(form).toBeVisible();
+    await form.getByRole("combobox", { name: "Tags" }).fill(longHalfTyped);
+    const saveBtn = form.getByRole("button", { name: "Save" });
+    await saveBtn.scrollIntoViewIfNeeded();
+    const saveBox = await saveBtn.boundingBox();
+    expect(saveBox).toBeTruthy();
+    if (saveBox) {
+      await page.mouse.move(
+        saveBox.x + saveBox.width / 2,
+        saveBox.y + saveBox.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.up();
+    }
+    await expect(form).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^${longHalfTyped} \\d+$`) }),
+    ).toBeVisible();
+
     // Restore original tags so re-runs stay idempotent
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: /^Edit/ }).click();
@@ -665,9 +687,54 @@ test.describe("media picture fit, full size and mobile fields", () => {
       expect(desktopBox.height).toBeLessThanOrEqual(28);
     }
     await desktopRemove.click();
+    await form.getByRole("button", { name: `Remove ${longHalfTyped}` }).click();
     await form.getByRole("combobox", { name: "Tags" }).fill("e2e_tf_00");
     await form.getByRole("combobox", { name: "Tags" }).press("Enter");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form).toBeHidden();
+
+    // Same long half-typed tag saved by mouse.down()/mouse.up() in the card editor
+    const cardBuf = pngCard(
+      v3Card({
+        name: "Tag Field Half-Typed Card",
+        creator: "e2e_tf_card",
+        tags: ["e2e_tf_card_tag"],
+      }),
+      9509,
+    );
+    const cardUpload = await api(request, "POST", "/posts", {
+      user: ADMIN,
+      multipart: {
+        metadata: JSON.stringify({ safety: "safe", tags: ["e2e_tf_card_tag"] }),
+        content: {
+          name: "e2e-tag-field-card.png",
+          mimeType: "image/png",
+          buffer: cardBuf,
+        },
+      },
+    });
+    const cardId =
+      cardUpload.status === 200
+        ? (cardUpload.body.id as number)
+        : await postId(request, "e2e_tf_card_tag kind:card");
+    const cardHalfTyped = `e2e_tf_card_long_half_typed_${Date.now()}`;
+    await page.goto(`/posts/${cardId}/edit?tab=details`);
+    await page.getByRole("combobox", { name: "Tags" }).fill(cardHalfTyped);
+    const cardSave = page.getByRole("button", { name: "Save" });
+    await cardSave.scrollIntoViewIfNeeded();
+    const cardSaveBox = await cardSave.boundingBox();
+    expect(cardSaveBox).toBeTruthy();
+    if (cardSaveBox) {
+      await page.mouse.move(
+        cardSaveBox.x + cardSaveBox.width / 2,
+        cardSaveBox.y + cardSaveBox.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.up();
+    }
+    await expect(page).toHaveURL(new RegExp(`/posts/${cardId}$`));
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^${cardHalfTyped} \\d+$`) }),
+    ).toBeVisible();
   });
 });

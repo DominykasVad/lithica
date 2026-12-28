@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -125,8 +126,47 @@ export function TagField({
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pointerDownRef = useRef(false);
+  const pendingBlurCommitRef = useRef(false);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitPendingRef = useRef<() => void>(() => {});
   // After removing a cloud, focus the next remove button, or the input if none left.
   const focusAfterRemove = useRef<{ nextTag: string | null } | null>(null);
+
+  useEffect(() => {
+    const onPointerDown = () => {
+      pointerDownRef.current = true;
+    };
+    const onPointerRelease = () => {
+      pointerDownRef.current = false;
+      if (!pendingBlurCommitRef.current) {
+        return;
+      }
+      pendingBlurCommitRef.current = false;
+      if (blurTimerRef.current !== null) {
+        clearTimeout(blurTimerRef.current);
+      }
+      // Wait until after the release's click event has dispatched so
+      // converting typed text to a cloud never shifts a button out from
+      // under the pointer between press and release.
+      blurTimerRef.current = setTimeout(() => {
+        blurTimerRef.current = null;
+        commitPendingRef.current();
+      }, 0);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerRelease, true);
+    window.addEventListener("pointercancel", onPointerRelease, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerRelease, true);
+      window.removeEventListener("pointercancel", onPointerRelease, true);
+      if (blurTimerRef.current !== null) {
+        clearTimeout(blurTimerRef.current);
+        blurTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!focusAfterRemove.current) {
@@ -276,6 +316,11 @@ export function TagField({
     if (nextMode === mode) {
       return;
     }
+    pendingBlurCommitRef.current = false;
+    if (blurTimerRef.current !== null) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
     if (nextMode === "clouds") {
       // Re-parse the current text value into clouds.
       const parsed = parseTags(value);
@@ -299,10 +344,10 @@ export function TagField({
     setMode(nextMode);
   };
 
-  const handleInputChange = (raw: string) => {
+  const handleInputChange = (raw: string, composing: boolean) => {
     setDismissed(false);
     setActive(-1);
-    if (/[\s,]/.test(raw)) {
+    if (!composing && /[\s,]/.test(raw)) {
       const endsWithSep = /[\s,]$/.test(raw);
       const parts = raw.split(/[\s,]+/);
       if (endsWithSep) {
@@ -330,6 +375,9 @@ export function TagField({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
     if (event.key === "Enter") {
       // Enter never submits the enclosing form.
       event.preventDefault();
@@ -379,12 +427,31 @@ export function TagField({
     }
   };
 
+  commitPendingRef.current = () => {
+    if (document.activeElement !== inputRef.current && trimmedInput !== "") {
+      addNames(splitNames(trimmedInput), "");
+    }
+  };
+
+  const handleFocus = () => {
+    pendingBlurCommitRef.current = false;
+    if (blurTimerRef.current !== null) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+  };
+
   const handleBlur = () => {
     setDismissed(true);
     setActive(-1);
-    if (trimmedInput !== "") {
-      addNames(splitNames(trimmedInput), "");
+    if (trimmedInput === "") {
+      return;
     }
+    if (pointerDownRef.current) {
+      pendingBlurCommitRef.current = true;
+      return;
+    }
+    addNames(splitNames(trimmedInput), "");
   };
 
   return (
@@ -507,9 +574,15 @@ export function TagField({
                   autoComplete="off"
                   spellCheck={false}
                   value={inputText}
-                  onChange={(event) => handleInputChange(event.target.value)}
+                  onChange={(event) =>
+                    handleInputChange(
+                      event.target.value,
+                      Boolean((event.nativeEvent as InputEvent).isComposing),
+                    )
+                  }
                   onPaste={handlePaste}
                   onKeyDown={handleKeyDown}
+                  onFocus={handleFocus}
                   onBlur={handleBlur}
                   placeholder={committed.length === 0 ? placeholder : undefined}
                   className="h-10 w-full min-w-0 bg-transparent font-mono text-base text-foreground outline-none md:h-6 md:text-xs"
