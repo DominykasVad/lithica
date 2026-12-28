@@ -24,6 +24,7 @@ from lithica.func import (
     posts,
     share_links,
     site_settings,
+    tags,
     visibility,
 )
 from lithica.func.content import Content
@@ -330,6 +331,18 @@ def _get_or_create_export_link(
     return f"{domain}/share/{share_links.derive_token(existing.salt)}"
 
 
+def _exported_tags(post: model.Post, creator: str) -> list[str]:
+    """
+    The post's tags as an exported card has them, in the order the API gives
+    them. The creator's tag is left out: the card has a field for the creator.
+    """
+    return [
+        tag.names[0].name.replace("_", " ")
+        for tag in tags.sort_tags(post.tags)
+        if creator not in {name.name.lower() for name in tag.names}
+    ]
+
+
 def export_card(
     post: model.Post,
     user: model.User,
@@ -393,6 +406,9 @@ def export_card(
 
     work_doc = deepcopy(document.data)
     fields = card_format.fields_of(work_doc["spec"], work_doc["card"])
+    card_tags = _exported_tags(
+        post, card_format.creator_tag(work_doc["spec"], work_doc["card"])
+    )
     wants_v3 = chosen_spec in ("v3", "v3+v2")
     wants_v2 = chosen_spec in ("v2", "v3+v2")
 
@@ -537,6 +553,7 @@ def export_card(
                 creation_time=post.creation_time,
                 modification_time=document.update_time,
                 books=books,
+                tags=card_tags,
                 assets=built_assets if wants_v3 else [],
             )
             v2_card = export_data.to_v2(v3_card) if wants_v2 else None
