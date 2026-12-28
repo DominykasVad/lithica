@@ -1997,7 +1997,17 @@ export interface paths {
          *     - privileges are too low (403)
          */
         get: operations["get_lorebook"];
-        put?: never;
+        /**
+         * Save an edited lorebook
+         * @description Save an edit of a lorebook as at most one new document version.
+         *
+         *     `version` (the current document version; stale gives 409) and `book`
+         *     (the whole raw book, as `data.book` of `GET /post/{id}/document`) are
+         *     required. Sent data is stored unchanged or refused (embedded base64 data
+         *     URIs, NUL and lone surrogates are ValidationError). The book's spec
+         *     stays unchanged, and identical data creates no new version.
+         */
+        put: operations["update_lorebook"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7554,6 +7564,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LorebookAnswer"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_lorebook: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+                /** @description Comma-separated names of the fields to return. All fields are returned when it is absent. */
+                fields?: string | null;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    version: number;
+                    book: {
+                        [key: string]: unknown;
+                    };
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpdated"];
                 };
             };
             /** @description The request was refused. */

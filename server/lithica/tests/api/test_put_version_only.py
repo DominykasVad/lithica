@@ -102,6 +102,20 @@ def _make_card_document() -> tuple[str, Any]:
     return "/modules/cards/post/%d" % post.post_id, document
 
 
+def _make_lorebook_document() -> tuple[str, Any]:
+    from lithica.modules.cards import data_creation
+
+    post, _ = data_creation.create_lorebook(
+        {"name": "Walker book", "entries": []},
+        "v3",
+        _walker(),
+        data_creation.Options(safety="safe"),
+    )
+    document = db.session.get(model.PostDocument, post.post_id)
+    assert document is not None
+    return "/modules/cards/lorebook/%d" % post.post_id, document
+
+
 def _make_external_ids() -> tuple[str, Any]:
     path, post = _make_post()
     return path + "/external-ids", post
@@ -281,6 +295,10 @@ RESOURCES: dict[str, Entry] = {
     "/site-settings": Entry(_make_site_settings, {"values": {}}),
     "/modules/cards/post/{post_id}": Entry(
         _make_card_document, change={"card": CARD_DOCUMENT_EDIT}
+    ),
+    "/modules/cards/lorebook/{post_id}": Entry(
+        _make_lorebook_document,
+        {"book": {"name": "Walker book edited", "entries": []}},
     ),
     "/modules/cards/post/{post_id}/file": Entry(
         _make_card_file,

@@ -795,3 +795,202 @@ def test_creator_tag_follows_creator_and_preserves_other_tags(
         )
     )
     assert after_empty_snapshots == initial_snapshots + 2
+
+
+def _put_lorebook(
+    client: ApiClient,
+    post_id: int | str,
+    body: dict[str, object],
+    *,
+    user: model.User | None = None,
+    headers: dict[str, str] | None = None,
+    fields: str | None = None,
+) -> httpx2.Response:
+    path = f"/modules/cards/lorebook/{post_id}"
+    if fields is not None:
+        path += f"?fields={fields}"
+    return client.put(path, user=user, headers=headers, body=body)
+
+
+def test_lorebook_edit_basics_and_linking_cards_see_edit(
+    site: Callable[[list[str]], ApiClient], user: model.User
+) -> None:
+    client = site(["cards"])
+    book_id = ok(
+        client.post(
+            "/modules/cards/lorebooks",
+            user=user,
+            body={
+                "book": {
+                    "name": "World V2",
+                    "description": "Old",
+                    "entries": [
+                        {
+                            "keys": ["city"],
+                            "content": "Old city",
+                            "enabled": True,
+                            "insertion_order": 1,
+                        }
+                    ],
+                },
+                "spec": "v2",
+                "safety": "safe",
+            },
+        )
+    )["post"]["id"]
+    card1_data = cards.v3_card(name="Card One")
+    card1_data["data"].pop("character_book", None)
+    card2_data = cards.v3_card(name="Card Two")
+    card2_data["data"].pop("character_book", None)
+    card1 = _create_card(client, user, card1_data, lorebooks=[book_id])
+    card2 = _create_card(client, user, card2_data, lorebooks=[book_id])
+
+    doc = ok(client.get(f"/post/{book_id}/document", user=user))
+    assert doc["data"]["spec"] == "card_v2"
+
+    # No change -> changed is False, no new version
+    same = ok(
+        _put_lorebook(
+            client, book_id, {"version": 0, "book": doc["data"]["book"]}, user=user
+        )
+    )
+    assert same["version"] == 0 and same["changed"] is False
+
+    # Edit book, preserving unknown fields/extensions and keeping spec v2
+    edited_book = deepcopy(doc["data"]["book"])
+    edited_book["name"] = "World Renamed"
+    edited_book["extensions"] = {"custom": True}
+    edited_book["extra_field"] = 42
+    edited_book["entries"].append(
+        {
+            "keys": ["forest"],
+            "content": "Deep woods",
+            "enabled": True,
+            "insertion_order": 2,
+        }
+    )
+    res = ok(
+        _put_lorebook(
+            client,
+            book_id,
+            {"version": 0, "book": edited_book},
+            user=user,
+            fields="id,lorebook",
+        )
+    )
+    assert res["version"] == 1 and res["changed"] is True
+    assert set(res["post"]) == {"id", "lorebook"}
+    assert res["post"]["lorebook"] == {"name": "World Renamed", "entryCount": 2}
+    assert documents.get_version(posts.get_post_by_id(book_id), 1).note == "Edited."
+
+    stored_doc = ok(client.get(f"/post/{book_id}/document", user=user))
+    assert stored_doc["data"]["spec"] == "card_v2"
+    assert stored_doc["data"]["book"] == edited_book
+
+    # Every linking card sees the updated lorebook name, count, and entries
+    for cid in (card1, card2):
+        view = ok(client.get(f"/modules/cards/post/{cid}", user=user))
+        assert view["lorebooks"] == [
+            {"id": book_id, "name": "World Renamed", "entryCount": 2}
+        ]
+        assert len(view["lorebook"]["entries"]) == 2
+        assert view["lorebook"]["entries"][1]["content"] == "Deep woods"
+
+    # Stale version -> 409 IntegrityError
+    stale = _put_lorebook(
+        client, book_id, {"version": 0, "book": edited_book}, user=user
+    )
+    assert stale.status_code == 409
+    assert_error(stale, errors.IntegrityError)
+
+
+def test_lorebook_refusals_privileges_and_nsfw_login(
+    site: Callable[[list[str]], ApiClient], user: model.User
+) -> None:
+    client = site(["cards"])
+    safe_book = _create_lorebook(client, user, "Safe Book")
+    nsfw_book = _create_lorebook(client, user, "NSFW Book", tags=["nsfw"])
+    card_id = _create_card(client, user, cards.v3_card(name="Not A Book"))
+
+    # Missing book parameter
+    assert_error(
+        _put_lorebook(client, safe_book, {"version": 0}, user=user),
+        errors.MissingRequiredParameterError,
+    )
+
+    # Base64 data URI and NUL refused
+    err = assert_error(
+        _put_lorebook(
+            client,
+            safe_book,
+            {
+                "version": 0,
+                "book": {"name": "Bad", "description": "data:image/png;base64,AAAA"},
+            },
+            user=user,
+        ),
+        errors.ValidationError,
+    )
+    assert "base64" in err["description"]
+    err = assert_error(
+        _put_lorebook(
+            client,
+            safe_book,
+            {"version": 0, "book": {"name": "Bad\x00Name", "entries": []}},
+            user=user,
+        ),
+        errors.ValidationError,
+    )
+    assert "NUL" in err["description"]
+
+    # Non-lorebook and missing -> 404 LorebookNotFoundError
+    for bad_id in (999999, card_id):
+        resp = _put_lorebook(
+            client,
+            bad_id,
+            {"version": 0, "book": {"name": "X", "entries": []}},
+            user=user,
+        )
+        assert resp.status_code == 404
+
+    # App tokens: read refused, write allowed
+    read_headers = _app_token_headers(user, ["read"])
+    write_headers = _app_token_headers(user, ["write"])
+    assert_error(
+        _put_lorebook(
+            client,
+            safe_book,
+            {"version": 0, "book": {"name": "Updated", "entries": []}},
+            headers=read_headers,
+        ),
+        errors.AuthError,
+    )
+    res = ok(
+        _put_lorebook(
+            client,
+            safe_book,
+            {"version": 0, "book": {"name": "Updated", "entries": []}},
+            headers=write_headers,
+        )
+    )
+    assert res["version"] == 1 and res["changed"] is True
+
+    # nsfw-login: anonymous visitor learns nothing
+    config.config["visibility"] = "nsfw-login"
+    for target_id in (999999, nsfw_book, safe_book):
+        resp = _put_lorebook(
+            client,
+            target_id,
+            {"version": 0, "book": {"name": "Probe", "entries": []}},
+        )
+        assert resp.status_code == 403
+        assert_error(resp, errors.AuthError)
+
+    config.config["privileges"]["posts:edit:document"] = "anonymous"
+    for target_id in (999999, nsfw_book):
+        resp = _put_lorebook(
+            client,
+            target_id,
+            {"version": 0, "book": {"name": "Probe", "entries": []}},
+        )
+        assert resp.status_code == 404

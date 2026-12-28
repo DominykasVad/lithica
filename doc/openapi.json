@@ -8620,6 +8620,112 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Save an edited lorebook",
+        "description": "Save an edit of a lorebook as at most one new document version.\n\n`version` (the current document version; stale gives 409) and `book`\n(the whole raw book, as `data.book` of `GET /post/{id}/document`) are\nrequired. Sent data is stored unchanged or refused (embedded base64 data\nURIs, NUL and lone surrogates are ValidationError). The book's spec\nstays unchanged, and identical data creates no new version.",
+        "operationId": "update_lorebook",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated names of the fields to return. All fields are returned when it is absent.",
+              "title": "Fields"
+            },
+            "description": "Comma-separated names of the fields to return. All fields are returned when it is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpdated"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "book": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "note": {
+                    "maxLength": 256,
+                    "type": "string"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "version",
+                  "book"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/modules/cards/lorebook/{post_id}/document-version/{number}": {

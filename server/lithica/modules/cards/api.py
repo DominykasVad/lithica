@@ -169,8 +169,7 @@ class LorebookDocumentVersion(resources.Resource):
     lorebook: LorebookVersion
 
 
-class LorebookNotFoundError(errors.NotFoundError):
-    pass
+LorebookNotFoundError = editing.LorebookNotFoundError
 
 
 class ArchivedLink(resources.Resource):
@@ -664,6 +663,54 @@ def get_lorebook(
         "entryCount": len(book["entries"]),
         "lorebook": book,
         "cardIds": card_ids,
+    }
+
+
+class LorebookUpdate(RequestModel):
+    version: Int = required()
+    book: registry.Payload = required()
+    note: Annotated[str, Field(max_length=256)] = optional()
+
+
+@cards.put(
+    "/lorebook/{post_id}",
+    operation_id="update_lorebook",
+    response_model=DocumentUpdated,
+    openapi_extra=request_body(LorebookUpdate),
+    summary="Save an edited lorebook",
+)
+def update_lorebook(
+    post_id: str,
+    auth_user: Annotated[model.User, Depends(require("posts:edit:document"))],
+    fields: Annotated[list[str], Depends(fields_of(posts.PostSerializer))],
+    body: Annotated[LorebookUpdate, Depends(read_body(LorebookUpdate))],
+) -> dict[str, Any]:
+    """Save an edit of a lorebook as at most one new document version.
+
+    `version` (the current document version; stale gives 409) and `book`
+    (the whole raw book, as `data.book` of `GET /post/{id}/document`) are
+    required. Sent data is stored unchanged or refused (embedded base64 data
+    URIs, NUL and lone surrogates are ValidationError). The book's spec
+    stays unchanged, and identical data creates no new version.
+    """
+    try:
+        post = _post(post_id)
+    except posts.PostNotFoundError:
+        raise LorebookNotFoundError("Lorebook not found.") from None
+    version = body.require("version")
+    book = body.require("book")
+    doc_version, changed = editing.update_lorebook(
+        post,
+        version,
+        auth_user,
+        book=book,
+        note=body.note if body.has("note") else "Edited.",
+    )
+    db.session.commit()
+    return {
+        "post": posts.serialize_post(post, auth_user, fields),
+        "version": doc_version,
+        "changed": changed,
     }
 
 

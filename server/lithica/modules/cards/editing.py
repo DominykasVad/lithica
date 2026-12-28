@@ -14,6 +14,10 @@ _MISSING = object()
 _CREATOR_CATEGORY = "creator"
 
 
+class LorebookNotFoundError(errors.NotFoundError):
+    pass
+
+
 def _check_string(value: str, what: str, *, allow_data_uri: bool = False) -> None:
     if "\x00" in value:
         raise errors.ValidationError(f"{what} cannot contain NUL characters.")
@@ -236,4 +240,31 @@ def update_card(
     documents.write(post, new_data, based_on, actor, note)
     if has_card and document.version != before:
         _sync_creator_tag(post, old_creator, new_creator, actor)
+    return document.version, document.version != before
+
+
+def update_lorebook(
+    post: model.Post,
+    based_on: int,
+    user: model.User,
+    *,
+    book: registry.Payload,
+    note: str,
+) -> tuple[int, bool]:
+    check_note(note)
+    if post.kind != "lorebook":
+        raise LorebookNotFoundError("Lorebook not found.")
+    try:
+        document = documents.get(post, lock=True)
+    except documents.DocumentNotFoundError:
+        raise LorebookNotFoundError("Lorebook not found.") from None
+    db.session.refresh(post, ["kind"])
+    if post.kind != "lorebook" or document.kind != "lorebook":
+        raise LorebookNotFoundError("Lorebook not found.")
+    versions.verify_version(document, based_on)
+    check_storable(book, "Lorebook")
+    new_data = {"spec": document.data["spec"], "book": book}
+    before = document.version
+    actor = None if user.rank == model.User.RANK_ANONYMOUS else user
+    documents.write(post, new_data, based_on, actor, note)
     return document.version, document.version != before
