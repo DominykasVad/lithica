@@ -1,0 +1,247 @@
+"""Card document writes keep avatar-of and text-referenced embedded-in relations."""
+
+from collections.abc import Callable
+from copy import deepcopy
+
+import pytest
+import sqlalchemy as sa
+
+from lithica import config, db, model
+from lithica.func import documents, post_metadata, posts
+from lithica.modules.cards.model import CardImage
+from lithica.tests.api.http import ok
+from lithica.tests.conftest import ApiClient
+from lithica.tests.modules import cards
+
+
+@pytest.fixture(autouse=True)
+def privileges(site: Callable[[list[str]], ApiClient]) -> None:
+    config.config["privileges"].update(
+        {
+            "posts:edit:document": "regular",
+            "posts:edit:typed_relations": "regular",
+            "posts:edit:external_ids": "regular",
+            "uploads:create": "regular",
+        }
+    )
+
+
+def _upload_media(client: ApiClient, user: model.User, size: int = 40) -> int:
+    return ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={"safety": "safe"},
+            files={"content": cards.picture(size)},
+        )
+    )["id"]
+
+
+def _relations(card_id: int) -> set[tuple[int, str]]:
+    return {
+        (row.from_post_id, row.type)
+        for row in db.session.scalars(
+            sa.select(model.PostTypedRelation).where(
+                model.PostTypedRelation.to_post_id == card_id
+            )
+        )
+    }
+
+
+def test_create_from_data_adds_embedded_in_for_text_references(
+    site: Callable[[list[str]], ApiClient], user: model.User
+) -> None:
+    client = site(["cards"])
+    pic1 = _upload_media(client, user, 41)
+    pic2 = _upload_media(client, user, 42)
+    other_card = ok(
+        client.post(
+            "/modules/cards/cards",
+            user=user,
+            body={"card": cards.v3_card(name="Other"), "safety": "safe"},
+        )
+    )["post"]["id"]
+
+    card_data = cards.v3_card(
+        name="With Refs",
+        first_mes=(
+            f"![one](lithica:post/{pic1}) "
+            f"![missing](lithica:post/999999) "
+            f"![huge](lithica:post/99999999999999999) "
+            f"![not-media](lithica:post/{other_card})"
+        ),
+    )
+    created = ok(
+        client.post(
+            "/modules/cards/cards",
+            user=user,
+            body={
+                "card": card_data,
+                "safety": "safe",
+                "images": [{"role": "avatar", "postId": pic2}],
+            },
+        )
+    )
+    card_id = created["post"]["id"]
+    assert _relations(card_id) == {(pic1, "embedded-in"), (pic2, "avatar-of")}
+
+
+def test_existing_typed_relation_not_duplicated_as_embedded_in(
+    site: Callable[[list[str]], ApiClient], user: model.User
+) -> None:
+    client = site(["cards"])
+    avatar_id = _upload_media(client, user, 43)
+    gallery_id = _upload_media(client, user, 44)
+
+    card_data = cards.v3_card(
+        name="Already Related",
+        description=f"![a](lithica:post/{avatar_id}) ![g](lithica:post/{gallery_id})",
+    )
+    card_id = ok(
+        client.post(
+            "/modules/cards/cards",
+            user=user,
+            body={
+                "card": card_data,
+                "safety": "safe",
+                "images": [
+                    {"role": "avatar", "postId": avatar_id},
+                    {"role": "gallery", "postId": gallery_id},
+                ],
+            },
+        )
+    )["post"]["id"]
+    assert _relations(card_id) == {(avatar_id, "avatar-of"), (gallery_id, "gallery-of")}
+
+
+def test_update_and_restore_sync_embedded_in_and_avatar_relations(
+    site: Callable[[list[str]], ApiClient], user: model.User
+) -> None:
+    client = site(["cards"])
+    avatar_id = _upload_media(client, user, 45)
+    pic_a = _upload_media(client, user, 46)
+    pic_b = _upload_media(client, user, 47)
+    handmade = _upload_media(client, user, 48)
+    file_img = _upload_media(client, user, 49)
+
+    card_v0 = cards.v3_card(
+        name="Sync Card",
+        first_mes=f"![a](lithica:post/{pic_a}) ![f](lithica:post/{file_img})",
+    )
+    card_id = ok(
+        client.post(
+            "/modules/cards/cards",
+            user=user,
+            body={
+                "card": card_v0,
+                "safety": "safe",
+                "externalIds": [{"host": "test", "id": "sync-1"}],
+                "images": [{"role": "avatar", "postId": avatar_id}],
+            },
+        )
+    )["post"]["id"]
+
+    # Add a hand-made embedded-in relation and a cards_card_image record.
+    card_post = posts.get_post_by_id(card_id)
+    post_metadata.relate_posts(
+        posts.get_post_by_id(handmade), card_post, "embedded-in", None, user
+    )
+    db.session.add(
+        CardImage(
+            card_post_id=card_id,
+            uri="embeded://assets/file.png",
+            post_id=file_img,
+            type="embedded-in",
+            asset_type="x-test",
+            label=None,
+            position=0,
+        )
+    )
+    db.session.flush()
+
+    assert _relations(card_id) == {
+        (avatar_id, "avatar-of"),
+        (pic_a, "embedded-in"),
+        (file_img, "embedded-in"),
+        (handmade, "embedded-in"),
+    }
+
+    # Update via data_creation: drop pic_a and file_img from text, add pic_b.
+    card_v1 = deepcopy(card_v0)
+    card_v1["data"]["first_mes"] = f"![b](lithica:post/{pic_b})"
+    ok(
+        client.post(
+            "/modules/cards/cards",
+            user=user,
+            body={
+                "card": card_v1,
+                "safety": "safe",
+                "externalIds": [{"host": "test", "id": "sync-1"}],
+                "onExisting": "update",
+                "version": 0,
+            },
+        )
+    )
+    # pic_a removed; file_img (cards_card_image) and handmade stay; pic_b added.
+    assert _relations(card_id) == {
+        (avatar_id, "avatar-of"),
+        (pic_b, "embedded-in"),
+        (file_img, "embedded-in"),
+        (handmade, "embedded-in"),
+    }
+
+    # Delete avatar-of relation manually, then restore version 0.
+    db.session.execute(
+        sa.delete(model.PostTypedRelation).where(
+            model.PostTypedRelation.from_post_id == avatar_id,
+            model.PostTypedRelation.to_post_id == card_id,
+            model.PostTypedRelation.type == "avatar-of",
+        )
+    )
+    db.session.flush()
+    assert (avatar_id, "avatar-of") not in _relations(card_id)
+
+    ok(
+        client.post(
+            f"/post/{card_id}/document-version/0/restore",
+            user=user,
+            body={"version": 1},
+        )
+    )
+    # Restoring v0 brings back avatar-of and pic_a, and drops pic_b.
+    assert _relations(card_id) == {
+        (avatar_id, "avatar-of"),
+        (pic_a, "embedded-in"),
+        (file_img, "embedded-in"),
+        (handmade, "embedded-in"),
+    }
+
+
+def test_relation_limit_skips_without_failing_save(
+    site: Callable[[list[str]], ApiClient],
+    user: model.User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = site(["cards"])
+    pic = _upload_media(client, user, 50)
+    card_id = ok(
+        client.post(
+            "/modules/cards/cards",
+            user=user,
+            body={"card": cards.v3_card(name="Limit"), "safety": "safe"},
+        )
+    )["post"]["id"]
+
+    def fail_limit(*_args: object, **_kwargs: object) -> None:
+        raise post_metadata.InvalidTypedRelationError(
+            "A post may have at most 1000 typed relations."
+        )
+
+    monkeypatch.setattr(post_metadata, "relate_posts", fail_limit)
+    card_post = posts.get_post_by_id(card_id)
+    doc = documents.get(card_post)
+    updated = deepcopy(doc.data)
+    updated["card"]["data"]["description"] = f"![p](lithica:post/{pic})"
+    documents.write(card_post, updated, 0, user, "With ref at limit.")
+    assert documents.get(card_post).version == 1
+    assert _relations(card_id) == set()
