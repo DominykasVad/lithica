@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { cardSite, lorebookSite } from "@/card/fixtures";
+import { CARD, cardSite, lorebookSite } from "@/card/fixtures";
 import { CATEGORIES, POST } from "@/post/fixtures";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
 
@@ -342,6 +342,7 @@ describe("a NSFW card's name and creator", () => {
 
   it("stand behind the click on the post page: heading, tab title, breadcrumb, tags", async () => {
     cardSite({
+      card: { ...CARD, nickname: "Lampkeeper" },
       post: { nsfw: true, tags: [...POST.tags, creatorTag] },
       info: { nsfwHidesNames: true },
     });
@@ -350,6 +351,7 @@ describe("a NSFW card's name and creator", () => {
     const main = within(screen.getByRole("main"));
     expect(main.queryByText(/Mira Vell/)).toBeNull();
     expect(main.queryByText(/Ann Marie/)).toBeNull();
+    expect(main.queryByText(/Nickname|Lampkeeper/)).toBeNull();
     // the tags are there (once the categories are), the creator's not
     expect(await main.findByRole("link", { name: /^coastal/ })).toBeInTheDocument();
     expect(main.queryByRole("link", { name: /ann_marie/ })).toBeNull();
@@ -369,6 +371,7 @@ describe("a NSFW card's name and creator", () => {
       await screen.findByRole("heading", { level: 1, name: "Mira Vell" }),
     ).toBeInTheDocument();
     expect(main.getByRole("link", { name: "Ann Marie" })).toBeInTheDocument();
+    expect(main.getByText("Lampkeeper")).toBeInTheDocument();
     expect(main.getByRole("link", { name: /ann_marie/ })).toBeInTheDocument();
     expect(document.title).toBe("Mira Vell · Sardonyx");
   });

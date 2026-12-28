@@ -214,7 +214,13 @@ test.describe("card lightbox, live listed update and Source code blocks", () => 
       entries: 2,
       description: `Line one {{user}} ${"w".repeat(120)}`,
     });
-    cardData.data.mes_example = rawExamples;
+    Object.assign(cardData.data, {
+      mes_example: rawExamples,
+      nickname: `Nick ${seed}`,
+      alternate_greetings: ["", "Third of the card."],
+      group_only_greetings: ["Hello, all."],
+      extensions: { depth_prompt: { prompt: "Stay dry.", depth: 2, role: "user" } },
+    });
 
     const card1 = await upload(
       request,
@@ -416,7 +422,38 @@ test.describe("card lightbox, live listed update and Source code blocks", () => 
     const fontFamily = await pre.evaluate((el) => getComputedStyle(el).fontFamily);
     expect(fontFamily.toLowerCase()).toMatch(/mono|menlo|consolas|courier/);
 
-    // 6) Arrow key after closing lightbox (focus outside tablist) navigates to the neighbouring card
+    // 6) Greetings by their place in the card, the group-only one last; the
+    // Character's Note under Prompts; the nickname in the details
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.getByRole("tab", { name: "Greetings (3)" }).click();
+      const panel = page.getByRole("tabpanel");
+      const next = panel.getByRole("button", { name: "Next greeting" });
+      await expect(
+        panel.getByRole("heading", { name: "Greeting #1 (Main)" }),
+      ).toBeVisible();
+      await next.click();
+      await expect(panel.getByRole("heading", { name: "Greeting #3" })).toBeVisible();
+      await next.click();
+      await expect(
+        panel.getByRole("heading", { name: "Group greeting #1" }),
+      ).toBeVisible();
+      await expect(panel.getByText("Only in group chats")).toBeVisible();
+      await expect(panel.getByText("Hello, all.")).toBeVisible();
+      expect(await scrollsSideways(page), `${width}px greetings sideways`).toBe(false);
+      await page.getByRole("tab", { name: "Prompts" }).click();
+      await expect(
+        panel.getByRole("heading", { name: "Character's Note" }),
+      ).toBeVisible();
+      await expect(panel.getByText("Depth 2, as user")).toBeVisible();
+      await expect(panel.getByText("Stay dry.")).toBeVisible();
+      expect(await scrollsSideways(page), `${width}px prompts sideways`).toBe(false);
+    }
+    await expect(
+      page.getByRole("complementary", { name: "Details" }).getByText(`Nick ${seed}`),
+    ).toBeVisible();
+
+    // 7) Arrow key after closing lightbox (focus outside tablist) navigates to the neighbouring card
     await page.getByRole("button", { name: "Enlarge the picture" }).focus();
     await page.keyboard.press("ArrowLeft");
     await expect(page).toHaveURL(new RegExp(`/posts/${card2Id}\\?`));

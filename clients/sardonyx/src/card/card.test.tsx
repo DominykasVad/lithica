@@ -88,11 +88,11 @@ describe("the card viewer", () => {
     renderApp("/posts/5?tab=greetings");
     const user = userEvent.setup();
     const panel = await screen.findByRole("tabpanel");
-    expect(panel).toHaveTextContent("First message");
+    expect(panel).toHaveTextContent("Greeting #1 (Main)");
     expect(panel).toHaveTextContent("1 of 3");
     expect(panel).toHaveTextContent("The lamp is already lit.");
     await user.click(screen.getByRole("button", { name: "Next greeting" }));
-    expect(panel).toHaveTextContent("Alternate greeting");
+    expect(panel).toHaveTextContent("Greeting #2");
     expect(panel).toHaveTextContent("2 of 3");
     expect(panel).toHaveTextContent("A knock at four in the morning.");
     await user.click(screen.getByRole("button", { name: "Previous greeting" }));
@@ -100,6 +100,85 @@ describe("the card viewer", () => {
     // the empty alternate greeting is not one
     expect(panel).toHaveTextContent("3 of 3");
     expect(panel).toHaveTextContent("The supply boat is late.");
+  });
+
+  it("names greetings by their place in the card, group-only ones after the others", async () => {
+    cardSite({ card: { ...CARD, groupOnlyGreetings: ["", "Hello, all."] } });
+    renderApp("/posts/5?tab=greetings");
+    const user = userEvent.setup();
+    const panel = await screen.findByRole("tabpanel");
+    const title = () => within(panel).getByRole("heading", { level: 2 }).textContent;
+    expect(screen.getByRole("tab", { name: "Greetings (4)" })).toBeInTheDocument();
+    const next = screen.getByRole("button", { name: "Next greeting" });
+    await user.click(next);
+    expect(title()).toBe("Greeting #2");
+    await user.click(next);
+    // the third is empty: left out, but counted
+    expect(title()).toBe("Greeting #4");
+    expect(panel).toHaveTextContent("3 of 4");
+    expect(panel).not.toHaveTextContent("Only in group chats");
+    await user.click(next);
+    expect(title()).toBe("Group greeting #2");
+    expect(panel).toHaveTextContent("Only in group chats");
+    expect(panel).toHaveTextContent("Hello, all.");
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    await user.click(
+      within(panel).getByRole("button", { name: "Copy Group greeting #2" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe("Hello, all.");
+  });
+
+  it("has a Greetings tab for group-only greetings alone", async () => {
+    cardSite({
+      card: {
+        ...CARD,
+        firstMessage: "",
+        alternateGreetings: [],
+        groupOnlyGreetings: ["Hello, all."],
+      },
+    });
+    renderApp("/posts/5?tab=greetings");
+    const panel = await screen.findByRole("tabpanel");
+    expect(screen.getByRole("tab", { name: "Greetings (1)" })).toBeInTheDocument();
+    expect(panel).toHaveTextContent("Group greeting #1");
+  });
+
+  it("has a Prompts tab for the Character's Note alone, with its depth and role", async () => {
+    const prompt = "Stay dry, {{char}}.";
+    cardSite({
+      card: { ...CARD, characterNote: { prompt, depth: 4, role: "system" } },
+    });
+    renderApp("/posts/5?tab=prompts");
+    const panel = await screen.findByRole("tabpanel");
+    expect(screen.getByRole("tab", { name: "Prompts" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(panel).getAllByRole("heading")).toHaveLength(1);
+    expect(
+      within(panel).getByRole("heading", { name: "Character's Note" }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("Depth 4, as system")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    await user.click(
+      within(panel).getByRole("button", { name: "Copy Character's Note" }),
+    );
+    expect(await navigator.clipboard.readText()).toBe(prompt);
+  });
+
+  it("shows the nickname in the details, only when there is one", async () => {
+    cardSite({ card: { ...CARD, nickname: "Mira" } });
+    const first = renderApp("/posts/5");
+    const details = await screen.findByRole("complementary", { name: "Details" });
+    expect(
+      within(details).getByText("Nickname", { selector: "dt" }).nextElementSibling,
+    ).toHaveTextContent("Mira");
+    first.unmount();
+    cardSite({ card: { ...CARD, nickname: " " } });
+    renderApp("/posts/5");
+    await screen.findByRole("complementary", { name: "Details" });
+    expect(screen.queryByText("Nickname")).toBeNull();
   });
 
   it("splits example messages on <START>, shown as written", async () => {
@@ -609,7 +688,7 @@ describe("the card viewer", () => {
     await user.click(screen.getByRole("tab", { name: "Greetings (3)" }));
     const greetPanel = screen.getByRole("tabpanel");
     await user.click(
-      within(greetPanel).getByRole("button", { name: "Copy First message" }),
+      within(greetPanel).getByRole("button", { name: "Copy Greeting #1 (Main)" }),
     );
     expect(await navigator.clipboard.readText()).toBe(CARD.firstMessage);
 
