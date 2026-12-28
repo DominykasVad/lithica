@@ -24,6 +24,26 @@ def _extensions(value: object) -> dict[str, Any]:
     return cast(dict[str, Any], value) if isinstance(value, dict) else {}
 
 
+def _character_note(fields: dict[str, Any]) -> dict[str, Any] | None:
+    """
+    SillyTavern's Character's Note, None without a text. What is wrong or
+    missing beside the text is SillyTavern's default.
+    """
+    note = _extensions(_extensions(fields.get("extensions")).get("depth_prompt"))
+    prompt = card_format.as_text(note.get("prompt"))
+    if not prompt.strip():
+        return None
+    depth = note.get("depth")
+    if isinstance(depth, float) and depth.is_integer():
+        depth = int(depth)
+    if isinstance(depth, bool) or not isinstance(depth, int) or depth < 0:
+        depth = 4
+    role = note.get("role")
+    if role not in ("system", "user", "assistant"):
+        role = "system"
+    return {"prompt": prompt, "depth": depth, "role": role}
+
+
 def _entry(entry: dict[str, Any]) -> dict[str, Any]:
     identifier = entry.get("id")
     return {
@@ -74,17 +94,20 @@ def normalised(post_id: int, kind: str, payload: dict[str, Any]) -> dict[str, An
         "format": card_format.as_text(payload.get("format")) or None,
         "avatar": None,
         "name": card_format.as_text(fields.get("name")),
+        "nickname": card_format.as_text(fields.get("nickname")),
         "description": card_format.as_text(fields.get("description")),
         "personality": card_format.as_text(fields.get("personality")),
         "scenario": card_format.as_text(fields.get("scenario")),
         "firstMessage": card_format.as_text(fields.get("first_mes")),
         "alternateGreetings": card_format.as_texts(fields.get("alternate_greetings")),
+        "groupOnlyGreetings": card_format.as_texts(fields.get("group_only_greetings")),
         "exampleMessages": card_format.as_text(fields.get("mes_example")),
         "creatorNotes": card_format.as_text(fields.get("creator_notes")),
         "systemPrompt": card_format.as_text(fields.get("system_prompt")),
         "postHistoryInstructions": card_format.as_text(
             fields.get("post_history_instructions")
         ),
+        "characterNote": _character_note(fields),
         "tags": card_format.as_texts(fields.get("tags")),
         "creator": card_format.as_text(fields.get("creator")),
         "characterVersion": card_format.as_text(fields.get("character_version")),

@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CATEGORIES, POST } from "@/post/fixtures";
 import { fakeSite, INFO, renderApp } from "@/test-utils";
-import { FRAME_SANDBOX, HEIGHT_MESSAGE } from "@/text/styled";
+import { FRAME_SANDBOX, HEIGHT_MESSAGE, imageHosts } from "@/text/styled";
 import { buildCardImageMap } from "./CardViewer";
 import { CARD } from "./fixtures";
+import { cardTexts } from "./lorebook";
 
 const NOTES =
   '<div class="sx-test-notes"><style>.sx-test-notes{color:red}</style><b>Made</b> with <img src="https://cdn.example/banner.png"></div>';
@@ -186,6 +187,21 @@ describe("styled card text", () => {
       ),
     );
     expect(frames()).toHaveLength(0);
+  });
+
+  it("asks for the pictures of group-only greetings and the Character's Note too", () => {
+    const texts = {
+      groupOnlyGreetings: ["![all](https://group.example/all.jpg)"],
+      characterNote: {
+        prompt: '<img src="https://note.example/n.png">',
+        depth: 4,
+        role: "system" as const,
+      },
+    };
+    expect(imageHosts(cardTexts(texts), new Map())).toEqual([
+      "group.example",
+      "note.example",
+    ]);
   });
 
   it("loads a card's pictures only when asked, from the hosts it names, for that card only", async () => {

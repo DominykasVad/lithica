@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { greetingName, groupGreetingName } from "@/card/greetings";
+import { notePlacement } from "@/card/lorebook";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import {
@@ -81,6 +83,31 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/** Greetings compared by their place; added and removed ones whole. */
+function greetingSections(
+  oldTexts: string[],
+  newTexts: string[],
+  nameOf: (place: number) => string,
+): React.ReactNode[] {
+  const sections: React.ReactNode[] = [];
+  for (let i = 0; i < Math.max(oldTexts.length, newTexts.length); i++) {
+    const oldText = oldTexts[i];
+    const newText = newTexts[i];
+    if (oldText === newText) {
+      continue;
+    }
+    const change =
+      oldText === undefined ? " (added)" : newText === undefined ? " (removed)" : "";
+    const title = `${nameOf(i)}${change}`;
+    sections.push(
+      <Section key={title} title={title}>
+        <TextDiff oldText={oldText ?? ""} newText={newText ?? ""} />
+      </Section>,
+    );
+  }
+  return sections;
+}
+
 function cardDiffSections(
   oldCard: CardVersion,
   newCard: CardVersion,
@@ -103,6 +130,7 @@ function cardDiffSections(
   // Fields in the viewer's order: header facts, overview, greetings, examples, notes, prompts.
   const textFields: [string, string, string][] = [
     ["Name", oldCard.name ?? "", newCard.name ?? ""],
+    ["Nickname", oldCard.nickname ?? "", newCard.nickname ?? ""],
     ["Creator", oldCard.creator ?? "", newCard.creator ?? ""],
     [
       "Character version",
@@ -113,7 +141,6 @@ function cardDiffSections(
     ["Description", oldCard.description ?? "", newCard.description ?? ""],
     ["Personality", oldCard.personality ?? "", newCard.personality ?? ""],
     ["Scenario", oldCard.scenario ?? "", newCard.scenario ?? ""],
-    ["First message", oldCard.firstMessage ?? "", newCard.firstMessage ?? ""],
   ];
 
   for (const [label, oldVal, newVal] of textFields) {
@@ -126,35 +153,18 @@ function cardDiffSections(
     }
   }
 
-  // Alternate greetings compared by position; added and removed ones whole.
-  const oldAlts = oldCard.alternateGreetings ?? [];
-  const newAlts = newCard.alternateGreetings ?? [];
-  const maxAlts = Math.max(oldAlts.length, newAlts.length);
-  for (let i = 0; i < maxAlts; i++) {
-    const hasOld = i < oldAlts.length;
-    const hasNew = i < newAlts.length;
-    const oldVal = hasOld ? (oldAlts[i] ?? "") : "";
-    const newVal = hasNew ? (newAlts[i] ?? "") : "";
-    if (!hasOld) {
-      sections.push(
-        <Section key={`alt-${i}`} title={`Alternate greeting ${i + 1} (added)`}>
-          <TextDiff oldText="" newText={newVal} />
-        </Section>,
-      );
-    } else if (!hasNew) {
-      sections.push(
-        <Section key={`alt-${i}`} title={`Alternate greeting ${i + 1} (removed)`}>
-          <TextDiff oldText={oldVal} newText="" />
-        </Section>,
-      );
-    } else if (oldVal !== newVal) {
-      sections.push(
-        <Section key={`alt-${i}`} title={`Alternate greeting ${i + 1}`}>
-          <TextDiff oldText={oldVal} newText={newVal} />
-        </Section>,
-      );
-    }
-  }
+  sections.push(
+    ...greetingSections(
+      [oldCard.firstMessage ?? "", ...(oldCard.alternateGreetings ?? [])],
+      [newCard.firstMessage ?? "", ...(newCard.alternateGreetings ?? [])],
+      greetingName,
+    ),
+    ...greetingSections(
+      oldCard.groupOnlyGreetings ?? [],
+      newCard.groupOnlyGreetings ?? [],
+      groupGreetingName,
+    ),
+  );
 
   const afterGreetings: [string, string, string][] = [
     ["Example messages", oldCard.exampleMessages ?? "", newCard.exampleMessages ?? ""],
@@ -175,6 +185,21 @@ function cardDiffSections(
         </Section>,
       );
     }
+  }
+
+  const oldNote = oldCard.characterNote?.prompt ?? "";
+  const newNote = newCard.characterNote?.prompt ?? "";
+  const oldPlacement = notePlacement(oldCard);
+  const newPlacement = notePlacement(newCard);
+  if (oldNote !== newNote || oldPlacement !== newPlacement) {
+    sections.push(
+      <Section key="note" title="Character's Note">
+        {oldNote !== newNote ? <TextDiff oldText={oldNote} newText={newNote} /> : null}
+        {oldPlacement !== newPlacement ? (
+          <TextDiff oldText={oldPlacement} newText={newPlacement} />
+        ) : null}
+      </Section>,
+    );
   }
 
   // Tags as added / removed lists

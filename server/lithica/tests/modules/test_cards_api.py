@@ -9,7 +9,7 @@ import sqlalchemy.event as sa_event
 
 from lithica import config, db, errors, model, openapi, registry
 from lithica.func import posts, tag_categories
-from lithica.modules.cards import api, filename
+from lithica.modules.cards import api, filename, view
 from lithica.modules.cards import card as card_format
 from lithica.tests.api.http import assert_error, assert_fits, ok
 from lithica.tests.modules import cards
@@ -507,15 +507,18 @@ def test_card_of_a_v2_picture(site, user):
         "spec": "v2",
         "format": "png",
         "name": "Ada",
+        "nickname": "",
         "description": "A lighthouse keeper who talks to the sea.",
         "personality": "patient, dry",
         "scenario": "A storm is coming in.",
         "firstMessage": "You made it up the stairs. Tea?",
         "alternateGreetings": ["The door was open.", "Back again?"],
+        "groupOnlyGreetings": [],
         "exampleMessages": "<START>\n{{user}}: hi\n{{char}}: Mind the lamp.",
         "creatorNotes": "Works best with a long context.",
         "systemPrompt": "",
         "postHistoryInstructions": "",
+        "characterNote": None,
         "tags": ["lighthouse", "Slice of Life"],
         "creator": "somebody",
         "characterVersion": "1.2",
@@ -707,6 +710,71 @@ def test_card_that_got_its_types_wrong_is_still_shown(site, user):
     assert entry["keys"] == [] and entry["content"] == ""
     assert entry["enabled"] is None and entry["order"] is None
     assert entry["id"] is None and entry["extensions"] == {}
+
+
+NOTE = {"prompt": "Stay dry.", "depth": 2, "role": "assistant"}
+
+
+@pytest.mark.parametrize("spec", ["v1", "v2", "v3"])
+def test_nickname_group_greetings_and_character_note(site, user, spec):
+    client = site(["cards"])
+    data = {
+        "nickname": "Keeper",
+        "group_only_greetings": ["Hello, all.", "", 3],
+        "extensions": {"depth_prompt": NOTE},
+    }
+    if spec == "v1":
+        upload = cards.png_card({**cards.V1_CARD, **data})
+    elif spec == "v2":
+        upload = cards.png_card(cards.v2_card(**data))
+    else:
+        upload = cards.png_card(cards.v3_card(**data), b"ccv3")
+    shown = _card(client, user, _upload(client, user, upload)["id"])
+    assert_fits(api.Card, shown)
+    assert shown["spec"] == spec
+    assert shown["nickname"] == "Keeper"
+    assert shown["groupOnlyGreetings"] == ["Hello, all.", ""]
+    assert shown["characterNote"] == NOTE
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {"nickname": 5, "group_only_greetings": "hello", "extensions": ["x"]},
+        {"nickname": None, "group_only_greetings": None, "extensions": None},
+        {"extensions": {"depth_prompt": "a text"}},
+        {"extensions": {"depth_prompt": {"depth": 2, "role": "user"}}},
+        {"extensions": {"depth_prompt": {"prompt": ["x"], "depth": 2}}},
+        {"extensions": {"depth_prompt": {"prompt": " \n"}}},
+    ],
+)
+def test_no_nickname_group_greetings_or_character_note(data):
+    shown = view.normalised(1, "card_v1", {"card": {**cards.V1_CARD, **data}})
+    assert shown["nickname"] == ""
+    assert shown["groupOnlyGreetings"] == []
+    assert shown["characterNote"] is None
+
+
+@pytest.mark.parametrize(
+    "given, depth, role",
+    [
+        ({}, 4, "system"),
+        ({"depth": 0, "role": "user"}, 0, "user"),
+        ({"depth": 3.0}, 3, "system"),
+        ({"depth": -1, "role": "narrator"}, 4, "system"),
+        ({"depth": 1.5, "role": 1}, 4, "system"),
+        ({"depth": float("inf"), "role": None}, 4, "system"),
+        ({"depth": True, "role": ["user"]}, 4, "system"),
+        ({"depth": "2", "role": {"user": 1}}, 4, "system"),
+        ({"depth": None}, 4, "system"),
+    ],
+)
+def test_character_note_defaults(given, depth, role):
+    card = cards.v2_card(extensions={"depth_prompt": {"prompt": " Dry. ", **given}})
+    shown = view.normalised(1, "card_v2", {"card": card})
+    assert shown["characterNote"] == {"prompt": " Dry. ", "depth": depth, "role": role}
+    assert type(shown["characterNote"]["depth"]) is int
 
 
 def test_raw_card_stays_available(site, user):

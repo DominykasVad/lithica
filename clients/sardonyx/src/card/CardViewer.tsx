@@ -26,22 +26,33 @@ import { imageHosts } from "@/text/styled";
 import { CardImageLinksTab } from "./CardImageLinksTab";
 import { CardImagesTab, groupImages } from "./CardImagesTab";
 import { EntryRow } from "./EntryRow";
-import { cardTexts, countsOf, formatNumber } from "./lorebook";
+import { greetingName, groupGreetingName } from "./greetings";
+import { cardTexts, countsOf, formatNumber, notePlacement } from "./lorebook";
 
 // how many lorebook entries the tab shows before the lorebook page
 const PREVIEW_ENTRIES = 20;
 
 const blank = (text: string | undefined) => !text?.trim();
 
-/** The greetings of a card: its first message, then the alternate ones. */
-export function greetingsOf(
-  card: Card | CardVersion,
-): { title: string; text: string }[] {
+interface Greeting {
+  title: string;
+  text: string;
+  groupOnly: boolean;
+}
+
+/**
+ * The greetings of a card that are not empty: its first message, the
+ * alternate ones, then those for group chats only.
+ */
+export function greetingsOf(card: Card | CardVersion): Greeting[] {
   return [
-    { title: "First message", text: card.firstMessage ?? "" },
-    ...(card.alternateGreetings ?? []).map((text) => ({
-      title: "Alternate greeting",
+    ...[card.firstMessage ?? "", ...(card.alternateGreetings ?? [])].map(
+      (text, place) => ({ title: greetingName(place), text, groupOnly: false }),
+    ),
+    ...(card.groupOnlyGreetings ?? []).map((text, place) => ({
+      title: groupGreetingName(place),
       text,
+      groupOnly: true,
     })),
   ].filter((greeting) => !blank(greeting.text));
 }
@@ -130,7 +141,11 @@ export function tabsOf(
     [{ id: "examples", label: "Examples" }, !blank(card.exampleMessages)],
     [
       { id: "prompts", label: "Prompts" },
-      !blank(card.systemPrompt) || !blank(card.postHistoryInstructions),
+      [
+        card.systemPrompt,
+        card.postHistoryInstructions,
+        card.characterNote?.prompt,
+      ].some((one) => !blank(one)),
     ],
     [{ id: "lorebook", label: `Lorebook (${entries})` }, entries > 0 || books > 0],
     [{ id: "images", label: `Images (${imageCount})` }, imageCount > 0],
@@ -145,10 +160,13 @@ export function tabsOf(
 
 function Section({
   title,
+  below,
   action,
   children,
 }: {
   title: string;
+  /** a small line below the title */
+  below?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -158,22 +176,33 @@ function Section({
         <h2 className="font-semibold text-base md:text-sm">{title}</h2>
         {action}
       </div>
+      {below ? (
+        <p className="text-muted-foreground text-sm md:text-xs">{below}</p>
+      ) : null}
       {children}
     </section>
   );
 }
 
-/** Fields of the card under their titles, those that are not empty. */
-function Fields({ fields }: { fields: [string, string | undefined][] }) {
+/**
+ * Fields of the card under their titles (and a small line, if there is one),
+ * those that are not empty.
+ */
+function Fields({
+  fields,
+}: {
+  fields: [title: string, text: string | undefined, below?: string][];
+}) {
   const mode = useCurrentTextMode();
   return (
     <div className="flex flex-col gap-5">
       {fields
         .filter(([, text]) => !blank(text))
-        .map(([title, text]) => (
+        .map(([title, text, below]) => (
           <Section
             key={title}
             title={title}
+            below={below}
             action={
               mode === "source" ? (
                 <CopyTextButton text={text ?? ""} label={`Copy ${title}`} />
@@ -306,6 +335,11 @@ function Greetings({ card }: { card: Card | CardVersion }) {
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold text-base md:text-sm">{greeting.title}</h2>
+        {greeting.groupOnly ? (
+          <span className="text-muted-foreground text-sm md:text-xs">
+            Only in group chats
+          </span>
+        ) : null}
         <span className="text-muted-foreground text-sm md:text-xs">
           {at + 1} of {greetings.length}
         </span>
@@ -564,6 +598,11 @@ export function CardViewer({
                   fields={[
                     ["System prompt", card.systemPrompt],
                     ["Post-history instructions", card.postHistoryInstructions],
+                    [
+                      "Character's Note",
+                      card.characterNote?.prompt,
+                      notePlacement(card),
+                    ],
                   ]}
                 />
               </TabsContent>

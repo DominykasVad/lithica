@@ -186,20 +186,32 @@ class ImageReference(resources.Resource):
     post: CardImagePost | None
 
 
+class CharacterNote(resources.Resource):
+    prompt: str
+    depth: int = Field(description="How many messages from the end of the chat.")
+    role: Literal["system", "user", "assistant"]
+
+
 class CardVersion(resources.Resource):
     post_id: int
     spec: str = Field(description="The version of the card format: v1, v2 or v3.")
     avatar: CardAvatar | None
     name: str
+    nickname: str
     description: str
     personality: str
     scenario: str
     first_message: str
     alternate_greetings: list[str]
+    group_only_greetings: list[str]
     example_messages: str
     creator_notes: str
     system_prompt: str
     post_history_instructions: str
+    character_note: CharacterNote | None = Field(
+        description="SillyTavern's Character's Note (`extensions.depth_prompt`); "
+        "`null` for a card without its text."
+    )
     tags: list[str]
     creator: str
     character_version: str

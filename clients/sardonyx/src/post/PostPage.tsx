@@ -241,11 +241,14 @@ interface LorebookFactsData {
 function PostFacts({
   post,
   card,
+  nameHidden = false,
   lorebook,
   sourceNote,
 }: {
   post: Post;
   card?: Card;
+  /** the card's name is hidden, and its nickname with it */
+  nameHidden?: boolean;
   lorebook?: LorebookFactsData | null;
   sourceNote?: string | null;
 }) {
@@ -299,6 +302,9 @@ function PostFacts({
           </>
         ) : card ? (
           <>
+            {card.nickname?.trim() && !nameHidden ? (
+              <DenseFact label="Nickname">{card.nickname}</DenseFact>
+            ) : null}
             <DenseFact label="Spec">{card.spec?.toUpperCase()}</DenseFact>
             <DenseFact label="File">{cardFile}</DenseFact>
             <DenseFact label="Greetings">{greetings}</DenseFact>
@@ -856,7 +862,12 @@ function CardParts({
             : "lg:col-start-1 lg:row-start-1 lg:self-start",
         )}
       >
-        <PostFacts post={post} card={card.data} sourceNote={versions.sourceNote} />
+        <PostFacts
+          post={post}
+          card={card.data}
+          nameHidden={namesHidden}
+          sourceNote={versions.sourceNote}
+        />
         <div className="flex flex-col gap-1.5 border-border border-t py-2.5">
           {hasFile ? (
             <DownloadButton post={post} card={card.data} hideName={namesHidden} />

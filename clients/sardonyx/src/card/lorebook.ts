@@ -64,12 +64,20 @@ export function cardTexts(card: Card | CardVersion): string[] {
     card.scenario,
     card.firstMessage,
     ...(card.alternateGreetings ?? []),
+    ...(card.groupOnlyGreetings ?? []),
     card.exampleMessages,
     card.creatorNotes,
     card.systemPrompt,
     card.postHistoryInstructions,
+    card.characterNote?.prompt,
     ...(card.lorebook?.entries ?? []).map((entry) => entry.content),
   ].filter((text): text is string => Boolean(text));
+}
+
+/** Where the chat program puts the Character's Note; empty without one. */
+export function notePlacement(card: Card | CardVersion): string {
+  const note = card.characterNote;
+  return note ? `Depth ${note.depth}, as ${note.role}` : "";
 }
 
 /** The text the filter looks in, lower case: keys, name, comment, content. */

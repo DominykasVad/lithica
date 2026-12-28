@@ -48,6 +48,11 @@ def test_card_version_returns_historical_text_and_metadata(site, user):
     v1_data = deepcopy(documents.get(post).data)
     v1_data["card"]["data"]["name"] = "Updated Name"
     v1_data["card"]["data"]["description"] = "Updated description"
+    v1_data["card"]["data"].update(
+        nickname="Keeper",
+        group_only_greetings=["Hello, all."],
+        extensions={"depth_prompt": {"prompt": "Stay dry.", "depth": 1}},
+    )
     documents.write(post, v1_data, 0, user, note="Edited text")
     db.session.commit()
 
@@ -61,6 +66,9 @@ def test_card_version_returns_historical_text_and_metadata(site, user):
     assert v0["card"]["postId"] == post_id
     assert v0["card"]["name"] == source["data"]["name"]
     assert v0["card"]["description"] == source["data"]["description"]
+    assert v0["card"]["nickname"] == ""
+    assert v0["card"]["groupOnlyGreetings"] == []
+    assert v0["card"]["characterNote"] is None
     # Current-file and archive fields are absent from CardVersion.
     for excluded in (
         "format",
@@ -83,6 +91,13 @@ def test_card_version_returns_historical_text_and_metadata(site, user):
     assert v1["version"]["note"] == "Edited text"
     assert v1["card"]["name"] == "Updated Name"
     assert v1["card"]["description"] == "Updated description"
+    assert v1["card"]["nickname"] == "Keeper"
+    assert v1["card"]["groupOnlyGreetings"] == ["Hello, all."]
+    assert v1["card"]["characterNote"] == {
+        "prompt": "Stay dry.",
+        "depth": 1,
+        "role": "system",
+    }
 
 
 def test_card_version_older_schema_converted_without_writing(site, user):
