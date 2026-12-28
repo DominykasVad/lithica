@@ -38,17 +38,18 @@ test.afterEach(async ({ request }) => {
 interface TestCard {
   name: string;
   tags: string[];
+  description?: string;
 }
 
-const png = ({ name, tags }: TestCard) => ({
+const png = ({ name, tags, description }: TestCard) => ({
   name: `${name}.png`,
   mimeType: "image/png",
-  buffer: pngCard(v2Card({ name, creator: "e2e_tagger", tags }), seed++),
+  buffer: pngCard(v2Card({ name, creator: "e2e_tagger", tags, description }), seed++),
 });
-const charx = ({ name, tags }: TestCard) => ({
+const charx = ({ name, tags, description }: TestCard) => ({
   name: `${name}.charx`,
   mimeType: "application/zip",
-  buffer: charxCard(v3Card({ name, creator: "e2e_tagger", tags }), seed++),
+  buffer: charxCard(v3Card({ name, creator: "e2e_tagger", tags, description }), seed++),
 });
 
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -230,8 +231,19 @@ for (const [width, height] of [
     // as long as the site takes them, near enough
     const long = (i: number) => `${run}_${"long_".repeat(6)}${i}_x`;
     const tags = Array.from({ length: 99 }, (_, i) => long(i));
-    await press(page, [png({ name: "N".repeat(150), tags })]);
+    await press(page, [
+      png({
+        name: "N".repeat(150),
+        tags,
+        description: "See ![pic](https://example.invalid/pic.png)",
+      }),
+    ]);
     await expect(dialog(page).getByText("99", { exact: true })).toBeVisible();
+    await expect(
+      dialog(page).getByRole("checkbox", {
+        name: "Download linked pictures into Lithica",
+      }),
+    ).toBeChecked();
     const box = await dialog(page).evaluate((one) => ({
       sideways: one.scrollWidth > one.clientWidth,
       down: one.scrollHeight > one.clientHeight,
@@ -257,3 +269,46 @@ for (const [width, height] of [
     ).toBeVisible();
   });
 }
+
+test("linked picture without tags opens the dialog and queues archiving", async ({
+  page,
+  request,
+}) => {
+  await logIn(page);
+  const name = `Linked ${run}`;
+  await press(page, [
+    png({
+      name,
+      tags: [],
+      description: "See ![pic](https://example.invalid/pic.png)",
+    }),
+  ]);
+  await expect(dialog(page)).toHaveAccessibleName("Linked pictures");
+  await expect(dialog(page)).toContainText(name);
+  await expect(
+    dialog(page).getByRole("checkbox", {
+      name: "Download linked pictures into Lithica",
+    }),
+  ).toBeChecked();
+
+  const archiveResponse = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" &&
+      /\/modules\/cards\/post\/\d+\/archive$/.test(res.url()),
+  );
+  await dialog(page).getByRole("button", { name: "Upload" }).click();
+  const link = page.getByRole("link", { name, exact: true });
+  await expect(link).toBeVisible({ timeout: 60_000 });
+  const id = (await link.getAttribute("href"))?.split("/").pop();
+  const res = await archiveResponse;
+  expect(res.status()).toBe(200);
+  const body = (await res.json()) as { queued?: boolean };
+  expect(typeof body.queued).toBe("boolean");
+
+  const cardRes = await api(request, "GET", `/modules/cards/post/${id}`, {
+    user: ADMIN,
+  });
+  expect(cardRes.status).toBe(200);
+  const links = cardRes.body.links as { url: string }[];
+  expect(links.map((one) => one.url)).toContain("https://example.invalid/pic.png");
+});

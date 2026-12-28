@@ -7,6 +7,8 @@
  * which picture, is chosen as the server's cards module chooses.
  */
 
+import { hasLinkedImage } from "@/text/styled";
+
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 const ZIP_SIGNATURE = [0x50, 0x4b, 3, 4];
 // the most of a card's JSON (and of a chunk holding it) read here
@@ -30,6 +32,8 @@ export interface Card {
   tags: string[];
   /** the creator as a tag: the site adds it in any case */
   creatorTag: string;
+  /** whether the card's texts, greetings or assets name an http(s) picture */
+  hasLinkedPictures: boolean;
 }
 
 export type CardReading =
@@ -347,6 +351,40 @@ export function tagName(text: string): string {
     .toLowerCase();
 }
 
+/** Every string in the card's own fields, skipping extensions, lorebook and assets. */
+function cardTexts(fields: Fields): string[] {
+  const texts: string[] = [];
+  const stack: unknown[] = Object.entries(fields)
+    .filter(
+      ([key]) => key !== "extensions" && key !== "character_book" && key !== "assets",
+    )
+    .map(([, value]) => value);
+  while (stack.length) {
+    const value = stack.pop();
+    if (typeof value === "string") {
+      texts.push(value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        stack.push(item);
+      }
+    } else if (isObject(value)) {
+      for (const [key, item] of Object.entries(value)) {
+        if (key !== "extensions") {
+          stack.push(item);
+        }
+      }
+    }
+  }
+  return texts;
+}
+
+function assetUris(fields: Fields): string[] {
+  const assets = Array.isArray(fields.assets) ? fields.assets : [];
+  return assets.flatMap((asset) =>
+    isObject(asset) && typeof asset.uri === "string" ? [asset.uri] : [],
+  );
+}
+
 function described({ fields }: CardJson): Card {
   const own = Array.isArray(fields.tags) ? fields.tags : [];
   const names = own.map((tag) => tagName(asText(tag))).filter(Boolean);
@@ -355,6 +393,7 @@ function described({ fields }: CardJson): Card {
     creator: asText(fields.creator).trim().slice(0, MAX_NAME),
     tags: [...new Set(names)].slice(0, MAX_CARD_TAGS),
     creatorTag: tagName(asText(fields.creator)),
+    hasLinkedPictures: hasLinkedImage(cardTexts(fields), assetUris(fields)),
   };
 }
 

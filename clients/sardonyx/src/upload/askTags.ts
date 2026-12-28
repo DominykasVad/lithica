@@ -22,6 +22,8 @@ export interface AskedCard {
   /** its own tags, but the one its creator is added as in any case */
   tags: string[];
   nsfw: boolean;
+  /** whether the card's texts, greetings or assets name an http(s) picture */
+  hasLinkedPictures: boolean;
 }
 
 /** `work` on every item, at most `limit` at a time. */
@@ -40,35 +42,47 @@ export async function inTurn<T>(
   );
 }
 
-/** The cards with tags among the files, and the names of files not read here. */
+/** The cards among the files, and the files not read here. */
 export async function readCards(
   files: readonly { id: number; file: File; nsfw: boolean }[],
-): Promise<{ cards: AskedCard[]; unreadable: string[] }> {
+): Promise<{
+  cards: AskedCard[];
+  unreadable: string[];
+  unreadableIds: ReadonlySet<number>;
+}> {
   const read = new Map<number, AskedCard | "unreadable">();
   await inTurn(files, READ_AT_ONCE, async ({ id, file, nsfw }) => {
     const reading = await readCard(file);
     if (reading.kind === "unreadable") {
       read.set(id, "unreadable");
     } else if (reading.kind === "card") {
-      const { name, creator, tags, creatorTag } = reading.card;
+      const { name, creator, tags, creatorTag, hasLinkedPictures } = reading.card;
       const own = tags.filter((tag) => tag !== creatorTag);
-      if (own.length) {
-        read.set(id, { id, file, name: name || file.name, creator, tags: own, nsfw });
-      }
+      read.set(id, {
+        id,
+        file,
+        name: name || file.name,
+        creator,
+        tags: own,
+        nsfw,
+        hasLinkedPictures,
+      });
     }
   });
   // in the order of the list, whichever was read first
   const cards: AskedCard[] = [];
   const unreadable: string[] = [];
+  const unreadableIds = new Set<number>();
   for (const { id, file } of files) {
     const one = read.get(id);
     if (one === "unreadable") {
       unreadable.push(file.name);
+      unreadableIds.add(id);
     } else if (one) {
       cards.push(one);
     }
   }
-  return { cards, unreadable };
+  return { cards, unreadable, unreadableIds };
 }
 
 /** Which of these tags the site has: one request, more only above its limit. */

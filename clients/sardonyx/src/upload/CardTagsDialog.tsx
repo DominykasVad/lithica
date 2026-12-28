@@ -1,9 +1,17 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { NSFW_CARD_NAME, useIsNsfwHidden, useIsNsfwNamesHidden } from "@/app/nsfw";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { AskedCard } from "./askTags";
 import { CardPicture, useCardPictures } from "./CardPictures";
 import { TagFields } from "./TagFields";
@@ -212,17 +221,190 @@ function OneCard({
 const MODE_CLASS =
   "h-10 flex-1 cursor-pointer rounded px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-background data-[state=checked]:font-medium data-[state=checked]:shadow-xs md:h-8 md:flex-none";
 
+function LinkedPicturesOption({
+  checked,
+  onChange,
+  linkedNames,
+  totalCards,
+}: {
+  checked: boolean;
+  onChange(checked: boolean): void;
+  linkedNames: readonly string[];
+  totalCards: number;
+}) {
+  const id = useId();
+  if (!linkedNames.length) {
+    return null;
+  }
+  const detail =
+    linkedNames.length === 1
+      ? linkedNames[0]
+      : `${linkedNames.length} of ${totalCards} cards have some`;
+  return (
+    <div className="flex shrink-0 items-start gap-2 rounded-md border bg-muted/40 px-3 py-2">
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(value) => onChange(value === true)}
+        className="mt-0.5"
+      />
+      <div className="flex min-w-0 flex-col">
+        <Label htmlFor={id} className="font-medium text-sm">
+          Download linked pictures into Lithica
+        </Label>
+        <span className="truncate text-muted-foreground text-xs">{detail}</span>
+      </div>
+    </div>
+  );
+}
+
+function linkedCardNames(
+  asked: readonly AskedCard[],
+  choice: Choice | null,
+  areNamesHidden: (post: { nsfw: boolean }) => boolean,
+): string[] {
+  return asked
+    .filter((card) => card.hasLinkedPictures)
+    .map((card) => {
+      const inChoice = choice?.cards.find((one) => one.id === card.id);
+      const nsfw = card.nsfw || (choice && inChoice ? isNsfw(choice, inChoice) : false);
+      return areNamesHidden({ nsfw }) ? NSFW_CARD_NAME : card.name;
+    });
+}
+
+function PicturesOnly({
+  asked,
+  unreadable,
+  downloadLinkedPictures,
+  onDownloadChange,
+  onUpload,
+  onCancel,
+}: {
+  asked: readonly AskedCard[];
+  unreadable: readonly string[];
+  downloadLinkedPictures: boolean;
+  onDownloadChange(checked: boolean): void;
+  onUpload(skip: Map<number, string[]>, downloadLinkedPictures: boolean): void;
+  onCancel(): void;
+}) {
+  const [allCards, setAllCards] = useState(false);
+  const isHidden = useIsNsfwHidden();
+  const areNamesHidden = useIsNsfwNamesHidden();
+  const more = useRef<HTMLButtonElement>(null);
+  const focusMore = useRef(false);
+
+  const linked = useMemo(() => asked.filter((card) => card.hasLinkedPictures), [asked]);
+  const urls = useCardPictures(linked);
+  const cards = linked.map((card): ShownCard => {
+    const post = { nsfw: card.nsfw };
+    const nameless = areNamesHidden(post);
+    return {
+      id: card.id,
+      name: nameless ? NSFW_CARD_NAME : card.name,
+      creator: nameless ? "" : card.creator,
+      tagCount: 0,
+      url: urls.get(card.id),
+      covered: isHidden(post),
+    };
+  });
+  const linkedNames = cards.map((card) => card.name);
+
+  useLayoutEffect(() => {
+    if (focusMore.current && more.current) {
+      focusMore.current = false;
+      more.current.focus();
+    }
+  });
+
+  return (
+    <>
+      <Unreadable names={unreadable} />
+      {allCards ? (
+        <div className="flex min-h-48 flex-1 flex-col gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            autoFocus
+            className="h-10 self-start md:h-9"
+            onClick={() => {
+              focusMore.current = true;
+              setAllCards(false);
+            }}
+          >
+            <ArrowLeft />
+            Back
+          </Button>
+          <ul
+            aria-label="All cards"
+            className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto overscroll-contain p-1 md:grid-cols-6"
+          >
+            {cards.map((card) => (
+              <li
+                key={card.id}
+                className="flex min-w-0 flex-col gap-1 rounded-md border bg-card p-1.5"
+              >
+                <CardPicture
+                  url={card.url}
+                  covered={card.covered}
+                  className="aspect-3/4 w-full"
+                />
+                <span className="w-full truncate font-medium text-xs">{card.name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : cards.length === 1 && cards[0] ? (
+        <OneCard card={cards[0]} at={0} count={1} />
+      ) : (
+        <CardRow cards={cards} moreRef={more} onMore={() => setAllCards(true)} />
+      )}
+      <LinkedPicturesOption
+        checked={downloadLinkedPictures}
+        onChange={onDownloadChange}
+        linkedNames={linkedNames}
+        totalCards={asked.length}
+      />
+      <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end">
+        <DialogDescription className="min-w-0 flex-1 basis-64 text-xs">
+          Linked pictures are saved in Lithica without changing the card&rsquo;s text.
+        </DialogDescription>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10 md:h-9"
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          className="h-10 md:h-9"
+          onClick={() => onUpload(new Map(), downloadLinkedPictures)}
+        >
+          Upload
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 function Chooser({
   start,
   asked,
   unreadable,
+  canArchive,
+  downloadLinkedPictures,
+  onDownloadChange,
   onUpload,
   onCancel,
 }: {
   start: Choice;
   asked: readonly AskedCard[];
   unreadable: readonly string[];
-  onUpload(skip: Map<number, string[]>): void;
+  canArchive: boolean;
+  downloadLinkedPictures: boolean;
+  onDownloadChange(checked: boolean): void;
+  onUpload(skip: Map<number, string[]>, downloadLinkedPictures: boolean): void;
   onCancel(): void;
 }) {
   const [choice, setChoice] = useState(start);
@@ -393,6 +575,14 @@ function Chooser({
           />
         </>
       )}
+      {canArchive ? (
+        <LinkedPicturesOption
+          checked={downloadLinkedPictures}
+          onChange={onDownloadChange}
+          linkedNames={linkedCardNames(asked, choice, areNamesHidden)}
+          totalCards={asked.length}
+        />
+      ) : null}
       <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end">
         <DialogDescription className="min-w-0 flex-1 basis-64 text-xs">
           New tags you leave out aren't created. The creator is always added.
@@ -408,7 +598,9 @@ function Chooser({
         <Button
           type="button"
           className="h-10 md:h-9"
-          onClick={() => onUpload(skipped(choice))}
+          onClick={() =>
+            onUpload(skipped(choice), canArchive && downloadLinkedPictures)
+          }
         >
           {shown && !last ? "Use the same for the rest" : "Upload"}
         </Button>
@@ -427,6 +619,7 @@ export function CardTagsDialog({
   unreadable,
   choice,
   error,
+  canArchive = false,
   retrying,
   onRetry,
   onUpload,
@@ -436,17 +629,28 @@ export function CardTagsDialog({
   cards: readonly AskedCard[];
   /** names of card files whose tags could not be read here */
   unreadable: readonly string[];
-  /** null: the site did not say which tags it has, see `error` */
+  /** null: no tags to choose (when `error` is null), or lookup failed */
   choice: Choice | null;
   error: unknown;
+  /** whether the user may archive linked pictures into Lithica */
+  canArchive?: boolean;
   retrying: boolean;
   onRetry(): void;
-  onUpload(skip: Map<number, string[]>): void;
+  onUpload(skip: Map<number, string[]>, downloadLinkedPictures: boolean): void;
   onCancel(): void;
   /** the dialog is gone: put the focus back where it was opened from */
   returnFocus(): void;
 }) {
+  const [downloadLinkedPictures, setDownloadLinkedPictures] = useState(true);
+  const areNamesHidden = useIsNsfwNamesHidden();
+  const hasLinked = canArchive && cards.some((card) => card.hasLinkedPictures);
+  const picturesOnly = choice === null && error === null;
   const count = choice ? choice.cards.length : cards.length;
+  const title = picturesOnly
+    ? "Linked pictures"
+    : count === 1
+      ? "Tags of this card"
+      : `Tags of ${count} cards`;
   return (
     <Dialog
       open
@@ -477,17 +681,27 @@ export function CardTagsDialog({
         className={
           choice
             ? "flex h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] flex-col gap-3 overflow-y-auto p-4 sm:max-w-[min(820px,calc(100%-1rem))] md:h-[min(86dvh,44rem)] md:p-5"
-            : "max-h-[86dvh] overflow-y-auto"
+            : "flex max-h-[86dvh] max-w-[calc(100%-1rem)] flex-col gap-3 overflow-y-auto p-4 sm:max-w-lg md:p-5"
         }
       >
-        <DialogTitle className="shrink-0 pr-8">
-          {count === 1 ? "Tags of this card" : `Tags of ${count} cards`}
-        </DialogTitle>
+        <DialogTitle className="shrink-0 pr-8">{title}</DialogTitle>
         {choice ? (
           <Chooser
             start={choice}
             asked={cards}
             unreadable={unreadable}
+            canArchive={hasLinked}
+            downloadLinkedPictures={downloadLinkedPictures}
+            onDownloadChange={setDownloadLinkedPictures}
+            onUpload={onUpload}
+            onCancel={onCancel}
+          />
+        ) : picturesOnly ? (
+          <PicturesOnly
+            asked={cards}
+            unreadable={unreadable}
+            downloadLinkedPictures={downloadLinkedPictures}
+            onDownloadChange={setDownloadLinkedPictures}
             onUpload={onUpload}
             onCancel={onCancel}
           />
@@ -498,6 +712,14 @@ export function CardTagsDialog({
             </DialogDescription>
             <ApiErrorMessage error={error} />
             <Unreadable names={unreadable} />
+            {hasLinked ? (
+              <LinkedPicturesOption
+                checked={downloadLinkedPictures}
+                onChange={setDownloadLinkedPictures}
+                linkedNames={linkedCardNames(cards, null, areNamesHidden)}
+                totalCards={cards.length}
+              />
+            ) : null}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onCancel}>
                 Cancel
@@ -505,7 +727,7 @@ export function CardTagsDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => onUpload(new Map())}
+                onClick={() => onUpload(new Map(), hasLinked && downloadLinkedPictures)}
               >
                 Upload with all tags
               </Button>

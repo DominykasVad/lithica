@@ -2,9 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { FileUp, RotateCcw, X } from "lucide-react";
 import { type DragEvent, useEffect, useId, useRef, useState } from "react";
+import { api } from "@/api/client";
+import { unwrap } from "@/api/errors";
 import { infoQuery, useHasCards } from "@/app/info";
-import { uploadRank, useCanUpload } from "@/app/privileges";
+import { uploadRank, useCanUpload, usePrivileges } from "@/app/privileges";
 import { useAuth } from "@/auth/AuthProvider";
+import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/CardImageLinksTab";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,6 +45,10 @@ interface Item {
   sent: number;
   /** the card's own tags left out of its post, as chosen before the upload */
   skip?: string[];
+  /** whether to queue archiving of linked pictures once the card post is created */
+  archiveLinkedPictures?: boolean;
+  /** true when the archive request itself failed after the post was created */
+  archiveFailed?: boolean;
   outcome?: Outcome;
 }
 
@@ -52,8 +59,10 @@ interface Asking {
   dialog: {
     cards: AskedCard[];
     unreadable: string[];
+    unreadableIds: ReadonlySet<number>;
     choice: Choice | null;
     error: unknown;
+    canArchive: boolean;
   } | null;
   busy: boolean;
 }
@@ -100,7 +109,15 @@ function Progress({ item }: { item: Item }) {
   );
 }
 
-function Result({ outcome, onRetry }: { outcome: Outcome; onRetry(): void }) {
+function Result({
+  outcome,
+  archiveFailed,
+  onRetry,
+}: {
+  outcome: Outcome;
+  archiveFailed?: boolean;
+  onRetry(): void;
+}) {
   switch (outcome.kind) {
     case "created": {
       const { post } = outcome;
@@ -124,6 +141,12 @@ function Result({ outcome, onRetry }: { outcome: Outcome; onRetry(): void }) {
               {card.lorebookEntryCount
                 ? `lorebook of ${card.lorebookEntryCount} entries`
                 : "no lorebook"}
+            </span>
+          ) : null}
+          {archiveFailed ? (
+            <span className="text-warn text-xs">
+              Linked pictures weren&rsquo;t downloaded; you can download them from the
+              card&rsquo;s Image links tab.
             </span>
           ) : null}
         </div>
@@ -221,6 +244,10 @@ export function UploadPage() {
 function Uploader() {
   const info = useQuery(infoQuery);
   const hasCards = useHasCards();
+  const can = usePrivileges();
+  const canArchive = Boolean(
+    hasCards && can && ARCHIVE_IMAGES_PRIVILEGES.every((name) => can(name)),
+  );
   const nsfwTag = info.data?.nsfwTag || DEFAULT_NSFW_TAG;
   const id = useId();
   const picker = useRef<HTMLInputElement>(null);
@@ -306,6 +333,21 @@ function Uploader() {
       ).then((outcome) => {
         running.current.delete(item.id);
         update(item.id, { step: "done", outcome });
+        if (
+          outcome.kind === "created" &&
+          item.archiveLinkedPictures &&
+          outcome.post.card &&
+          outcome.post.id != null
+        ) {
+          void unwrap(
+            api.POST("/modules/cards/post/{post_id}/archive", {
+              params: { path: { post_id: String(outcome.post.id) } },
+              body: { retryFailed: true },
+            }),
+          ).catch(() => {
+            update(item.id, { archiveFailed: true });
+          });
+        }
       });
     }
   }, [items]);
@@ -324,13 +366,23 @@ function Uploader() {
   const sendable = items.filter((item) => item.step === "ready" && !item.refused);
 
   /** Send these files, each card without the tags left out for it. */
-  const start = (ids: ReadonlySet<number>, skip?: Map<number, string[]>) => {
+  const start = (
+    ids: ReadonlySet<number>,
+    skip?: Map<number, string[]>,
+    archiveIds?: ReadonlySet<number>,
+  ) => {
     lookup.current?.abort();
     setAsking(null);
     setItems((current) =>
       current.map((item) =>
         ids.has(item.id)
-          ? { ...item, step: "waiting", skip: skip?.get(item.id) }
+          ? {
+              ...item,
+              step: "waiting",
+              skip: skip?.get(item.id),
+              archiveLinkedPictures: archiveIds?.has(item.id) ?? false,
+              archiveFailed: false,
+            }
           : item,
       ),
     );
@@ -339,24 +391,63 @@ function Uploader() {
   /** Ask the site for the cards' tags, then the user, if there is a choice. */
   const ask = async (
     ids: ReadonlySet<number>,
-    read: { cards: AskedCard[]; unreadable: string[] },
+    read: {
+      cards: AskedCard[];
+      unreadable: string[];
+      unreadableIds: ReadonlySet<number>;
+    },
     signal: AbortSignal,
   ) => {
+    const hasLinked = canArchive && read.cards.some((card) => card.hasLinkedPictures);
+    const hasOwnTags = read.cards.some((card) => card.tags.length > 0);
+    if (!hasOwnTags) {
+      if (hasLinked) {
+        setAsking({
+          ids,
+          dialog: { ...read, choice: null, error: null, canArchive },
+          busy: false,
+        });
+      } else {
+        start(ids);
+      }
+      return;
+    }
     const typed = tagsFor(tags, false, nsfwTag);
     try {
       const names = [...read.cards.flatMap((card) => card.tags), ...typed];
-      const choice = makeChoice(read.cards, await lookUpTags(names, signal), typed);
+      const results = await lookUpTags(names, signal);
       if (signal.aborted) {
         return;
       }
-      if (choice) {
-        setAsking({ ids, dialog: { ...read, choice, error: null }, busy: false });
+      const fixedTags = new Set(
+        results
+          .filter((one) => one.fixed)
+          .flatMap((one) => [...(one.sources ?? []), ...(one.name ? [one.name] : [])]),
+      );
+      const cards = fixedTags.size
+        ? read.cards.map((card) =>
+            card.nsfw || !card.tags.some((tag) => fixedTags.has(tag))
+              ? card
+              : { ...card, nsfw: true },
+          )
+        : read.cards;
+      const choice = makeChoice(cards, results, typed);
+      if (choice || hasLinked) {
+        setAsking({
+          ids,
+          dialog: { ...read, cards, choice, error: null, canArchive },
+          busy: false,
+        });
       } else {
         start(ids);
       }
     } catch (error) {
       if (!signal.aborted) {
-        setAsking({ ids, dialog: { ...read, choice: null, error }, busy: false });
+        setAsking({
+          ids,
+          dialog: { ...read, choice: null, error, canArchive },
+          busy: false,
+        });
       }
     }
   };
@@ -418,7 +509,12 @@ function Uploader() {
   };
 
   const retry = (item: Item) =>
-    update(item.id, { step: "waiting", sent: 0, outcome: undefined });
+    update(item.id, {
+      step: "waiting",
+      sent: 0,
+      outcome: undefined,
+      archiveFailed: false,
+    });
 
   const remove = (item: Item) =>
     setItems((current) => current.filter((one) => one.id !== item.id));
@@ -563,7 +659,11 @@ function Uploader() {
                     </div>
                     <div className="flex flex-[3_1_20rem] items-center gap-3">
                       {item.step === "done" && item.outcome ? (
-                        <Result outcome={item.outcome} onRetry={() => retry(item)} />
+                        <Result
+                          outcome={item.outcome}
+                          archiveFailed={item.archiveFailed}
+                          onRetry={() => retry(item)}
+                        />
                       ) : item.step === "ready" ? (
                         <span className="text-muted-foreground text-sm">Ready</span>
                       ) : (
@@ -633,7 +733,19 @@ function Uploader() {
           {...asking.dialog}
           retrying={asking.busy}
           onRetry={askAgain}
-          onUpload={(skip) => start(asking.ids, skip)}
+          onUpload={(skip, downloadLinkedPictures) => {
+            const { dialog } = asking;
+            const archiveIds =
+              downloadLinkedPictures && dialog
+                ? new Set([
+                    ...dialog.cards
+                      .filter((card) => card.hasLinkedPictures)
+                      .map((card) => card.id),
+                    ...dialog.unreadableIds,
+                  ])
+                : undefined;
+            start(asking.ids, skip, archiveIds);
+          }}
           onCancel={stopAsking}
           returnFocus={() => uploadButton.current?.focus()}
         />

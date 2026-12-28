@@ -53,6 +53,7 @@ export function site({
   loggedIn = true,
   modules = ["cards"],
   info = {},
+  privileges,
   existing,
   lookup = lookupOf(existing, String(info.nsfwTag ?? "nsfw")),
   created = (sent: Sent) => ({
@@ -65,16 +66,21 @@ export function site({
       card: null,
     },
   }),
+  routes = {},
 }: {
   rank?: string;
   loggedIn?: boolean;
   modules?: string[];
   /** more of GET /info, or other values */
   info?: Record<string, unknown>;
+  /** override privileges in GET /info */
+  privileges?: Record<string, string>;
   /** the tags it has, with their uses; any tag, unless given */
   existing?: Record<string, number>;
   lookup?: (sent: Sent) => { status?: number; body: unknown };
   created?: (sent: Sent) => { status?: number; body: unknown };
+  /** extra routes */
+  routes?: Record<string, unknown>;
 } = {}) {
   if (loggedIn) {
     sessionStorage.setItem(
@@ -82,12 +88,25 @@ export function site({
       JSON.stringify({ user: "ada", token: TOKEN }),
     );
   }
+  const siteInfo = {
+    ...SITE_INFO,
+    modules,
+    ...info,
+    config: {
+      ...SITE_INFO.config,
+      ...(typeof info.config === "object" && info.config !== null ? info.config : {}),
+      ...(privileges
+        ? { privileges: { ...SITE_INFO.config.privileges, ...privileges } }
+        : {}),
+    },
+  };
   return fakeSite({
-    "GET /info": { body: { ...SITE_INFO, modules, ...info } },
+    "GET /info": { body: siteInfo },
     "GET /user/ada": { body: { name: "ada", rank } },
     "GET /posts": { body: { total: 0, results: [] } },
     "POST /posts": created,
     "POST /modules/cards/tag-lookup": lookup,
+    ...routes,
   } as never);
 }
 
