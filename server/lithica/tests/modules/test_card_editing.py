@@ -702,3 +702,96 @@ def test_concurrent_saves_same_version_one_wins_one_409(
     assert outcomes == ["409", "ok"]
     with db.session_scope():
         assert documents.get(posts.get_post_by_id(post_id)).version == base_version + 1
+
+
+def test_creator_tag_follows_creator_and_preserves_other_tags(
+    site: Callable[[list[str]], ApiClient],
+    user: model.User,
+    tag_category_factory: Callable[..., model.TagCategory],
+) -> None:
+    client = site(["cards"])
+    creator_cat = tag_category_factory(name="creator")
+    db.session.add(creator_cat)
+    db.session.flush()
+
+    card_id = _create_card(
+        client,
+        user,
+        cards.v3_card(name="Creator Card", creator="Alice", tags=["fantasy"]),
+        tags=["manual_tag"],
+    )
+    post = posts.get_post_by_id(card_id)
+    assert {t.first_name for t in post.tags} == {"alice", "fantasy", "manual_tag"}
+    initial_post_version = post.version
+    initial_snapshots = db.session.scalar(
+        sa.select(sa.func.count())
+        .select_from(model.Snapshot)
+        .where(
+            model.Snapshot.resource_type == "post",
+            model.Snapshot.resource_pkey == card_id,
+        )
+    )
+    assert initial_snapshots is not None
+
+    # 1. Edit description and card's own tags without changing creator:
+    #    no tag changes, post version and snapshot count stay unchanged.
+    doc = ok(client.get(f"/post/{card_id}/document", user=user))
+    edited = deepcopy(doc["data"]["card"])
+    edited["data"]["description"] = "New desc"
+    edited["data"]["tags"] = ["scifi", "space"]
+    ok(_put_card(client, card_id, {"version": 0, "card": edited}, user=user))
+    db.session.refresh(post)
+    assert {t.first_name for t in post.tags} == {"alice", "fantasy", "manual_tag"}
+    assert post.version == initial_post_version
+
+    # 2. Other spelling (alias) of the same creator tag:
+    #    post.tags, post.version and snapshot count stay unchanged.
+    alice_tag = next(t for t in post.tags if t.first_name == "alice")
+    alice_tag.names.append(model.TagName("alice_alias", 1))
+    db.session.flush()
+    edited2 = deepcopy(edited)
+    edited2["data"]["creator"] = "Alice Alias"
+    ok(_put_card(client, card_id, {"version": 1, "card": edited2}, user=user))
+    db.session.refresh(post)
+    assert {t.first_name for t in post.tags} == {"alice", "fantasy", "manual_tag"}
+    assert post.version == initial_post_version
+
+    # 3. Change creator to a brand new tag without tags:create privilege:
+    #    old creator tag removed, new tag created in category 'creator',
+    #    other tags stay, post version bumped and snapshot made.
+    config.config["privileges"]["tags:create"] = "administrator"
+    edited3 = deepcopy(edited2)
+    edited3["data"]["creator"] = "Bob New"
+    ok(_put_card(client, card_id, {"version": 2, "card": edited3}, user=user))
+    db.session.refresh(post)
+    assert {t.first_name for t in post.tags} == {"bob_new", "fantasy", "manual_tag"}
+    bob_tag = next(t for t in post.tags if t.first_name == "bob_new")
+    assert bob_tag.category.name == "creator"
+    assert post.version == initial_post_version + 1
+    after_change_snapshots = db.session.scalar(
+        sa.select(sa.func.count())
+        .select_from(model.Snapshot)
+        .where(
+            model.Snapshot.resource_type == "post",
+            model.Snapshot.resource_pkey == card_id,
+        )
+    )
+    assert after_change_snapshots == initial_snapshots + 1
+
+    # 4. Empty the creator: old creator tag removed, other tags stay,
+    #    post version bumped and snapshot made.
+    edited4 = deepcopy(edited3)
+    edited4["data"]["creator"] = "   "
+    ok(_put_card(client, card_id, {"version": 3, "card": edited4}, user=user))
+    db.session.refresh(post)
+    assert {t.first_name for t in post.tags} == {"fantasy", "manual_tag"}
+    assert post.version == initial_post_version + 2
+    after_empty_snapshots = db.session.scalar(
+        sa.select(sa.func.count())
+        .select_from(model.Snapshot)
+        .where(
+            model.Snapshot.resource_type == "post",
+            model.Snapshot.resource_pkey == card_id,
+        )
+    )
+    assert after_empty_snapshots == initial_snapshots + 2

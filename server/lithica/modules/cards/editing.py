@@ -6,11 +6,12 @@ from typing import cast
 import sqlalchemy as sa
 
 from lithica import db, errors, model, registry
-from lithica.func import documents, posts, versions
+from lithica.func import documents, posts, snapshots, tags, util, versions
 from lithica.modules.cards import card as card_format
 from lithica.modules.cards import replacement
 
 _MISSING = object()
+_CREATOR_CATEGORY = "creator"
 
 
 def _check_string(value: str, what: str, *, allow_data_uri: bool = False) -> None:
@@ -55,6 +56,62 @@ def check_note(note: str | None) -> None:
     _check_string(note, "Notes", allow_data_uri=True)
     if len(note) > 256:
         raise errors.ValidationError("A document note may have at most 256 characters.")
+
+
+def _sync_creator_tag(
+    post: model.Post,
+    old_creator: str,
+    new_creator: str,
+    actor: model.User | None,
+) -> None:
+    if old_creator == new_creator:
+        return
+    old_tag = (
+        next(
+            (
+                tag
+                for tag in post.tags
+                if any(name.name.lower() == old_creator for name in tag.names)
+            ),
+            None,
+        )
+        if old_creator
+        else None
+    )
+    new_valid = bool(new_creator) and tags.is_valid_name(new_creator)
+    new_on_post = (
+        next(
+            (
+                tag
+                for tag in post.tags
+                if any(name.name.lower() == new_creator for name in tag.names)
+            ),
+            None,
+        )
+        if new_valid
+        else None
+    )
+    if old_tag is not None and new_on_post is old_tag:
+        return
+    tags_changed = False
+    if old_tag is not None:
+        post.tags.remove(old_tag)
+        tags_changed = True
+    new_tags: list[model.Tag] = []
+    if new_valid and new_on_post is None:
+        before_count = len(post.tags)
+        new_tags = posts.update_post_auto_tags(
+            post, wanted=[(_CREATOR_CATEGORY, new_creator)]
+        )
+        if len(post.tags) != before_count:
+            tags_changed = True
+    if tags_changed:
+        versions.bump_version(post)
+        post.last_edit_time = util.utcnow()
+        snapshots.modify(post, actor)
+        db.session.flush()
+        for tag in new_tags:
+            snapshots.create(tag, actor)
 
 
 def update_card(
@@ -172,7 +229,11 @@ def update_card(
         )
         db.session.flush()
 
+    old_creator = card_format.creator_tag(document.data["spec"], document.data["card"])
+    new_creator = card_format.creator_tag(new_data["spec"], new_data["card"])
     before = document.version
     actor = None if user.rank == model.User.RANK_ANONYMOUS else user
     documents.write(post, new_data, based_on, actor, note)
+    if has_card and document.version != before:
+        _sync_creator_tag(post, old_creator, new_creator, actor)
     return document.version, document.version != before
