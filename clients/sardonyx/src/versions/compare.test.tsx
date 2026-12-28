@@ -119,11 +119,9 @@ describe("card comparison", () => {
     );
     expect(screen.getByRole("heading", { name: "Description" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Personality" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Greeting #2" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Alternate greeting 1" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Alternate greeting 2 (removed)" }),
+      screen.getByRole("heading", { name: "Greeting #3 (removed)" }),
     ).toBeInTheDocument();
     const cardRegion = screen.getByRole("region", { name: "Card" });
     expect(
@@ -146,8 +144,61 @@ describe("card comparison", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Alternate greeting 2 (added)" }),
+      screen.getByRole("heading", { name: "Greeting #3 (added)" }),
     ).toBeInTheDocument();
+  });
+
+  it("diffs the nickname, group-only greetings and the Character's Note", async () => {
+    const versions = [makeVersion(2), makeVersion(1), makeVersion(0)];
+    const note = { prompt: "Stay dry.", depth: 4, role: "system" };
+    const old = {
+      ...CARD,
+      nickname: "Mira",
+      groupOnlyGreetings: ["", "Hello, all."],
+      characterNote: note,
+    };
+    const bodies = [
+      old,
+      {
+        ...old,
+        nickname: "Keeper",
+        groupOnlyGreetings: ["", "Hello, both.", "Late again."],
+        characterNote: { ...note, depth: 2, role: "user" },
+      },
+      { ...old, characterNote: null },
+    ];
+    const routes = Object.fromEntries(
+      bodies.map((card, number) => [
+        `GET /modules/cards/post/5/document-version/${number}`,
+        { body: { version: makeVersion(number), card } },
+      ]),
+    );
+    const headings = () =>
+      within(screen.getByRole("region", { name: "Card" }))
+        .getAllByRole("heading", { level: 2 })
+        .map((one) => one.textContent);
+
+    cardSite({ versions: { results: versions }, routes });
+    const first = renderApp("/posts/5?compare=0,1");
+    await screen.findByRole("heading", { name: "Nickname" });
+    expect(headings()).toEqual([
+      "Nickname",
+      "Group greeting #2",
+      "Group greeting #3 (added)",
+      "Character's Note",
+    ]);
+    // the note's text is the same: only the line for depth and role
+    const section = () =>
+      screen.getByRole("heading", { name: "Character's Note" }).closest("section");
+    expect(section()).toHaveTextContent(/Depth 4, as system.*Depth 2, as user/);
+    expect(section()).not.toHaveTextContent("Stay dry.");
+    first.unmount();
+
+    cardSite({ versions: { results: versions }, routes });
+    renderApp("/posts/5?compare=0,2");
+    await screen.findByRole("heading", { name: "Character's Note" });
+    expect(headings()).toEqual(["Character's Note"]);
+    expect(section()).toHaveTextContent("Stay dry.");
   });
 
   it("says No differences when two card versions are identical", async () => {
