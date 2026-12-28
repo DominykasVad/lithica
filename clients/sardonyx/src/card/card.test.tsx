@@ -47,28 +47,22 @@ describe("the card viewer", () => {
     cardSite();
     renderApp("/posts/5");
     await screen.findByRole("tablist", { name: "Card sections" });
-    expect(tabs()).toEqual([
-      "Overview",
-      "Greetings (3)",
-      "Examples",
-      "Creator notes",
-      "Lorebook (25)",
-    ]);
+    expect(tabs()).toEqual(["Overview", "Greetings (3)", "Examples", "Lorebook (25)"]);
     // the overview leaves out the empty scenario
     const panel = screen.getByRole("tabpanel");
     expect(
-      within(panel).getByRole("heading", { name: "Description" }),
+      within(panel).getByRole("heading", { name: /^Description/ }),
     ).toBeInTheDocument();
-    expect(within(panel).queryByRole("heading", { name: "Scenario" })).toBeNull();
+    expect(within(panel).queryByRole("heading", { name: /^Scenario/ })).toBeNull();
   });
 
   it("keeps the tab in the URL, without a history entry", async () => {
     cardSite();
     const view = renderApp("/posts/5?q=sea");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("tab", { name: "Creator notes" }));
+    await user.click(await screen.findByRole("tab", { name: "Examples" }));
     await waitFor(() =>
-      expect(searchOf(view)).toMatchObject({ q: "sea", tab: "notes" }),
+      expect(searchOf(view)).toMatchObject({ q: "sea", tab: "examples" }),
     );
     expect(view.router.history.length).toBe(1);
   });
@@ -122,7 +116,7 @@ describe("the card viewer", () => {
 
   it("shows the text of HTML in creator notes, not its markup", async () => {
     cardSite();
-    renderApp("/posts/5?tab=notes");
+    renderApp("/posts/5");
     const panel = await screen.findByRole("tabpanel");
     const notes = panel.querySelector("[data-text]");
     expect(notes?.textContent).toBe("Made for the contest. \nRead me\n");
@@ -132,7 +126,7 @@ describe("the card viewer", () => {
 
   it("shows text as written with Source, and keeps the choice", async () => {
     cardSite();
-    const first = renderApp("/posts/5?tab=notes");
+    const first = renderApp("/posts/5");
     const user = userEvent.setup();
     const panel = await screen.findByRole("tabpanel");
     expect(screen.getByRole("button", { name: "Readable" })).toHaveAttribute(
@@ -376,7 +370,6 @@ describe("the card viewer", () => {
       "Overview",
       "Greetings (3)",
       "Examples",
-      "Creator notes",
       "Lorebook (25)",
       "Images (6)",
     ]);
@@ -641,5 +634,169 @@ describe("the card viewer", () => {
     expect(list.querySelector("[data-text=source]")?.tagName).toBe("PRE");
     await user.click(within(list).getByRole("button", { name: "Copy Entry name 0" }));
     expect(await navigator.clipboard.readText()).toBe("Content of entry 0.");
+  });
+});
+
+describe("the card's Overview", () => {
+  const text = (name: string) => screen.getByRole("button", { name });
+  const DESCRIPTION = "Description 31 chars";
+  const PERSONALITY = "Personality 39 chars";
+  /** Each folded text's row: its name and whether it is open. */
+  const rows = () =>
+    [
+      ...screen.getByRole("tabpanel").querySelectorAll("h2 > button[aria-expanded]"),
+    ].map((row) => [row.textContent, row.getAttribute("aria-expanded")]);
+  const shown = () =>
+    [...screen.getByRole("tabpanel").querySelectorAll("[data-text]")].map(
+      (one) => one.textContent,
+    );
+  const LONG = "x".repeat(1234);
+
+  it("starts with the creator notes in full, the other texts folded with their size", async () => {
+    cardSite({ card: { ...CARD, scenario: LONG } });
+    renderApp("/posts/5");
+    const panel = await screen.findByRole("tabpanel");
+    expect(
+      within(panel)
+        .getAllByRole("heading", { level: 2 })
+        .map((one) => one.textContent),
+    ).toEqual(["Creator notes", DESCRIPTION, PERSONALITY, "Scenario 1,234 chars"]);
+    expect(rows()).toEqual([
+      [DESCRIPTION, "false"],
+      [PERSONALITY, "false"],
+      ["Scenario 1,234 chars", "false"],
+    ]);
+    // a folded text is not in the page at all
+    expect(shown()).toEqual(["Made for the contest. \nRead me\n"]);
+    expect(panel.lastElementChild?.lastElementChild).toHaveTextContent(
+      /^Placeholders such as/,
+    );
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["only whitespace", " \n\t"],
+  ])("opens Description from the start when the notes are %s", async (_, notes) => {
+    cardSite({ card: { ...CARD, creatorNotes: notes } });
+    renderApp("/posts/5");
+    await screen.findByRole("tabpanel");
+    expect(screen.queryByRole("heading", { name: "Creator notes" })).toBeNull();
+    expect(rows()).toEqual([
+      [DESCRIPTION, "true"],
+      [PERSONALITY, "false"],
+    ]);
+    // it folds like the others
+    await userEvent.setup().click(text(DESCRIPTION));
+    expect(shown()).toEqual([]);
+  });
+
+  it("opens the first text there is when there are no notes and no description", async () => {
+    cardSite({
+      card: {
+        ...CARD,
+        creatorNotes: "",
+        description: " ",
+        personality: "",
+        scenario: "A storm.",
+      },
+    });
+    renderApp("/posts/5");
+    await screen.findByRole("tabpanel");
+    expect(rows()).toEqual([["Scenario 8 chars", "true"]]);
+    expect(shown()).toEqual(["A storm."]);
+  });
+
+  it("is there for creator notes alone, and not without any of the four texts", async () => {
+    const none = { description: "", personality: "", scenario: "" };
+    cardSite({ card: { ...CARD, ...none } });
+    const notesOnly = renderApp("/posts/5");
+    await screen.findByRole("tabpanel");
+    expect(tabs()[0]).toBe("Overview");
+    expect(rows()).toEqual([]);
+    expect(shown()).toHaveLength(1);
+    notesOnly.unmount();
+
+    cardSite({ card: { ...CARD, ...none, creatorNotes: " " } });
+    renderApp("/posts/5");
+    await screen.findByRole("tabpanel");
+    expect(tabs()).toEqual(["Greetings (3)", "Examples", "Lorebook (25)"]);
+  });
+
+  it("is what an old address of the creator notes shows", async () => {
+    cardSite();
+    renderApp("/posts/5?tab=notes");
+    expect(await screen.findByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("heading", { name: "Creator notes" })).toBeInTheDocument();
+  });
+
+  it("keeps several texts open through another text mode and another tab", async () => {
+    cardSite();
+    renderApp("/posts/5");
+    const user = userEvent.setup();
+    await screen.findByRole("tabpanel");
+    await user.click(text(DESCRIPTION));
+    await user.click(text(PERSONALITY));
+    const open = [
+      [DESCRIPTION, "true"],
+      [PERSONALITY, "true"],
+    ];
+    expect(rows()).toEqual(open);
+    expect(shown()).toEqual([
+      "Made for the contest. \nRead me\n",
+      "Keeper of the Gullrock light.",
+      CARD.personality,
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    expect(rows()).toEqual(open);
+    expect(shown()).toEqual([CARD.creatorNotes, CARD.description, CARD.personality]);
+    for (const [title, written] of [
+      ["Creator notes", CARD.creatorNotes],
+      ["Description", CARD.description],
+      ["Personality", CARD.personality],
+    ]) {
+      await user.click(screen.getByRole("button", { name: `Copy ${title}` }));
+      expect(await navigator.clipboard.readText()).toBe(written);
+    }
+
+    await user.click(screen.getByRole("tab", { name: "Examples" }));
+    await user.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(rows()).toEqual(open);
+
+    await user.click(text(DESCRIPTION));
+    expect(rows()).toEqual([
+      [DESCRIPTION, "false"],
+      [PERSONALITY, "true"],
+    ]);
+    expect(screen.queryByRole("button", { name: "Copy Description" })).toBeNull();
+  });
+
+  it("is the same for an old version of the card", async () => {
+    const version = {
+      number: 0,
+      creationTime: "2026-10-20T10:00:00Z",
+      note: "Orig",
+    };
+    cardSite({
+      versions: { results: [{ ...version, number: 1 }, version], total: 2 },
+      routes: {
+        "GET /modules/cards/post/5/document-version/0": {
+          body: { version, card: { ...CARD, creatorNotes: "Older notes." } },
+        },
+      },
+    });
+    renderApp("/posts/5?version=0&tab=notes");
+    await screen.findByRole("region", { name: "Viewing version 0" });
+    await screen.findByRole("tabpanel");
+    expect(shown()).toEqual(["Older notes."]);
+    expect(rows()).toEqual([
+      [DESCRIPTION, "false"],
+      [PERSONALITY, "false"],
+    ]);
+    await userEvent.setup().click(text(DESCRIPTION));
+    expect(shown()).toEqual(["Older notes.", "Keeper of the Gullrock light."]);
   });
 });

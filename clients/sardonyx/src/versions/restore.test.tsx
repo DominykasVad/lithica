@@ -145,6 +145,7 @@ describe("version restore", () => {
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Viewing version 0" })).toBeNull(),
     );
+    await user.click(await screen.findByRole("button", { name: /^Description/ }));
     expect(await screen.findByText("Restored version zero text.")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Versions (3)" })).toBeInTheDocument();
 
