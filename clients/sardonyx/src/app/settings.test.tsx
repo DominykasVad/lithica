@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { usePerPage } from "@/library/perPage";
 import { useTileSize } from "@/library/tileSize";
+import { useTagFieldMode } from "@/tags/TagField";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
 import { useTextMode } from "@/text/CardText";
 import { NsfwProvider, useShowNsfw } from "./nsfw";
@@ -57,7 +58,7 @@ function saved(sent: Sent[]): Values[] {
     .map((one) => (one.body as { values: Values }).values);
 }
 
-// What the hooks give, read by the test: the five settings and the session.
+// What the hooks give, read by the test: the settings and the session.
 interface Seen {
   auth: ReturnType<typeof useAuth>;
   theme: ReturnType<typeof useTheme>;
@@ -65,6 +66,7 @@ interface Seen {
   perPage: ReturnType<typeof usePerPage>;
   tileSize: ReturnType<typeof useTileSize>;
   cardText: ReturnType<typeof useTextMode>;
+  tagField: ReturnType<typeof useTagFieldMode>;
 }
 let seen: Seen;
 
@@ -76,6 +78,7 @@ function Probe() {
     perPage: usePerPage(),
     tileSize: useTileSize(),
     cardText: useTextMode(),
+    tagField: useTagFieldMode(),
   };
   return null;
 }
@@ -107,6 +110,7 @@ function current() {
     perPage: seen.perPage[0],
     tileSize: seen.tileSize[0],
     cardText: seen.cardText[0],
+    tagField: seen.tagField[0],
   };
 }
 
@@ -145,6 +149,12 @@ const CASES = [
     choose: (value: unknown) => seen.cardText[1](value as never),
     chosen: "styled",
     fallback: "readable",
+  },
+  {
+    name: "sardonyx.tagField",
+    choose: (value: unknown) => seen.tagField[1](value as never),
+    chosen: "text",
+    fallback: "clouds",
   },
 ];
 
@@ -270,6 +280,7 @@ describe("logging in", () => {
             "sardonyx.perPage": "auto",
             "sardonyx.tileSize": "medium",
             "sardonyx.cardText": "source",
+            "sardonyx.tagField": "text",
             "someone.else": 3,
           },
         },
@@ -284,11 +295,13 @@ describe("logging in", () => {
       perPage: "auto",
       tileSize: "medium",
       cardText: "source",
+      tagField: "text",
     });
     expect(localStorage.getItem("sardonyx.theme")).toBe("dracula");
     expect(localStorage.getItem("sardonyx.showNsfw")).toBe("true");
     expect(localStorage.getItem("sardonyx.perPage")).toBeNull();
     expect(localStorage.getItem("sardonyx.cardText")).toBe("source");
+    expect(localStorage.getItem("sardonyx.tagField")).toBe("text");
     expect(saved(sent)).toEqual([]);
   });
 
@@ -390,6 +403,7 @@ describe("logging out", () => {
     "sardonyx.perPage": "50",
     "sardonyx.tileSize": "small",
     "sardonyx.cardText": "formatted",
+    "sardonyx.tagField": "text",
   };
   const DEFAULTS = {
     theme: "system",
@@ -397,6 +411,7 @@ describe("logging out", () => {
     perPage: "auto",
     tileSize: "large",
     cardText: "readable",
+    tagField: "clouds",
   };
 
   it("sets the defaults, removes this browser's copies, and saves nothing", async () => {
@@ -413,6 +428,7 @@ describe("logging out", () => {
             "sardonyx.perPage": 50,
             "sardonyx.tileSize": "small",
             "sardonyx.cardText": "readable",
+            "sardonyx.tagField": "text",
           },
         },
       },

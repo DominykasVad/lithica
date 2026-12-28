@@ -34,6 +34,90 @@ function useDebounced<T>(value: T, delay: number): T {
 }
 
 /**
+ * Site tags starting with `prefix` (already escaped for the query), most
+ * used first, asked once typing rests. Returns only results for the current
+ * prefix.
+ */
+export function useTagSuggestions(prefix: string) {
+  const asked = useDebounced(prefix, DEBOUNCE_MS);
+  const tags = useQuery({
+    queryKey: ["tags", "completion", asked],
+    enabled: asked !== "",
+    staleTime: 30_000,
+    // a request for an older prefix is let go of: its answer is not shown
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET("/tags", {
+          params: {
+            query: {
+              query: suggestionQuery(asked),
+              limit: SUGGESTIONS,
+              fields: "names,category,usages",
+            },
+          },
+          signal,
+        }),
+      ),
+  });
+  // only what was asked for the token as it is now
+  return prefix !== "" && asked === prefix
+    ? (tags.data?.results ?? []).filter((tag) => Boolean(tag.names?.[0]))
+    : [];
+}
+
+export type SuggestedTag = ReturnType<typeof useTagSuggestions>[number];
+
+/** Dropdown listbox of tag suggestions owned by a combobox input. */
+export function CompletionListbox({
+  id,
+  suggestions,
+  active,
+  onChoose,
+  onActiveChange,
+}: {
+  id: string;
+  suggestions: readonly SuggestedTag[];
+  active: number;
+  onChoose(tag: SuggestedTag): void;
+  onActiveChange(index: number): void;
+}) {
+  return (
+    <div
+      id={id}
+      role="listbox"
+      aria-label="Tags"
+      hidden={suggestions.length === 0}
+      className="absolute top-full right-0 left-0 z-20 mt-1 max-h-80 overflow-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
+    >
+      {suggestions.map((tag, index) => {
+        const name = tag.names?.[0] ?? "";
+        return (
+          // biome-ignore lint/a11y/useFocusableInteractive lint/a11y/useKeyWithClickEvents: an option of the combobox: the focus stays in the input, whose keys choose it (aria-activedescendant)
+          <div
+            key={name}
+            id={`${id}-${index}`}
+            role="option"
+            aria-selected={index === active}
+            // keeps the focus in the input, so the list stays open
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onChoose(tag)}
+            onMouseEnter={() => onActiveChange(index)}
+            className={cn(
+              "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2",
+              index === active && "bg-accent text-accent-foreground",
+            )}
+          >
+            <span className="font-mono">{name}</span>
+            <span className="text-muted-foreground text-xs">{tag.category}</span>
+            <span className="ml-auto text-muted-foreground text-xs">{tag.usages}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * A text field that completes tags for the word being typed (the ARIA
  * combobox pattern: the list follows the input, arrows move in it, Enter
  * or Tab takes, Escape closes). Its text is either a query in the engine's
@@ -75,31 +159,7 @@ export function CompletionInput({
   const cursor = useRef<number | null>(null);
 
   const prefix = target?.prefix ?? "";
-  const asked = useDebounced(prefix, DEBOUNCE_MS);
-  const tags = useQuery({
-    queryKey: ["tags", "completion", asked],
-    enabled: asked !== "",
-    staleTime: 30_000,
-    // a request for an older prefix is let go of: its answer is not shown
-    queryFn: ({ signal }) =>
-      unwrap(
-        api.GET("/tags", {
-          params: {
-            query: {
-              query: suggestionQuery(asked),
-              limit: SUGGESTIONS,
-              fields: "names,category,usages",
-            },
-          },
-          signal,
-        }),
-      ),
-  });
-  // only what was asked for the token as it is now
-  const suggestions =
-    target && asked === prefix
-      ? (tags.data?.results ?? []).filter((tag) => tag.names?.[0])
-      : [];
+  const suggestions = useTagSuggestions(prefix);
   const open = suggestions.length > 0;
 
   // the cursor goes after a taken tag once the input shows it
@@ -237,40 +297,18 @@ export function CompletionInput({
           )}
         />
       )}
-      <div
+      <CompletionListbox
         id={listId}
-        role="listbox"
-        aria-label="Tags"
-        hidden={!open}
-        className="absolute top-full right-0 left-0 z-20 mt-1 max-h-80 overflow-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
-      >
-        {suggestions.map((tag, index) => {
-          const name = tag.names?.[0] ?? "";
-          return (
-            // biome-ignore lint/a11y/useFocusableInteractive lint/a11y/useKeyWithClickEvents: an option of the combobox: the focus stays in the input, whose keys choose it (aria-activedescendant)
-            <div
-              key={name}
-              id={`${listId}-${index}`}
-              role="option"
-              aria-selected={index === active}
-              // keeps the focus in the input, so the list stays open
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => choose(name)}
-              onMouseEnter={() => setActive(index)}
-              className={cn(
-                "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2",
-                index === active && "bg-accent text-accent-foreground",
-              )}
-            >
-              <span className="font-mono">{name}</span>
-              <span className="text-muted-foreground text-xs">{tag.category}</span>
-              <span className="ml-auto text-muted-foreground text-xs">
-                {tag.usages}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+        suggestions={suggestions}
+        active={active}
+        onChoose={(tag) => {
+          const name = tag.names?.[0];
+          if (name) {
+            choose(name);
+          }
+        }}
+        onActiveChange={setActive}
+      />
     </div>
   );
 }
