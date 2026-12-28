@@ -489,3 +489,254 @@ describe("when something fails", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("downloading linked pictures", () => {
+  const ARCHIVE_PRIVS = { "posts:edit:typedRelations": "regular" };
+  const linkedCard = (name: string, tags: string[] = ["fantasy"]) =>
+    card(name, tags, {
+      description: `See ![pic](https://img.example/${name.toLowerCase()}.png)`,
+    });
+  const archives = (sent: Sent[]) =>
+    sent.filter(
+      (one) =>
+        one.method === "POST" &&
+        /^\/modules\/cards\/post\/\d+\/archive$/.test(one.path),
+    );
+  const createdCard = (sent: Sent) => {
+    const token = String((sent.body as { contentToken: string }).contentToken);
+    const num = Number(token.slice(6));
+    const fileName = FakeXhr.all[num]?.file.name ?? "";
+    const isCard = !fileName.startsWith("plain");
+    return {
+      body: {
+        id: 100 + num,
+        type: "image",
+        thumbnailUrl: "data/x.jpg",
+        card: isCard
+          ? {
+              name: fileName.replace(/\.[^.]+$/, ""),
+              spec: "v2",
+              format: "png",
+              greetingCount: 1,
+              lorebookEntryCount: 0,
+            }
+          : null,
+      },
+    };
+  };
+
+  it("shows the checkbox on by default with the card name for one and count for several", async () => {
+    site({ existing: EXISTING, privileges: ARCHIVE_PRIVS });
+    const { user, view } = await press([linkedCard("Mira")]);
+    await screen.findByRole("dialog");
+    const box = within(dialog()).getByRole("checkbox", {
+      name: "Download linked pictures into Lithica",
+    });
+    expect(box).toBeChecked();
+    expect(dialog()).toHaveTextContent("Mira");
+    await user.click(button("Cancel"));
+    view.unmount();
+
+    site({ existing: EXISTING, privileges: ARCHIVE_PRIVS });
+    const { user: user2 } = await press([
+      linkedCard("Mira"),
+      linkedCard("Bram", []),
+      card("Cleo", ["fantasy"]),
+    ]);
+    await screen.findByRole("dialog");
+    expect(
+      within(dialog()).getByRole("checkbox", {
+        name: "Download linked pictures into Lithica",
+      }),
+    ).toBeChecked();
+    expect(dialog()).toHaveTextContent("2 of 3 cards have some");
+    // stays one checkbox in One by one too
+    await user2.click(within(dialog()).getByRole("radio", { name: "One by one" }));
+    expect(
+      within(dialog()).getByRole("checkbox", {
+        name: "Download linked pictures into Lithica",
+      }),
+    ).toBeChecked();
+  });
+
+  it("opens the dialog without tag fields when there are linked pictures but no tags to choose", async () => {
+    const sent = site({
+      existing: EXISTING,
+      privileges: ARCHIVE_PRIVS,
+      created: createdCard,
+      routes: {
+        "POST /modules/cards/post/100/archive": { body: { queued: true } },
+      },
+    });
+    const { user } = await press([linkedCard("NoTags", [])]);
+    expect(await screen.findByRole("dialog")).toHaveAccessibleName("Linked pictures");
+    expect(within(dialog()).queryByRole("region", { name: /^On the card/ })).toBeNull();
+    expect(within(dialog()).queryByRole("region", { name: /^Left out/ })).toBeNull();
+    expect(lookups(sent)).toHaveLength(0);
+    expect(
+      within(dialog()).getByRole("checkbox", {
+        name: "Download linked pictures into Lithica",
+      }),
+    ).toBeChecked();
+    await user.click(button("Upload"));
+    await letThrough(sent, 1);
+    await waitFor(() => expect(archives(sent)).toHaveLength(1));
+    expect(archives(sent)[0]?.path).toBe("/modules/cards/post/100/archive");
+  });
+
+  it("sends no dialog and no archive request without ARCHIVE_IMAGES_PRIVILEGES", async () => {
+    const sent = site({
+      existing: EXISTING,
+      // posts:edit:typedRelations missing
+      created: createdCard,
+    });
+    await press([linkedCard("NoPriv", [])]);
+    await waitFor(() => expect(FakeXhr.all).toHaveLength(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await letThrough(sent, 1);
+    expect(archives(sent)).toHaveLength(0);
+  });
+
+  it("sends no archive request when unchecked", async () => {
+    const sent = site({
+      existing: EXISTING,
+      privileges: ARCHIVE_PRIVS,
+      created: createdCard,
+    });
+    const { user } = await press([linkedCard("Mira")]);
+    await screen.findByRole("dialog");
+    await user.click(
+      within(dialog()).getByRole("checkbox", {
+        name: "Download linked pictures into Lithica",
+      }),
+    );
+    await user.click(button("Upload"));
+    await letThrough(sent, 1);
+    expect(archives(sent)).toHaveLength(0);
+  });
+
+  it("queues archiving only for created cards that need it (linked or unreadable), not plain pictures or cards without links", async () => {
+    const damaged = file("huge.charx", await charxCard(["sea"], { declaredSize: 1e8 }));
+    const sent = site({
+      existing: EXISTING,
+      privileges: ARCHIVE_PRIVS,
+      created: createdCard,
+      routes: {
+        "POST /modules/cards/post/100/archive": { body: { queued: true } },
+        "POST /modules/cards/post/103/archive": { body: { queued: true } },
+      },
+    });
+    const { user } = await press([
+      linkedCard("Mira"),
+      card("PlainCard", ["fantasy"]),
+      file("plain.jpg"),
+      damaged,
+    ]);
+    await screen.findByRole("dialog");
+    await user.click(button("Upload"));
+    await letThrough(sent, 4);
+    await waitFor(() => expect(archives(sent)).toHaveLength(2));
+    expect(
+      archives(sent)
+        .map((one) => one.path)
+        .sort(),
+    ).toEqual(["/modules/cards/post/100/archive", "/modules/cards/post/103/archive"]);
+  });
+
+  it("does not queue archiving for duplicates, refused or cancelled files", async () => {
+    let call = 0;
+    const sent = site({
+      existing: EXISTING,
+      privileges: ARCHIVE_PRIVS,
+      created: () => {
+        call++;
+        if (call === 1) {
+          return {
+            status: 400,
+            body: {
+              name: "PostAlreadyUploadedError",
+              title: "Validation error",
+              description: "Duplicate",
+              otherPostId: 12,
+            },
+          };
+        }
+        return {
+          status: 400,
+          body: {
+            name: "InvalidPostContentError",
+            title: "Validation error",
+            description: "Bad card",
+          },
+        };
+      },
+    });
+    const { user } = await press([
+      linkedCard("Dup"),
+      linkedCard("Refused"),
+      linkedCard("Cancelled"),
+    ]);
+    await screen.findByRole("dialog");
+    await user.click(button("Upload"));
+    await waitFor(() => expect(FakeXhr.all).toHaveLength(2));
+    await user.click(
+      within(row("Cancelled.png")).getByRole("button", { name: "Cancel" }),
+    );
+    await act(async () => FakeXhr.all[0]?.respond(200, { token: "token-0" }));
+    await act(async () => FakeXhr.all[1]?.respond(200, { token: "token-1" }));
+    expect(
+      await within(row("Dup.png")).findByText(/Already on the site/),
+    ).toBeInTheDocument();
+    expect(await within(row("Refused.png")).findByText(/Refused:/)).toBeInTheDocument();
+    expect(within(row("Cancelled.png")).getByText("Cancelled")).toBeInTheDocument();
+    expect(archives(sent)).toHaveLength(0);
+  });
+
+  it("keeps the created outcome and shows a notice when the archive request fails", async () => {
+    const sent = site({
+      existing: EXISTING,
+      privileges: ARCHIVE_PRIVS,
+      created: createdCard,
+      routes: {
+        "POST /modules/cards/post/100/archive": {
+          status: 500,
+          body: { name: "ServerError", title: "Error", description: "Boom" },
+        },
+      },
+    });
+    const { user } = await press([linkedCard("Mira")]);
+    await screen.findByRole("dialog");
+    await user.click(button("Upload"));
+    await letThrough(sent, 1);
+    expect(
+      await within(row("Mira.png")).findByRole("link", { name: "Mira" }),
+    ).toBeInTheDocument();
+    expect(
+      await within(row("Mira.png")).findByText(/Image links tab/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the download choice when a failed file is tried again", async () => {
+    const sent = site({
+      existing: EXISTING,
+      privileges: ARCHIVE_PRIVS,
+      created: createdCard,
+      routes: {
+        "POST /modules/cards/post/101/archive": { body: { queued: true } },
+      },
+    });
+    const { user } = await press([linkedCard("Mira")]);
+    await screen.findByRole("dialog");
+    await user.click(button("Upload"));
+    await waitFor(() => expect(FakeXhr.all).toHaveLength(1));
+    act(() => FakeXhr.all[0]?.fail());
+    await user.click(
+      await within(row("Mira.png")).findByRole("button", { name: "Try again" }),
+    );
+    await waitFor(() => expect(FakeXhr.all).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => FakeXhr.all[1]?.respond(200, { token: "token-1" }));
+    await waitFor(() => expect(archives(sent)).toHaveLength(1));
+    expect(archives(sent)[0]?.path).toBe("/modules/cards/post/101/archive");
+  });
+});
