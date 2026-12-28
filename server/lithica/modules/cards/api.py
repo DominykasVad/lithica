@@ -15,6 +15,7 @@ from starlette.responses import FileResponse, Response, StreamingResponse
 from lithica import db, errors, model, registry
 from lithica.api import resources
 from lithica.api.dependencies import (
+    CurrentUser,
     RequestDataParam,
     fields_of,
     get_user,
@@ -36,6 +37,7 @@ from lithica.api.schemas import (
     required,
 )
 from lithica.func import (
+    auth,
     documents,
     file_types,
     file_uploads,
@@ -49,6 +51,7 @@ from lithica.modules.cards import (
     archived_links,
     archiving,
     data_creation,
+    editing,
     export,
     file_deletion,
     file_images,
@@ -220,6 +223,21 @@ class Card(CardVersion):
 class CardDocumentVersion(resources.Resource):
     version: resources.DocumentVersion
     card: CardVersion
+
+
+class CardUpdate(RequestModel):
+    version: Int = required()
+    card: registry.Payload = optional()
+    lorebooks: IntList = optional()
+    avatar: Int | None = optional()
+    keep_old_avatar: Bool = False
+    note: Annotated[str, Field(max_length=256)] = optional()
+
+
+class DocumentUpdated(resources.Resource):
+    post: resources.Post
+    version: int
+    changed: bool
 
 
 def _post(post_id: str) -> model.Post:
@@ -406,6 +424,62 @@ def get_card(
     result.update(archived_links.describe(post.post_id, data))
     result["lorebooks"] = _lorebook_links(books)
     return result
+
+
+@cards.put(
+    "/post/{post_id}",
+    operation_id="update_card",
+    response_model=DocumentUpdated,
+    openapi_extra=request_body(CardUpdate),
+    summary="Save an edited character card",
+)
+def update_card(
+    post_id: str,
+    auth_user: CurrentUser,
+    fields: Annotated[list[str], Depends(fields_of(posts.PostSerializer))],
+    body: Annotated[CardUpdate, Depends(read_body(CardUpdate))],
+) -> dict[str, Any]:
+    """Save an edit of a character card as at most one new document version.
+
+    `version` is required (the current document version; stale gives 409).
+    `card`, `lorebooks` and `avatar` are optional; naming none is refused.
+    Sent data is stored unchanged or refused (embedded base64 data URIs, NUL
+    and lone surrogates are ValidationError). `assets` may not change and
+    `character_book` is refused. Changing `avatar` also requires
+    `posts:edit:typed_relations`; with `keepOldAvatar: false` (default) the
+    previous avatar loses its `avatar-of` relation.
+    """
+    has_card = body.has("card")
+    has_lorebooks = body.has("lorebooks")
+    has_avatar = body.has("avatar")
+    if has_card or has_lorebooks or has_avatar:
+        auth.verify_privilege(auth_user, "posts:edit:document")
+        if has_avatar:
+            auth.verify_privilege(auth_user, "posts:edit:typed_relations")
+    auth.verify_changed_something()
+    if body.has("keep_old_avatar") and not has_avatar:
+        raise errors.ValidationError("keepOldAvatar is only allowed with avatar.")
+    post = _post(post_id)
+    version = body.require("version")
+    doc_version, changed = editing.update_card(
+        post,
+        version,
+        auth_user,
+        card=body.card if has_card else None,
+        has_card=has_card,
+        lorebooks=body.lorebooks if has_lorebooks else None,
+        has_lorebooks=has_lorebooks,
+        avatar=body.avatar if has_avatar else None,
+        has_avatar=has_avatar,
+        keep_old_avatar=body.keep_old_avatar,
+        note=body.note if body.has("note") else "Edited.",
+    )
+    db.session.commit()
+    return {
+        "post": posts.serialize_post(post, auth_user, fields),
+        "version": doc_version,
+        "changed": changed,
+    }
 
 
 def _lorebook_links(

@@ -138,6 +138,11 @@ def storable_text(text: str) -> str:
     return _SURROGATES.sub(_REPLACEMENT, text.replace("\x00", ""))
 
 
+def has_data_uri(text: str) -> bool:
+    """Whether text contains a base64 data URI that stored() would strip."""
+    return ";base64," in text and _DATA_URI.search(text) is not None
+
+
 def _strip_text(text: str, name: str | None) -> str | dict[str, Any]:
     """
     The text without the binary data it carries as base64 data URIs. A text

@@ -454,6 +454,15 @@ def _writes(site: Site, read_asset: Any) -> dict[str, list[dict[str, Any]]]:
             }
             for post_id in HIDDEN
         ],
+        "PUT /modules/cards/post/{post_id}": [
+            {
+                "path": "/modules/cards/post/%d" % post_id,
+                "body": {"version": 0, "card": cards.v3_card(name="Edited")},
+                "hidden": True,
+                "status": 404,
+            }
+            for post_id in HIDDEN
+        ],
         "PUT /modules/cards/post/{post_id}/file": [
             {
                 "path": "/modules/cards/post/%d/file" % post_id,

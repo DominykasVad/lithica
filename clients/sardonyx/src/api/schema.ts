@@ -1884,7 +1884,19 @@ export interface paths {
          *     - privileges are too low
          */
         get: operations["get_card"];
-        put?: never;
+        /**
+         * Save an edited character card
+         * @description Save an edit of a character card as at most one new document version.
+         *
+         *     `version` is required (the current document version; stale gives 409).
+         *     `card`, `lorebooks` and `avatar` are optional; naming none is refused.
+         *     Sent data is stored unchanged or refused (embedded base64 data URIs, NUL
+         *     and lone surrogates are ValidationError). `assets` may not change and
+         *     `character_book` is refused. Changing `avatar` also requires
+         *     `posts:edit:typed_relations`; with `keepOldAvatar: false` (default) the
+         *     previous avatar loses its `avatar-of` relation.
+         */
+        put: operations["update_card"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2575,6 +2587,14 @@ export interface components {
              * @enum {string}
              */
             outcome?: "created" | "updated" | "unchanged";
+        };
+        /** DocumentUpdated */
+        DocumentUpdated: {
+            post?: components["schemas"]["Post"];
+            /** Version */
+            version?: number;
+            /** Changed */
+            changed?: boolean;
         };
         /** DocumentVersion */
         DocumentVersion: {
@@ -7334,6 +7354,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Card"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_card: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+                /** @description Comma-separated names of the fields to return. All fields are returned when it is absent. */
+                fields?: string | null;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    version: number;
+                    card?: {
+                        [key: string]: unknown;
+                    };
+                    lorebooks?: number[];
+                    avatar?: number | null;
+                    keepOldAvatar?: boolean;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpdated"];
                 };
             };
             /** @description The request was refused. */
