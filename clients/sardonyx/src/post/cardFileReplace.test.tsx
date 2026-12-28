@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CARD, cardSite } from "@/card/fixtures";
 import { POST } from "@/post/fixtures";
 import { renderApp } from "@/test-utils";
@@ -8,6 +8,10 @@ import { charxCard, FakeXhr, pngCard } from "@/upload/fixtures";
 import { lookupOf } from "@/upload/uploadSite";
 
 const TOKEN = "f5a2c0de-0000-4000-8000-000000000001";
+
+beforeAll(async () => {
+  await import("./PostPage");
+}, 15_000);
 
 const AVATAR = {
   id: 91,
