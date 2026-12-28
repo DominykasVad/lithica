@@ -203,6 +203,7 @@ describe("card versions", () => {
     );
 
     // Historical text shown, Images tab omitted, Versions tab kept
+    await user.click(await screen.findByRole("button", { name: /^Description/ }));
     expect(
       await screen.findByText("Older description from version zero."),
     ).toBeInTheDocument();
@@ -211,6 +212,8 @@ describe("card versions", () => {
 
     // Back to current restores current card
     await user.click(within(bar).getByRole("button", { name: "Back to current" }));
+    await waitFor(() => expect(bar).not.toBeInTheDocument());
+    await user.click(await screen.findByRole("button", { name: /^Description/ }));
     expect(await screen.findByText(/Keeper of the/)).toBeInTheDocument();
   });
 
@@ -232,7 +235,9 @@ describe("card versions", () => {
     renderApp("/posts/5?version=1");
     expect(await screen.findByText("Document version not found.")).toBeInTheDocument();
     const back = screen.getByRole("button", { name: "Back to current" });
-    await userEvent.setup().click(back);
+    const user = userEvent.setup();
+    await user.click(back);
+    await user.click(await screen.findByRole("button", { name: /^Description/ }));
     expect(await screen.findByText(/Keeper of the/)).toBeInTheDocument();
   });
 

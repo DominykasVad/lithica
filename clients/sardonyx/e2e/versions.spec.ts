@@ -43,6 +43,7 @@ test("card: restore an older version and see the current view change", async ({
 
   await logIn(page);
   await page.goto(`/posts/${id}`);
+  await page.getByRole("button", { name: /^Description/ }).click();
   await expect(page.getByText(`Updated description ${seed}.`)).toBeVisible();
 
   await page.getByRole("tab", { name: "Versions (2)" }).click();
@@ -54,6 +55,7 @@ test("card: restore an older version and see the current view change", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Confirm restore" }).click();
 
+  // the same card, so its description is still open
   await expect(page.getByText(`Original description ${seed}.`)).toBeVisible();
   await expect(page.getByRole("tab", { name: "Versions (3)" })).toBeVisible();
 });

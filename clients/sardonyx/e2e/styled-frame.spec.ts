@@ -40,6 +40,8 @@ test("the frame draws the card, and lets nothing of it out", async ({
     .getByRole("button", { name: "Styled" })
     .click();
 
+  await page.getByRole("button", { name: /^Description/ }).click();
+
   const frame = page.frameLocator('iframe[title="Card text, styled"]');
   const text = frame.getByText("Styled probe text");
   await expect(text).toBeVisible();

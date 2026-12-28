@@ -121,6 +121,7 @@ test("replace with a different PNG shows both pictures, similarity, kept post an
 
   await logIn(page);
   await page.goto(`/posts/${id}`);
+  await page.getByRole("button", { name: /^Description/ }).click();
   await expect(page.getByText(`First description ${seed}.`)).toBeVisible();
 
   await page.getByRole("button", { name: "Replace file…" }).click();
@@ -186,6 +187,7 @@ test("replace with a same-pixel PNG hides the keep-old-picture checkbox", async 
 
   await dialog.getByRole("button", { name: "Replace the file" }).click();
   await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: /^Description/ }).click();
   await expect(page.getByText(`Updated text same pixels ${seed}.`)).toBeVisible();
 });
 

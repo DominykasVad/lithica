@@ -385,7 +385,28 @@ test.describe("card lightbox, live listed update and Source code blocks", () => 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
 
-    // 4) Source mode: wrapped monospace code block, whole-field Examples with <START>, Copy works
+    // 4) Overview: the creator notes in full, the long texts folded below them
+    await page.getByRole("tab", { name: "Overview" }).click();
+    const overview = page.getByRole("tabpanel");
+    await expect(overview.getByText("Made for the browser tests")).toBeVisible();
+    await expect(overview.locator("[data-text]")).toHaveCount(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const title of ["Description", "Personality", "Scenario"]) {
+      const row = overview.getByRole("button", { name: new RegExp(`^${title}`) });
+      await expect(row).toHaveAttribute("aria-expanded", "false");
+      expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+      await row.click();
+      await expect(row).toHaveAttribute("aria-expanded", "true");
+    }
+    await expect(overview.locator("[data-text]")).toHaveCount(4);
+    expect(await scrollsSideways(page), "390px overview sideways").toBe(false);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const dense = await overview
+      .getByRole("button", { name: /^Description/ })
+      .boundingBox();
+    expect(dense?.height).toBeLessThan(40);
+
+    // 5) Source mode: wrapped monospace code block, whole-field Examples with <START>, Copy works
     await page.getByRole("button", { name: "Source", exact: true }).click();
     expect(await scrollsSideways(page)).toBe(false);
     await page.getByRole("tab", { name: "Examples" }).click();
@@ -395,7 +416,7 @@ test.describe("card lightbox, live listed update and Source code blocks", () => 
     const fontFamily = await pre.evaluate((el) => getComputedStyle(el).fontFamily);
     expect(fontFamily.toLowerCase()).toMatch(/mono|menlo|consolas|courier/);
 
-    // 5) Arrow key after closing lightbox (focus outside tablist) navigates to the neighbouring card
+    // 6) Arrow key after closing lightbox (focus outside tablist) navigates to the neighbouring card
     await page.getByRole("button", { name: "Enlarge the picture" }).focus();
     await page.keyboard.press("ArrowLeft");
     await expect(page).toHaveURL(new RegExp(`/posts/${card2Id}\\?`));

@@ -50,7 +50,7 @@ function site() {
 
 const frames = () => [...document.querySelectorAll("iframe")];
 
-async function styled(path = "/posts/5?tab=notes") {
+async function styled(path = "/posts/5") {
   localStorage.setItem("sardonyx.cardText", "styled");
   const sent = site();
   const view = renderApp(path);
@@ -136,9 +136,56 @@ describe("styled card text", () => {
     localStorage.setItem("sardonyx.cardText", "styled");
     site();
     renderApp("/posts/5?tab=overview");
-    const panel = await screen.findByRole("tabpanel");
-    await waitFor(() => expect(panel.querySelector("iframe")).toBeNull());
-    expect(panel.querySelector("em")).toHaveTextContent("Gullrock");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /^Description/ }));
+    const section = screen
+      .getByRole("heading", { name: /^Description/ })
+      .closest("section");
+    expect(section?.querySelector("em")).toHaveTextContent("Gullrock");
+    expect(section?.querySelector("iframe")).toBeNull();
+  });
+
+  it("makes no frame for a folded text before it is opened; another card starts folded", async () => {
+    localStorage.setItem("sardonyx.cardText", "styled");
+    const summary = { name: "Mira", creator: null, spec: "v3", format: "png" };
+    const card = {
+      ...CARD,
+      description: '<b>Bold</b> <img src="https://cdn.example/a.png">',
+      lorebook: null,
+    };
+    fakeSite({
+      "GET /info": { body: INFO },
+      "GET /post/5": { body: { ...POST, card: summary } },
+      "GET /post/6": { body: { ...POST, id: 6, card: summary } },
+      "GET /post/5/around": { body: { prev: null, next: { id: 6 } } },
+      "GET /post/6/around": { body: { prev: { id: 5 }, next: null } },
+      "GET /tag-categories": { body: CATEGORIES },
+      "GET /modules/cards/post/5": { body: { ...card, creatorNotes: "Plain." } },
+      "GET /modules/cards/post/6": {
+        body: { ...card, postId: 6, creatorNotes: "Plain." },
+      },
+    } as never);
+    const view = renderApp("/posts/5");
+    const user = userEvent.setup();
+    const description = await screen.findByRole("button", { name: /^Description/ });
+    expect(frames()).toHaveLength(0);
+    // allowing the card's pictures doesn't open it either
+    await user.click(
+      screen.getByRole("button", { name: "Load images from cdn.example" }),
+    );
+    expect(frames()).toHaveLength(0);
+    await user.click(description);
+    expect(frames()).toHaveLength(1);
+
+    await user.click(screen.getByRole("link", { name: "Next" }));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts/6"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Description/ })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      ),
+    );
+    expect(frames()).toHaveLength(0);
   });
 
   it("loads a card's pictures only when asked, from the hosts it names, for that card only", async () => {
@@ -175,7 +222,7 @@ describe("styled card text", () => {
     expect(
       await screen.findByRole("button", { name: "Load images from other.example" }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Creator notes" }));
+    await user.click(screen.getByRole("tab", { name: "Overview" }));
     await waitFor(() =>
       expect(frames().map((one) => one.getAttribute("src"))).toEqual([
         "/frame/card-text.html",
@@ -187,7 +234,7 @@ describe("styled card text", () => {
     for (const mode of ["readable", "source"]) {
       localStorage.setItem("sardonyx.cardText", mode);
       site();
-      const view = renderApp("/posts/5?tab=notes");
+      const view = renderApp("/posts/5");
       const panel = await screen.findByRole("tabpanel");
       expect(panel.querySelector("iframe")).toBeNull();
       expect(screen.queryByRole("button", { name: /Load images/ })).toBeNull();
@@ -305,7 +352,7 @@ describe("archived card image map", () => {
         },
       },
     } as never);
-    renderApp("/posts/5?tab=notes");
+    renderApp("/posts/5");
     await screen.findByRole("tabpanel");
     await waitFor(() => expect(frames().length).toBeGreaterThan(0));
     expect(screen.queryByRole("button", { name: /Load images/ })).toBeNull();
