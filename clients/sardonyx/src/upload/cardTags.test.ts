@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hasLinkedImage } from "@/text/styled";
 import { cardPicture, MAX_PICTURE_BYTES, readCard, tagName } from "./cardTags";
 import { cardText, charxCard, deflate, joined, PICTURE, pngCard } from "./fixtures";
 
@@ -25,6 +26,7 @@ describe("a card's name, creator and tags", () => {
       creator: "Ann B",
       tags: ["slow_burn", "sea"],
       creatorTag: "ann_b",
+      hasLinkedPictures: false,
     };
     const tags = ["Slow  Burn", "sea", "SEA", " ", 7];
     expect(await read(pngCard(tags, "chara", { data }))).toEqual(card);
@@ -176,5 +178,90 @@ describe("a card's picture", () => {
     const at = data.findIndex((_, i) => name.every((byte, j) => data[i + j] === byte));
     data.fill(255, at + name.length, at + name.length + 20);
     expect(await picture(data)).toBeNull();
+  });
+});
+
+describe("linked pictures in a card", () => {
+  const hasLinks = async (data: object) => {
+    const card = await read(pngCard([], "ccv3", { data }));
+    return typeof card === "string" ? card : card.hasLinkedPictures;
+  };
+
+  it("finds http and https pictures in Markdown, HTML, CSS, srcset, greetings and assets", async () => {
+    expect(
+      await hasLinks({ description: "See ![pic](https://img.example/a.png)" }),
+    ).toBe(true);
+    expect(await hasLinks({ first_mes: '<img src="http://img.example/a.jpg">' })).toBe(
+      true,
+    );
+    expect(
+      await hasLinks({
+        scenario: '<div style="background: url(https://img.example/bg.webp)"></div>',
+      }),
+    ).toBe(true);
+    expect(
+      await hasLinks({
+        creator_notes:
+          '<img srcset="https://img.example/1x.png 1x, https://img.example/2x.png 2x">',
+      }),
+    ).toBe(true);
+    expect(
+      await hasLinks({
+        group_only_greetings: ["Hello ![g](https://img.example/group.png)"],
+      }),
+    ).toBe(true);
+    expect(
+      await hasLinks({
+        assets: [icon("https://img.example/icon.png")],
+      }),
+    ).toBe(true);
+    expect(
+      await hasLinks({
+        assets: [icon("http://img.example/icon.png")],
+      }),
+    ).toBe(true);
+  });
+
+  it("ignores data URIs, embedded assets, plain links and extensions", async () => {
+    expect(await hasLinks({ description: "Plain text only" })).toBe(false);
+    expect(
+      await hasLinks({
+        description: '<img src="data:image/png;base64,AAAA">',
+      }),
+    ).toBe(false);
+    expect(
+      await hasLinks({
+        description:
+          '[not an image](https://img.example/a.png) <a href="https://img.example/b.png">link</a> https://img.example/c.png',
+      }),
+    ).toBe(false);
+    expect(
+      await hasLinks({
+        assets: [
+          icon("embeded://assets/a.png"),
+          icon("ccdefault:"),
+          icon("data:image/png;base64,AAAA"),
+          icon("lithica:post/42"),
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      await hasLinks({
+        extensions: { note: "![x](https://img.example/ext.png)" },
+        character_book: {
+          entries: [{ content: "![x](https://img.example/book.png)" }],
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it("handles two million characters of unclosed ![ quickly and still finds a picture after them", () => {
+    const prefix = "![".repeat(1_000_000);
+    const start = performance.now();
+    expect(hasLinkedImage([prefix])).toBe(false);
+    expect(hasLinkedImage([`${prefix}![pic](https://img.example/after.png)`])).toBe(
+      true,
+    );
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 });

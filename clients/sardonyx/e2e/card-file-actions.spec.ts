@@ -121,6 +121,7 @@ test("replace with a different PNG shows both pictures, similarity, kept post an
 
   await logIn(page);
   await page.goto(`/posts/${id}`);
+  await page.getByRole("button", { name: /^Description/ }).click();
   await expect(page.getByText(`First description ${seed}.`)).toBeVisible();
 
   await page.getByRole("button", { name: "Replace file…" }).click();
@@ -186,6 +187,7 @@ test("replace with a same-pixel PNG hides the keep-old-picture checkbox", async 
 
   await dialog.getByRole("button", { name: "Replace the file" }).click();
   await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: /^Description/ }).click();
   await expect(page.getByText(`Updated text same pixels ${seed}.`)).toBeVisible();
 });
 
@@ -380,7 +382,7 @@ for (const [width, height] of [
     const v1 = v3Card({
       name,
       creator: "e2e_author",
-      description: `Many tags ${seed}.`,
+      description: `Many tags ${seed}. ![pic](https://example.invalid/r99.png)`,
       tags: manyTags,
     });
 
@@ -398,6 +400,9 @@ for (const [width, height] of [
     });
 
     await expect(dialog.getByText("99", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByRole("checkbox", { name: "Download linked pictures into Lithica" }),
+    ).toBeChecked();
     expect(await scrollsSideways(page)).toBe(false);
     const dialogOverflowsX = await dialog.evaluate(
       (el) => el.scrollWidth > el.clientWidth,
@@ -409,3 +414,58 @@ for (const [width, height] of [
     ).toBeInViewport();
   });
 }
+
+test("replace with a linked picture queues archiving when checked", async ({
+  page,
+  request,
+}, testInfo) => {
+  const seed = randomInt(1_000_000_000);
+  const tag = `e2e_replace_link_${testInfo.project.name}_${seed}`;
+  const name = `ReplaceLink ${seed}`;
+  const v0 = v3Card({
+    name,
+    creator: "e2e_author",
+    description: `Initial ${seed}.`,
+    tags: [tag],
+  });
+  const post = await upload(request, `${tag}_v0.png`, pngCard(v0, seed), [tag]);
+  const id = post.id as number;
+
+  const v1 = v3Card({
+    name,
+    creator: "e2e_author",
+    description: `Updated ${seed}. ![pic](https://example.invalid/replaced.png)`,
+    tags: [tag],
+  });
+
+  await logIn(page);
+  await page.goto(`/posts/${id}`);
+  await page.getByRole("button", { name: "Replace file…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Replace the file" });
+  await dialog.getByLabel("Card file (PNG or CHARX)").setInputFiles({
+    name: `${tag}_v1.png`,
+    mimeType: "image/png",
+    buffer: pngCard(v1, seed + 1),
+  });
+
+  await expect(
+    dialog.getByRole("checkbox", { name: "Download linked pictures into Lithica" }),
+  ).toBeChecked();
+
+  const archiveResponse = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" &&
+      res.url().endsWith(`/modules/cards/post/${id}/archive`),
+  );
+  await dialog.getByRole("button", { name: "Replace the file" }).click();
+  await expect(dialog).toBeHidden();
+  const res = await archiveResponse;
+  expect(res.status()).toBe(200);
+
+  const cardRes = await api(request, "GET", `/modules/cards/post/${id}`, {
+    user: ADMIN,
+  });
+  expect(cardRes.status).toBe(200);
+  const links = cardRes.body.links as { url: string }[];
+  expect(links.map((one) => one.url)).toContain("https://example.invalid/replaced.png");
+});

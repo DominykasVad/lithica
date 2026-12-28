@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -122,11 +122,12 @@ export function tabsOf(
   const tabs: [Tab, boolean][] = [
     [
       { id: "overview", label: "Overview" },
-      [card.description, card.personality, card.scenario].some((one) => !blank(one)),
+      [card.creatorNotes, card.description, card.personality, card.scenario].some(
+        (one) => !blank(one),
+      ),
     ],
     [{ id: "greetings", label: `Greetings (${greetings})` }, greetings > 0],
     [{ id: "examples", label: "Examples" }, !blank(card.exampleMessages)],
-    [{ id: "notes", label: "Creator notes" }, !blank(card.creatorNotes)],
     [
       { id: "prompts", label: "Prompts" },
       !blank(card.systemPrompt) || !blank(card.postHistoryInstructions),
@@ -185,6 +186,107 @@ function Fields({ fields }: { fields: [string, string | undefined][] }) {
             />
           </Section>
         ))}
+    </div>
+  );
+}
+
+/**
+ * A text of the card under its title and size, folded until opened. A folded
+ * text is not rendered: no frame is made and none of its pictures asked for.
+ */
+function FoldedField({
+  title,
+  text,
+  open,
+  onToggle,
+}: {
+  title: string;
+  text: string;
+  open: boolean;
+  onToggle(): void;
+}) {
+  const id = useId();
+  const mode = useCurrentTextMode();
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <section className="border-border border-t">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={onToggle}
+          className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-1.5 py-1.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring md:min-h-[30px] md:py-1"
+        >
+          <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="font-semibold text-base md:text-sm">{title}</span>{" "}
+          <span className="ml-auto shrink-0 text-muted-foreground text-xs tabular-nums">
+            {formatNumber(text.length)} chars
+          </span>
+        </button>
+      </h2>
+      {open ? (
+        <div id={id} className="flex flex-col gap-2 pt-1 pb-4">
+          {mode === "source" ? (
+            <div className="flex justify-end">
+              <CopyTextButton text={text} label={`Copy ${title}`} />
+            </div>
+          ) : null}
+          <CardText
+            text={text}
+            className="text-base leading-relaxed md:text-sm md:leading-relaxed"
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** What the viewer folded or opened itself, by title; the rest is as it starts. */
+type Folds = Readonly<Record<string, boolean>>;
+
+/**
+ * The creator notes in full, the card's long texts folded below them. A card
+ * without notes starts with the first of those texts open.
+ */
+function Overview({
+  card,
+  folds,
+  onFold,
+}: {
+  card: Card | CardVersion;
+  folds: Folds;
+  onFold(title: string, open: boolean): void;
+}) {
+  const hasNotes = !blank(card.creatorNotes);
+  const texts = [
+    { title: "Description", text: card.description ?? "" },
+    { title: "Personality", text: card.personality ?? "" },
+    { title: "Scenario", text: card.scenario ?? "" },
+  ].filter((one) => !blank(one.text));
+  return (
+    <div className="flex flex-col gap-5">
+      {hasNotes ? <Fields fields={[["Creator notes", card.creatorNotes]]} /> : null}
+      {texts.length > 0 ? (
+        <div className="border-border border-b">
+          {texts.map(({ title, text }, index) => {
+            const open = folds[title] ?? (!hasNotes && index === 0);
+            return (
+              <FoldedField
+                key={title}
+                title={title}
+                text={text}
+                open={open}
+                onToggle={() => onFold(title, !open)}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+      <p className="text-muted-foreground text-sm md:text-xs">
+        Placeholders such as <span className="font-mono">{"{{user}}"}</span> are shown
+        as the card writes them; the chat program fills them in.
+      </p>
     </div>
   );
 }
@@ -387,6 +489,8 @@ export function CardViewer({
   // the card's pictures load in Styled only when asked, for this card only
   // (the viewer is made anew for another card)
   const [images, setImages] = useState(false);
+  // kept here, as a tab's content is gone while another tab is shown
+  const [folds, setFolds] = useState<Folds>({});
   const imageMap = useMemo(() => buildCardImageMap(card, isVersion), [card, isVersion]);
   const hosts = useMemo(() => imageHosts(cardTexts(card), imageMap), [card, imageMap]);
   const fetchedRelations = useQuery({
@@ -434,26 +538,19 @@ export function CardViewer({
             ) : null}
             <div className="min-w-0 pt-3 pb-6">
               <TabsContent value="overview">
-                <Fields
-                  fields={[
-                    ["Description", card.description],
-                    ["Personality", card.personality],
-                    ["Scenario", card.scenario],
-                  ]}
+                <Overview
+                  card={card}
+                  folds={folds}
+                  onFold={(title, open) =>
+                    setFolds((now) => ({ ...now, [title]: open }))
+                  }
                 />
-                <p className="mt-5 text-muted-foreground text-sm md:text-xs">
-                  Placeholders such as <span className="font-mono">{"{{user}}"}</span>{" "}
-                  are shown as the card writes them; the chat program fills them in.
-                </p>
               </TabsContent>
               <TabsContent value="greetings">
                 <Greetings card={card} />
               </TabsContent>
               <TabsContent value="examples">
                 <Examples text={card.exampleMessages ?? ""} />
-              </TabsContent>
-              <TabsContent value="notes">
-                <Fields fields={[["Creator notes", card.creatorNotes]]} />
               </TabsContent>
               <TabsContent value="prompts">
                 <Fields

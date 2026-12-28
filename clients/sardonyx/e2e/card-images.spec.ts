@@ -165,6 +165,8 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
     .getByRole("button", { name: "Readable" })
     .click();
   await page.getByRole("tab", { name: "Overview" }).click();
+  const description = page.getByRole("button", { name: /^Description/ });
+  await description.click();
   const readableImg = page.locator('[data-text="readable"] img[alt="Markdown pic"]');
   await expect(readableImg).toBeVisible();
   await expect(readableImg).toHaveAttribute("src", /^\/data\/posts\//);
@@ -183,7 +185,12 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
     .click();
   await expect(page.getByRole("button", { name: /Load images/ })).toHaveCount(0);
 
-  const overviewFrame = page.frameLocator('iframe[title="Card text, styled"]');
+  // the creator notes' frame is the first, the opened description's the second
+  const overviewFrame = page
+    .locator("section")
+    .filter({ has: description })
+    .last()
+    .frameLocator('iframe[title="Card text, styled"]');
   const styledMdImg = overviewFrame.locator('img[alt="Markdown pic"]');
   await expect(styledMdImg).toBeVisible();
   await expect(styledMdImg).toHaveAttribute("src", /^\/data\/posts\//);
@@ -197,7 +204,7 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
 
   // 3) Styled mode on Creator notes: archived HTML <img> loads, disallowed
   //    `/data/generated-thumbnails/...` and `/api/info` do NOT load.
-  await page.getByRole("tab", { name: "Creator notes" }).click();
+  await description.click();
   const notesFrame = page.frameLocator('iframe[title="Card text, styled"]');
   const styledHtmlImg = notesFrame.locator('img[alt="Html pic"]');
   await expect(styledHtmlImg).toBeVisible();
@@ -233,7 +240,7 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
   await page.getByRole("button", { name: "Confirm replace" }).click();
   await expect(page.getByText("Replaced 2 links.")).toBeVisible();
 
-  await page.getByRole("tab", { name: "Creator notes" }).click();
+  await page.getByRole("tab", { name: "Overview" }).click();
   const refHtmlImg = page
     .frameLocator('iframe[title="Card text, styled"]')
     .locator('img[alt="Html pic"]');

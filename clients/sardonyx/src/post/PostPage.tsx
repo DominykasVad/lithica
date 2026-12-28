@@ -532,8 +532,10 @@ function CardParts({
   const [deletedOriginalPostId, setDeletedOriginalPostId] = useState<number | null>(
     null,
   );
+  const [archiveFailedPostId, setArchiveFailedPostId] = useState<number | null>(null);
   const keptPostId = keptNotice?.postId === id ? keptNotice.keptPostId : null;
   const originalDeleted = deletedOriginalPostId === id;
+  const archiveFailed = archiveFailedPostId === id;
   const viewingVersion = search.version;
   const comparePair = parseCompare(search.compare);
   const isHistorical = viewingVersion !== undefined || comparePair !== null;
@@ -861,10 +863,12 @@ function CardParts({
                 postFields={fields}
                 onReplaced={(kept) => {
                   setDeletedOriginalPostId(null);
+                  setArchiveFailedPostId(null);
                   setKeptNotice(
                     kept !== null ? { postId: id, keptPostId: kept } : null,
                   );
                 }}
+                onArchiveFailed={() => setArchiveFailedPostId(id)}
               />
             }
             beforeDelete={
@@ -874,6 +878,7 @@ function CardParts({
                 hideNames={namesHidden}
                 onDeleted={() => {
                   setKeptNotice(null);
+                  setArchiveFailedPostId(null);
                   setDeletedOriginalPostId(id);
                 }}
               />
@@ -902,6 +907,15 @@ function CardParts({
           {originalDeleted ? (
             <p role="status" className="rounded-md border bg-background px-2.5 py-1.5">
               Original deleted
+            </p>
+          ) : null}
+          {archiveFailed ? (
+            <p
+              role="alert"
+              className="rounded-md border bg-background px-2.5 py-1.5 text-warn text-xs"
+            >
+              Linked pictures weren&rsquo;t downloaded; you can download them from the
+              Image links tab.
             </p>
           ) : null}
         </div>

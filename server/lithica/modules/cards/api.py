@@ -1026,6 +1026,8 @@ def export_card(
     `v3`, `v2`; defaults to `v3+v2` for PNG and `v3` for CHARX and JSON), and
     `images` (`embedded` or `links`; default `embedded`).
 
+    The card's `tags` are the post's, without the creator's tag.
+
     Returns the built file as an attachment with `X-Lithica-Export-Skipped`
     counting unresolved or hidden images and references.
     """

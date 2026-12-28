@@ -1,6 +1,7 @@
 """Unit tests for pure card export data conversion and lorebook composition."""
 
 import datetime
+from copy import deepcopy
 
 from lithica.modules.cards import card as card_format
 from lithica.modules.cards import export_data
@@ -19,6 +20,7 @@ def test_v1_to_v3_and_v2() -> None:
         creation_time=CREATED,
         modification_time=MODIFIED,
         books=[],
+        tags=[],
         assets=[{"type": "icon", "uri": "ccdefault:", "name": "main", "ext": "png"}],
     )
     assert v3["spec"] == "chara_card_v3"
@@ -60,6 +62,7 @@ def test_v2_to_v3_adds_v3_fields_and_preserves_extensions() -> None:
         creation_time=CREATED,
         modification_time=MODIFIED,
         books=[],
+        tags=[],
     )
     assert v3["spec"] == "chara_card_v3"
     assert v3["data"]["group_only_greetings"] == []
@@ -68,6 +71,27 @@ def test_v2_to_v3_adds_v3_fields_and_preserves_extensions() -> None:
     assert v3["data"]["extensions"] == {"app": {"url": "https://example.test/a.png"}}
     assert v3["data"]["creation_date"] == CREATED_TS
     assert v3["data"]["modification_date"] == MODIFIED_TS
+
+
+def test_given_tags_replace_the_cards_own() -> None:
+    for kind, source in (
+        (card_format.KIND_V1, cards.V1_CARD),
+        (card_format.KIND_V2, cards.v2_card()),
+        (card_format.KIND_V3, cards.v3_card()),
+    ):
+        before = deepcopy(source)
+        for given in (["slow burn", "nsfw"], []):
+            for build in (export_data.build_v3, export_data.build_v2):
+                built = build(
+                    kind,
+                    source,
+                    creation_time=CREATED,
+                    modification_time=MODIFIED,
+                    books=[],
+                    tags=given,
+                )
+                assert built["data"]["tags"] == given
+        assert source == before
 
 
 def test_v3_to_v2_drops_all_v3_only_fields() -> None:
@@ -86,6 +110,7 @@ def test_v3_to_v2_drops_all_v3_only_fields() -> None:
         creation_time=CREATED,
         modification_time=MODIFIED,
         books=[],
+        tags=[],
     )
     assert v2["spec"] == "chara_card_v2"
     assert v2["spec_version"] == "2.0"
@@ -116,6 +141,7 @@ def test_single_book_exported_unchanged() -> None:
         creation_time=CREATED,
         modification_time=MODIFIED,
         books=[book],
+        tags=[],
     )
     assert v3["data"]["character_book"] == book
     assert v3["data"]["character_book"] is not book
@@ -171,6 +197,7 @@ def test_marker_cleanup_replaces_markers_outside_assets() -> None:
         creation_time=CREATED,
         modification_time=MODIFIED,
         books=[],
+        tags=[],
         assets=[asset_with_marker],
     )
     data = v3["data"]

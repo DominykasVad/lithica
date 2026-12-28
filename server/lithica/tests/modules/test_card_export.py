@@ -4,13 +4,22 @@ import base64
 import io
 import json
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 
 import pytest
 from PIL import Image
 
 from lithica import config, db, model
-from lithica.func import file_uploads, post_metadata, posts, util
+from lithica.func import (
+    documents,
+    file_uploads,
+    post_metadata,
+    posts,
+    tag_categories,
+    util,
+)
+from lithica.func import tags as tag_funcs
 from lithica.modules.cards import archived_links, assets, charx, png
 from lithica.modules.cards import card as card_format
 from lithica.modules.cards.model import ArchivedLink, CardImage
@@ -960,3 +969,160 @@ def test_assets_match_by_uri_and_position_only_for_data_markers(
         assert charx.asset_bytes(opened, by_name["second"], 1024**2) == second_bytes
         assert charx.asset_bytes(opened, by_name["first"], 1024**2) == first_bytes
         assert charx.asset_bytes(opened, by_name["inline-data"], 1024**2) == data_bytes
+
+
+EXPORTS = [
+    ("png", "v3+v2"),
+    ("png", "v3"),
+    ("png", "v2"),
+    ("charx", "v3"),
+    ("json", "v3"),
+    ("json", "v2"),
+]
+
+
+def _export(
+    client: ApiClient, user: model.User, post_id: int, fmt: str, spec: str
+) -> bytes:
+    response = client.post(
+        f"/modules/cards/post/{post_id}/export",
+        user=user,
+        body={"format": fmt, "spec": spec},
+    )
+    assert response.status_code == 200, response.text
+    return response.content
+
+
+def _exported_cards(data: bytes, fmt: str) -> list[dict[str, Any]]:
+    """Every card in an exported file: a PNG may hold two."""
+    if fmt == "json":
+        return [json.loads(data)]
+    if fmt == "charx":
+        with charx.opened(io.BytesIO(data)) as opened:
+            return [opened.card]
+    found: list[dict[str, Any]] = []
+    for chunk in png.read(io.BytesIO(data)).cards:
+        text = png.read_text(io.BytesIO(data), chunk)
+        assert text is not None
+        card = card_format.decode(text)
+        assert isinstance(card, dict)
+        found.append(card)
+    return found
+
+
+def _exported_tags(client: ApiClient, user: model.User, post_id: int) -> list[str]:
+    """The tags of a card's exports, which are the same in all of them."""
+    lists = [
+        card["data"]["tags"]
+        for fmt, spec in EXPORTS
+        for card in _exported_cards(_export(client, user, post_id, fmt, spec), fmt)
+    ]
+    assert len(lists) == len(EXPORTS) + 1  # v3+v2 is two cards
+    assert all(one == lists[0] for one in lists)
+    return lists[0]
+
+
+def _upload_card(
+    client: ApiClient, user: model.User, card: dict[str, Any], tags: list[str]
+) -> int:
+    return _upload_media(client, user, cards.png_card(card), tags=tags)
+
+
+def _set_tags(
+    client: ApiClient, user: model.User, post_id: int, names: list[str]
+) -> list[str]:
+    """Give a post these tags; their first names as the API orders them."""
+    config.config["privileges"]["posts:edit:tags"] = "regular"
+    version = ok(client.get(f"/post/{post_id}", user=user))["version"]
+    post = ok(
+        client.put(
+            f"/post/{post_id}", user=user, body={"version": version, "tags": names}
+        )
+    )
+    return [tag["names"][0] for tag in post["tags"]]
+
+
+@pytest.mark.parametrize("card", [cards.V1_CARD, cards.v2_card(), cards.v3_card()])
+def test_export_writes_the_posts_tags(
+    client: ApiClient, user: model.User, card: dict[str, Any]
+) -> None:
+    post_id = _upload_card(client, user, card, [])
+    before = documents.get(posts.get_post_by_id(post_id))
+    data, version = deepcopy(before.data), before.version
+
+    # one of the card's own tags is removed, three others are added
+    shown = _set_tags(
+        client, user, post_id, ["somebody", "slow_burn", "nsfw", "lighthouse", "Alpha"]
+    )
+    expected = [name.replace("_", " ") for name in shown]
+    if card is not cards.V1_CARD:  # a V1 card names no creator
+        expected.remove("somebody")
+    assert _exported_tags(client, user, post_id) == expected
+    assert {"slow burn", "nsfw", "lighthouse", "Alpha"} <= set(expected)
+
+    assert _set_tags(client, user, post_id, []) == []
+    assert _exported_tags(client, user, post_id) == []
+
+    db.session.expire_all()
+    after = documents.get(posts.get_post_by_id(post_id))
+    assert (after.data, after.version) == (data, version)
+
+
+def test_exported_tags_follow_the_category_order(
+    client: ApiClient,
+    user: model.User,
+    tag_category_factory: Callable[..., model.TagCategory],
+) -> None:
+    post_id = _upload_card(client, user, cards.v3_card(creator=""), [])
+    _set_tags(client, user, post_id, ["alpha", "beta"])
+    first = tag_category_factory(name="first", order=0)
+    db.session.add(first)
+    tag_categories.get_default_category().order = 5
+    tag_funcs.get_tag_by_name("beta").category = first
+    db.session.commit()
+
+    shown = ok(client.get(f"/post/{post_id}", user=user))["tags"]
+    assert [tag["names"][0] for tag in shown] == ["beta", "alpha"]
+    assert _exported_tags(client, user, post_id) == ["beta", "alpha"]
+
+
+def test_exported_tags_with_several_names(client: ApiClient, user: model.User) -> None:
+    post_id = _upload_card(client, user, cards.v3_card(creator="Some Body"), [])
+    _set_tags(client, user, post_id, ["slow_burn", "some_body"])
+    tag_funcs.update_tag_names(
+        tag_funcs.get_tag_by_name("slow_burn"), ["slow_burn", "slowburn"]
+    )
+    # the creator's tag, under a later name and in another case
+    tag_funcs.update_tag_names(
+        tag_funcs.get_tag_by_name("some_body"), ["pen_name", "SOME_Body"]
+    )
+    db.session.commit()
+
+    assert _exported_tags(client, user, post_id) == ["slow burn"]
+
+
+@pytest.mark.parametrize("fmt,spec", [("png", "v3+v2"), ("png", "v2"), ("charx", "v3")])
+def test_exported_card_uploaded_again_gets_the_same_tags(
+    client: ApiClient, user: model.User, fmt: str, spec: str
+) -> None:
+    post_id = _upload_card(client, user, cards.v3_card(), [])
+    names = _set_tags(client, user, post_id, ["somebody", "slow_burn", "nsfw", "new"])
+    exported = _export(client, user, post_id, fmt, spec)
+
+    # an empty site
+    for post in db.session.query(model.Post).all():
+        posts.delete(post)
+    for tag in db.session.query(model.Tag).all():
+        tag_funcs.delete(tag)
+    db.session.commit()
+    assert db.session.query(model.Tag).count() == 0
+
+    again = ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={"safety": "safe"},
+            files={"content": exported},
+        )
+    )
+    assert [tag["names"][0] for tag in again["tags"]] == names

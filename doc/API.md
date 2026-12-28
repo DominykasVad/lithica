@@ -772,6 +772,10 @@ Body fields (all optional):
   for CHARX and JSON), or `v2` (PNG and JSON only).
 - `images`: `embedded` (default) or `links`.
 
+The card's `tags` are the post's tags, not the card's own list: each tag's first
+name with underscores as spaces, in the order of the post's `tags`, without the
+creator's tag. The document keeps the card's own list.
+
 Linked lorebooks visible to the caller are embedded in link order; when several
 are merged, entry IDs are renumbered `0..n-1` and a note naming the merged
 lorebooks is appended to the book's description. Hidden avatars, images,
