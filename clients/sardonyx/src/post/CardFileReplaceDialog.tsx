@@ -7,6 +7,7 @@ import type { components } from "@/api/schema";
 import { infoQuery } from "@/app/info";
 import { BLURRED, NsfwCover, useNsfwHidden } from "@/app/nsfw";
 import { usePrivileges } from "@/app/privileges";
+import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/CardImageLinksTab";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -147,27 +148,37 @@ type TagPrep =
   | { kind: "choice"; choice: Choice }
   | { kind: "notice"; message: string };
 
+interface CardFilePrep {
+  tagPrep: TagPrep;
+  hasLinkedPictures: boolean;
+}
+
 /**
- * Read the replacement file's tags, look up those the post does not already
- * have, and build the initial choice. Tags named on the current card but
- * absent from the post start in "Left out" (even when the site has them).
+ * Read the replacement file's tags and linked pictures, look up tags the post
+ * does not already have, and build the initial choice. Tags named on the
+ * current card but absent from the post start in "Left out" (even when the
+ * site has them).
  */
-async function prepareTags(
+async function prepareCardFile(
   file: File,
   post: Post,
   card: Card,
   signal: AbortSignal,
-): Promise<TagPrep> {
+): Promise<CardFilePrep> {
   const reading = await readCard(file);
   if (signal.aborted || reading.kind === "none") {
-    return { kind: "none" };
+    return { tagPrep: { kind: "none" }, hasLinkedPictures: false };
   }
   if (reading.kind === "unreadable") {
     return {
-      kind: "notice",
-      message: "This file's tags can't be read here: the site adds the file's tags.",
+      tagPrep: {
+        kind: "notice",
+        message: "This file's tags can't be read here: the site adds the file's tags.",
+      },
+      hasLinkedPictures: false,
     };
   }
+  const { hasLinkedPictures } = reading.card;
   const postTagNames = new Set(
     (post.tags ?? []).flatMap((tag) =>
       (tag.names ?? []).map((name) => name.toLowerCase()),
@@ -177,23 +188,26 @@ async function prepareTags(
     (tag) => tag !== reading.card.creatorTag && !postTagNames.has(tag),
   );
   if (!own.length) {
-    return { kind: "none" };
+    return { tagPrep: { kind: "none" }, hasLinkedPictures };
   }
   let results: TagLookupResult[];
   try {
     results = await lookUpTags(own, signal);
   } catch {
     if (signal.aborted) {
-      return { kind: "none" };
+      return { tagPrep: { kind: "none" }, hasLinkedPictures: false };
     }
     return {
-      kind: "notice",
-      message:
-        "The site couldn't be asked about this file's tags: the site adds the file's tags.",
+      tagPrep: {
+        kind: "notice",
+        message:
+          "The site couldn't be asked about this file's tags: the site adds the file's tags.",
+      },
+      hasLinkedPictures,
     };
   }
   if (signal.aborted) {
-    return { kind: "none" };
+    return { tagPrep: { kind: "none" }, hasLinkedPictures: false };
   }
   const remaining = results.filter((result) => {
     const names = result.tag?.names ?? [];
@@ -204,15 +218,18 @@ async function prepareTags(
   });
   const initial = makeChoice([{ id: 0, tags: own }], remaining);
   if (!initial) {
-    return { kind: "none" };
+    return { tagPrep: { kind: "none" }, hasLinkedPictures };
   }
   const cardTags = new Set((card.tags ?? []).map(tagName).filter(Boolean));
   const leftBefore = [...initial.tags.values()]
     .filter((tag) => !tag.fixed && tag.names.some((name) => cardTags.has(name)))
     .map((tag) => tag.key);
   return {
-    kind: "choice",
-    choice: leftBefore.length ? move(initial, leftBefore, false) : initial,
+    tagPrep: {
+      kind: "choice",
+      choice: leftBefore.length ? move(initial, leftBefore, false) : initial,
+    },
+    hasLinkedPictures,
   };
 }
 
@@ -227,14 +244,18 @@ function ReplaceDialogContent({
   post,
   card,
   postFields,
+  canArchive,
   onClose,
   onReplaced,
+  onArchiveFailed,
 }: {
   post: Post;
   card: Card;
   postFields: string;
+  canArchive: boolean;
   onClose(): void;
   onReplaced(keptPostId: number | null): void;
+  onArchiveFailed(): void;
 }) {
   const id = useId();
   const postId = post.id ?? 0;
@@ -251,6 +272,8 @@ function ReplaceDialogContent({
   const [prepareError, setPrepareError] = useState<unknown>(null);
   const [prepared, setPrepared] = useState<PreparedFile | null>(null);
   const [keepOldPicture, setKeepOldPicture] = useState(true);
+  const [hasLinkedPictures, setHasLinkedPictures] = useState(false);
+  const [downloadLinkedPictures, setDownloadLinkedPictures] = useState(true);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [tagNotice, setTagNotice] = useState<string | null>(null);
   const [tagSearch, setTagSearch] = useState("");
@@ -299,8 +322,23 @@ function ReplaceDialogContent({
       );
     },
     onSuccess: async (result) => {
+      const shouldArchive = canArchive && hasLinkedPictures && downloadLinkedPictures;
       onReplaced(result.keptPostId ?? null);
       onClose();
+      if (shouldArchive) {
+        void unwrap(
+          api.POST("/modules/cards/post/{post_id}/archive", {
+            params: { path: { post_id: String(postId) } },
+            body: { retryFailed: true },
+          }),
+        )
+          .then(() => {
+            void client.invalidateQueries({ queryKey: ["card", postId] });
+          })
+          .catch(() => {
+            onArchiveFailed();
+          });
+      }
       await Promise.all([
         client.refetchQueries({ queryKey: ["post", postId, postFields] }),
         client.refetchQueries({ queryKey: ["card", postId] }),
@@ -324,6 +362,8 @@ function ReplaceDialogContent({
     setPickError(null);
     setPrepareError(null);
     setKeepOldPicture(true);
+    setHasLinkedPictures(false);
+    setDownloadLinkedPictures(true);
     setChoice(null);
     setTagNotice(null);
     setTagSearch("");
@@ -362,7 +402,7 @@ function ReplaceDialogContent({
 
     setStep("comparing");
     try {
-      const [comparison, picture, tagPrep] = await Promise.all([
+      const [comparison, picture, cardPrep] = await Promise.all([
         unwrap(
           api.POST("/modules/cards/post/{post_id}/file/compare", {
             params: { path: { post_id: String(postId) } },
@@ -371,7 +411,7 @@ function ReplaceDialogContent({
           }),
         ),
         fetchFilePicture(uploaded.token, controller.signal),
-        prepareTags(file, post, card, controller.signal),
+        prepareCardFile(file, post, card, controller.signal),
       ]);
       if (controller.signal.aborted) {
         if (picture) {
@@ -383,10 +423,11 @@ function ReplaceDialogContent({
         blobUrlRef.current = picture.url;
       }
       setPrepared({ file, token: uploaded.token, comparison, picture });
-      if (tagPrep.kind === "choice") {
-        setChoice(tagPrep.choice);
-      } else if (tagPrep.kind === "notice") {
-        setTagNotice(tagPrep.message);
+      setHasLinkedPictures(cardPrep.hasLinkedPictures);
+      if (cardPrep.tagPrep.kind === "choice") {
+        setChoice(cardPrep.tagPrep.choice);
+      } else if (cardPrep.tagPrep.kind === "notice") {
+        setTagNotice(cardPrep.tagPrep.message);
       }
       setStep("ready");
     } catch (error) {
@@ -628,6 +669,25 @@ function ReplaceDialogContent({
           {reload.isError ? <ApiErrorMessage error={reload.error} /> : null}
         </div>
 
+        {prepared && canArchive && hasLinkedPictures ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <Checkbox
+              id={`${id}-archive`}
+              checked={downloadLinkedPictures}
+              disabled={replace.isPending}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                }
+              }}
+              onCheckedChange={(checked) => setDownloadLinkedPictures(checked === true)}
+            />
+            <Label htmlFor={`${id}-archive`} className="font-normal">
+              Download linked pictures into Lithica
+            </Label>
+          </div>
+        ) : null}
+
         <DialogFooter className="shrink-0">
           <Button
             type="button"
@@ -655,11 +715,13 @@ export function CardFileReplace({
   card,
   postFields,
   onReplaced,
+  onArchiveFailed = () => {},
 }: {
   post: Post;
   card: Card;
   postFields: string;
   onReplaced(keptPostId: number | null): void;
+  onArchiveFailed?(): void;
 }) {
   const can = usePrivileges();
   const [open, setOpen] = useState(false);
@@ -668,6 +730,7 @@ export function CardFileReplace({
     return null;
   }
 
+  const canArchive = ARCHIVE_IMAGES_PRIVILEGES.every((name) => can(name));
   const hasFile = Boolean(post.contentUrl);
 
   return (
@@ -686,8 +749,10 @@ export function CardFileReplace({
             post={post}
             card={card}
             postFields={postFields}
+            canArchive={canArchive}
             onClose={() => setOpen(false)}
             onReplaced={onReplaced}
+            onArchiveFailed={onArchiveFailed}
           />
         ) : null}
       </Dialog>

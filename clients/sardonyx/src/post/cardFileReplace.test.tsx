@@ -772,4 +772,177 @@ describe("choosing tags when replacing a card's file", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
+
+  const ARCHIVE_PRIVILEGES = {
+    ...REPLACE_PRIVILEGES,
+    "posts:edit:typedRelations": "power",
+  };
+
+  const linkedCardFile = (name: string, tags: string[] = []) =>
+    new File(
+      [
+        pngCard(tags, "ccv3", {
+          data: {
+            name: "Mira Vell",
+            creator: "Ann Marie",
+            description: "See ![pic](https://img.example/pic.png)",
+          },
+        }) as BlobPart,
+      ],
+      name,
+      { type: "image/png" },
+    );
+
+  it("shows the download checkbox on by default and queues archiving after replace", async () => {
+    const sent = setup({
+      privileges: ARCHIVE_PRIVILEGES,
+      post: { tags: [] },
+      card: { ...CARD, avatar: AVATAR, tags: [] },
+      routes: {
+        ...COMPARE_OK,
+        "POST /modules/cards/post/5/archive": { body: { queued: true } },
+      },
+    });
+    renderApp("/posts/5");
+    const { user, dialog } = await openAndPick(linkedCardFile("linked.png"));
+
+    const box = within(dialog).getByRole("checkbox", {
+      name: "Download linked pictures into Lithica",
+    });
+    expect(box).toBeChecked();
+
+    // Pressing Enter on the checkbox must not submit the form
+    box.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      sent.filter(
+        (one) =>
+          one.method === "PUT" && one.path.startsWith("/modules/cards/post/5/file"),
+      ),
+    ).toHaveLength(0);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Replace the file" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(
+        sent.filter(
+          (one) =>
+            one.method === "POST" && one.path === "/modules/cards/post/5/archive",
+        ),
+      ).toHaveLength(1),
+    );
+  });
+
+  it("sends no archive request when the download checkbox is unchecked", async () => {
+    const sent = setup({
+      privileges: ARCHIVE_PRIVILEGES,
+      post: { tags: [] },
+      card: { ...CARD, avatar: AVATAR, tags: [] },
+      routes: {
+        ...COMPARE_OK,
+        "POST /modules/cards/post/5/archive": { body: { queued: true } },
+      },
+    });
+    renderApp("/posts/5");
+    const { user, dialog } = await openAndPick(linkedCardFile("linked.png"));
+
+    const box = within(dialog).getByRole("checkbox", {
+      name: "Download linked pictures into Lithica",
+    });
+    await user.click(box);
+    expect(box).not.toBeChecked();
+
+    await user.click(within(dialog).getByRole("button", { name: "Replace the file" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      sent.filter(
+        (one) => one.method === "POST" && one.path === "/modules/cards/post/5/archive",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("shows a notice on the card page and leaves replacement intact when archive fails", async () => {
+    setup({
+      privileges: ARCHIVE_PRIVILEGES,
+      post: { tags: [] },
+      card: { ...CARD, avatar: AVATAR, tags: [] },
+      routes: {
+        ...COMPARE_OK,
+        "POST /modules/cards/post/5/archive": {
+          status: 500,
+          body: { name: "ServerError", title: "Error", description: "Boom" },
+        },
+      },
+    });
+    renderApp("/posts/5");
+    const { user, dialog } = await openAndPick(linkedCardFile("linked.png"));
+    await user.click(within(dialog).getByRole("button", { name: "Replace the file" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Image links tab/);
+  });
+
+  it("hides the download checkbox without archive privileges and resets when choosing another file", async () => {
+    // Missing posts:edit:typedRelations
+    setup({
+      privileges: REPLACE_PRIVILEGES,
+      post: { tags: [] },
+      card: { ...CARD, avatar: AVATAR, tags: [] },
+      routes: { ...COMPARE_OK },
+    });
+    const first = renderApp("/posts/5");
+    const { dialog: d1 } = await openAndPick(linkedCardFile("linked.png"));
+    expect(
+      within(d1).queryByRole("checkbox", {
+        name: "Download linked pictures into Lithica",
+      }),
+    ).toBeNull();
+    first.unmount();
+
+    // With privileges: unchecking and picking another file starts afresh
+    setup({
+      privileges: ARCHIVE_PRIVILEGES,
+      post: { type: null, contentUrl: null, thumbnailUrl: null, tags: [] },
+      card: { ...CARD, avatar: null, tags: [] },
+      routes: { ...COMPARE_OK },
+    });
+    renderApp("/posts/5");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add a file…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a file" });
+    const input = within(dialog).getByLabelText("Card file (PNG or CHARX)");
+
+    const firstIdx = FakeXhr.all.length;
+    fireEvent.change(input, { target: { files: [linkedCardFile("one.png")] } });
+    act(() => FakeXhr.all[firstIdx]?.respond(200, { token: "tok-a" }));
+    const box = await within(dialog).findByRole("checkbox", {
+      name: "Download linked pictures into Lithica",
+    });
+    await user.click(box);
+    expect(box).not.toBeChecked();
+
+    // Picking a file without linked pictures hides the box
+    const secondIdx = FakeXhr.all.length;
+    fireEvent.change(input, { target: { files: [cardFile("plain.png", [])] } });
+    act(() => FakeXhr.all[secondIdx]?.respond(200, { token: "tok-b" }));
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByRole("checkbox", {
+          name: "Download linked pictures into Lithica",
+        }),
+      ).toBeNull(),
+    );
+
+    // Picking a linked file again starts checked
+    const thirdIdx = FakeXhr.all.length;
+    fireEvent.change(input, { target: { files: [linkedCardFile("two.png")] } });
+    act(() => FakeXhr.all[thirdIdx]?.respond(200, { token: "tok-c" }));
+    expect(
+      await within(dialog).findByRole("checkbox", {
+        name: "Download linked pictures into Lithica",
+      }),
+    ).toBeChecked();
+  });
 });
