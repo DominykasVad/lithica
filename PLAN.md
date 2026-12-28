@@ -325,6 +325,9 @@ Additions only; nothing existing changes shape.
 5. Card document writes keep `avatar-of` (for the document's `avatar`) and
    `embedded-in` (for media posts referenced as `lithica:post/<id>` in card
    text) in sync across every write path.
+6. `GET /modules/cards/post/{id}` and its document version route also return
+   `nickname`, `groupOnlyGreetings` and `characterNote` (SillyTavern's
+   Character's Note: `{prompt, depth, role}` or `null`).
 
 ### Allowed dialect exceptions
 

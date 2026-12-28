@@ -2386,6 +2386,8 @@ export interface components {
             avatar?: components["schemas"]["CardAvatar"] | null;
             /** Name */
             name?: string;
+            /** Nickname */
+            nickname?: string;
             /** Description */
             description?: string;
             /** Personality */
@@ -2396,6 +2398,8 @@ export interface components {
             firstMessage?: string;
             /** Alternategreetings */
             alternateGreetings?: string[];
+            /** Grouponlygreetings */
+            groupOnlyGreetings?: string[];
             /** Examplemessages */
             exampleMessages?: string;
             /** Creatornotes */
@@ -2404,6 +2408,8 @@ export interface components {
             systemPrompt?: string;
             /** Posthistoryinstructions */
             postHistoryInstructions?: string;
+            /** @description SillyTavern's Character's Note (`extensions.depth_prompt`); `null` for a card without its text. */
+            characterNote?: components["schemas"]["CharacterNote"] | null;
             /** Tags */
             tags?: string[];
             /** Creator */
@@ -2539,6 +2545,8 @@ export interface components {
             avatar?: components["schemas"]["CardAvatar"] | null;
             /** Name */
             name?: string;
+            /** Nickname */
+            nickname?: string;
             /** Description */
             description?: string;
             /** Personality */
@@ -2549,6 +2557,8 @@ export interface components {
             firstMessage?: string;
             /** Alternategreetings */
             alternateGreetings?: string[];
+            /** Grouponlygreetings */
+            groupOnlyGreetings?: string[];
             /** Examplemessages */
             exampleMessages?: string;
             /** Creatornotes */
@@ -2557,6 +2567,8 @@ export interface components {
             systemPrompt?: string;
             /** Posthistoryinstructions */
             postHistoryInstructions?: string;
+            /** @description SillyTavern's Character's Note (`extensions.depth_prompt`); `null` for a card without its text. */
+            characterNote?: components["schemas"]["CharacterNote"] | null;
             /** Tags */
             tags?: string[];
             /** Creator */
@@ -2567,6 +2579,21 @@ export interface components {
             lorebooks?: components["schemas"]["LorebookLink"][];
             /** @description `null` for a card without one. */
             lorebook?: components["schemas"]["Lorebook"] | null;
+        };
+        /** CharacterNote */
+        CharacterNote: {
+            /** Prompt */
+            prompt?: string;
+            /**
+             * Depth
+             * @description How many messages from the end of the chat.
+             */
+            depth?: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role?: "system" | "user" | "assistant";
         };
         /** Comment */
         Comment: {

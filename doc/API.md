@@ -494,7 +494,11 @@ adds:
   current document. `lorebooks` lists visible linked books in link order as
   `{id, name, entryCount}`. `lorebook` merges those books in that order:
   entries are concatenated, with settings and name from the first visible
-  book. An unconverted card answers 404 `CardNotFoundError`.
+  book. `nickname` is empty when missing, and `groupOnlyGreetings` is a list
+  like `alternateGreetings`. `characterNote` is SillyTavern's Character's Note
+  (`extensions.depth_prompt`) as `{prompt, depth, role}`, or `null` without a
+  text; a missing or wrong `depth` is 4, a missing or wrong `role` `system`.
+  An unconverted card answers 404 `CardNotFoundError`.
 - **`GET modules/cards/lorebook/<post_id>`** (`get_lorebook`): `{id, spec,
   name, entryCount, lorebook, cardIds}`, with the book normalised as in the
   card answer and visible linking card IDs in ascending order. Requires

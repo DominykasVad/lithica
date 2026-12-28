@@ -10101,6 +10101,10 @@
             "type": "string",
             "title": "Name"
           },
+          "nickname": {
+            "type": "string",
+            "title": "Nickname"
+          },
           "description": {
             "type": "string",
             "title": "Description"
@@ -10124,6 +10128,13 @@
             "type": "array",
             "title": "Alternategreetings"
           },
+          "groupOnlyGreetings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Grouponlygreetings"
+          },
           "exampleMessages": {
             "type": "string",
             "title": "Examplemessages"
@@ -10139,6 +10150,17 @@
           "postHistoryInstructions": {
             "type": "string",
             "title": "Posthistoryinstructions"
+          },
+          "characterNote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CharacterNote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SillyTavern's Character's Note (`extensions.depth_prompt`); `null` for a card without its text."
           },
           "tags": {
             "items": {
@@ -10527,6 +10549,10 @@
             "type": "string",
             "title": "Name"
           },
+          "nickname": {
+            "type": "string",
+            "title": "Nickname"
+          },
           "description": {
             "type": "string",
             "title": "Description"
@@ -10550,6 +10576,13 @@
             "type": "array",
             "title": "Alternategreetings"
           },
+          "groupOnlyGreetings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Grouponlygreetings"
+          },
           "exampleMessages": {
             "type": "string",
             "title": "Examplemessages"
@@ -10565,6 +10598,17 @@
           "postHistoryInstructions": {
             "type": "string",
             "title": "Posthistoryinstructions"
+          },
+          "characterNote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CharacterNote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SillyTavern's Character's Note (`extensions.depth_prompt`); `null` for a card without its text."
           },
           "tags": {
             "items": {
@@ -10603,6 +10647,31 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CardVersion"
+      },
+      "CharacterNote": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth",
+            "description": "How many messages from the end of the chat."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CharacterNote"
       },
       "Comment": {
         "properties": {
