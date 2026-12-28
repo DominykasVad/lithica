@@ -361,8 +361,9 @@ function DeleteConfirmation({
 
 /**
  * Edit and Delete on a post page, as far as this user may: Edit shows the
- * fields their rank can change, Delete only with the privilege to delete.
- * Nothing is shown to a user who may do neither.
+ * fields their rank can change (a card's leads to its editor instead),
+ * Delete only with the privilege to delete. Nothing is shown to a user who
+ * may do neither.
  */
 export function PostActions({
   post,
@@ -373,6 +374,7 @@ export function PostActions({
   layout = "row",
   onShare,
   beforeEdit,
+  edit,
   afterShare,
   beforeDelete,
   deleteLabel,
@@ -389,6 +391,8 @@ export function PostActions({
   onShare?(): void;
   /** extra secondary button placed before Edit in grid layout (e.g. Export…) */
   beforeEdit?: ReactNode;
+  /** Edit in grid layout: the way to the card's own editor */
+  edit?: ReactNode;
   /** extra secondary button placed after Share in grid layout (e.g. Replace file…) */
   afterShare?: ReactNode;
   /** extra destructive control placed before Delete in grid layout (e.g. Delete original…) */
@@ -397,7 +401,7 @@ export function PostActions({
   deleteLabel?: string;
 }) {
   const can = usePrivileges();
-  const fields = editableFields(can);
+  const fields = layout === "row" ? editableFields(can) : [];
   const canDelete = can?.(DELETE_PRIVILEGE) ?? false;
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -414,7 +418,9 @@ export function PostActions({
     returnTo.current = which;
     setOpen(null);
   };
-  const hasSecondary = Boolean(beforeEdit || fields.length || onShare || afterShare);
+  const hasSecondary = Boolean(
+    beforeEdit || edit || fields.length || onShare || afterShare,
+  );
   const hasDestructive = Boolean(beforeDelete || canDelete);
   if (!hasSecondary && !hasDestructive) {
     return null;
@@ -429,18 +435,7 @@ export function PostActions({
           {hasSecondary ? (
             <div className="grid grid-cols-2 gap-1.5">
               {beforeEdit}
-              {fields.length ? (
-                <Button
-                  ref={editButton}
-                  type="button"
-                  variant="outline"
-                  aria-label={`Edit ${listed(fields)}`}
-                  className={actionBtn}
-                  onClick={() => setOpen("edit")}
-                >
-                  Edit
-                </Button>
-              ) : null}
+              {edit}
               {onShare ? (
                 <Button
                   type="button"

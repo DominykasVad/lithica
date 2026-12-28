@@ -1,0 +1,540 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { POST } from "@/post/fixtures";
+import { INFO, renderApp, type Sent } from "@/test-utils";
+import { CARD, cardSite } from "./fixtures";
+
+// lazy routes: loaded here, not in the first test's wait for the page
+beforeAll(() => Promise.all([import("./EditCardPage"), import("@/post/PostPage")]));
+
+const ALL = {
+  "posts:edit:tags": "regular",
+  "posts:edit:safety": "regular",
+  "posts:edit:source": "regular",
+  "posts:edit:listed": "regular",
+  "posts:edit:document": "regular",
+  "tags:create": "regular",
+};
+
+const RAW = {
+  spec: "chara_card_v2",
+  spec_version: "2.0",
+  data: {
+    name: "Mira Vell",
+    creator: "Ann Marie",
+    creator_notes: "Made for the contest.",
+    description: "Keeper.",
+    personality: "Dry.",
+    first_mes: "One",
+    alternate_greetings: ["Two", "Three"],
+    extensions: { fav: true },
+    assets: [{ type: "icon" }],
+  },
+};
+
+const conflict = {
+  status: 409,
+  body: {
+    name: "IntegrityError",
+    title: "Integrity violation",
+    description: "Someone else modified this in the meantime.",
+  },
+};
+
+const refusal = {
+  status: 400,
+  body: { name: "ValidationError", title: "Validation error", description: "No." },
+};
+
+/** Post 5 and its raw card as the site's state: an edit of an old version is a 409. */
+function site({
+  privileges = ALL as Record<string, string>,
+  raw = RAW as Record<string, unknown>,
+  post = {},
+  info = {},
+  answer = (_sent: Sent): { status?: number; body: unknown } | null => null,
+} = {}) {
+  sessionStorage.setItem(
+    "sardonyx.session",
+    JSON.stringify({ user: "ada", token: "f5a2c0de" }),
+  );
+  const state = {
+    post: { version: 3, nsfw: false, ...post } as Record<string, unknown>,
+    document: 7,
+    raw,
+  };
+  const summary = {
+    name: "Mira Vell",
+    creator: "Ann Marie",
+    spec: "v2",
+    format: "png",
+  };
+  const postBody = () => ({ ...POST, kind: "card", card: summary, ...state.post });
+  const sent = cardSite({
+    info: { config: { ...INFO.config, privileges }, ...info },
+    routes: {
+      "GET /user/ada": { body: { name: "ada", rank: "regular" } },
+      "GET /post/5": () => ({ body: postBody() }),
+      "GET /post/5/document": () => ({
+        body: {
+          kind: "card",
+          version: state.document,
+          data: { spec: "v2", card: state.raw, lorebooks: [], avatar: null },
+        },
+      }),
+      "GET /tags": { body: { total: 0, results: [] } },
+      "PUT /post/5": (one: Sent) => {
+        const refused = answer(one);
+        if (refused) {
+          return refused;
+        }
+        const { version, tags, ...rest } = one.body as Record<string, unknown>;
+        if (version !== state.post.version) {
+          return conflict;
+        }
+        state.post = {
+          ...state.post,
+          ...rest,
+          ...(tags
+            ? {
+                tags: (tags as string[]).map((name) => ({
+                  names: [name],
+                  category: "default",
+                  usages: 1,
+                })),
+              }
+            : {}),
+          version: (version as number) + 1,
+        };
+        return { body: postBody() };
+      },
+      "PUT /modules/cards/post/5": (one: Sent) => {
+        const refused = answer(one);
+        if (refused) {
+          return refused;
+        }
+        const { version, card } = one.body as { version: number; card: typeof RAW };
+        if (version !== state.document) {
+          return conflict;
+        }
+        state.raw = card;
+        state.document += 1;
+        return { body: { post: postBody(), version: state.document, changed: true } };
+      },
+    },
+  });
+  return { sent, state };
+}
+
+const puts = (sent: Sent[]) =>
+  sent
+    .filter((one) => one.method === "PUT")
+    .map((one) => [one.path.split("?")[0], one.body]);
+
+const field = (name: string | RegExp) => screen.findByRole("textbox", { name });
+const button = (name: string) => screen.getByRole("button", { name });
+
+function type(input: HTMLElement, value: string) {
+  fireEvent.change(input, { target: { value } });
+}
+
+const withData = (data: Record<string, unknown>) => ({
+  ...RAW,
+  data: { ...RAW.data, ...data },
+});
+
+describe("getting there", () => {
+  it("opens from the card page, without its version, and goes back", async () => {
+    site();
+    const { router } = renderApp("/posts/5?q=sea&at=100&pos=0&version=2&tab=prompts");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "Edit" }));
+    expect(await field("Creator notes")).toHaveValue("Made for the contest.");
+    expect(router.state.location.href).toBe("/posts/5/edit?q=sea&at=100&pos=0");
+    expect(screen.getByRole("heading", { name: "Edit Mira Vell" })).toBeInTheDocument();
+    expect(screen.getByText("No changes")).toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map((one) => one.textContent)).toEqual([
+      "Creator notes",
+      "Details",
+      "Description",
+      "Greetings (3)",
+      "Examples",
+      "Prompts",
+    ]);
+    await user.click(screen.getByRole("link", { name: "Back to card" }));
+    await waitFor(() =>
+      expect(router.state.location.href).toBe("/posts/5?q=sea&at=100&pos=0"),
+    );
+  });
+
+  it("starts in the tag field from Edit beside the tags", async () => {
+    site();
+    renderApp("/posts/5");
+    await userEvent.click(await screen.findByRole("link", { name: "Edit tags" }));
+    await waitFor(async () => expect(await field(/^Tags/)).toHaveFocus());
+    expect(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Cards",
+      }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("fantasy, slow-burn")).not.toBeVisible();
+  });
+
+  it.each([
+    ["a picture", { kind: "media", card: null }],
+    ["a lorebook", { kind: "lorebook", card: null }],
+  ])("sends %s to its post page", async (_name, post) => {
+    site({ post });
+    const { router } = renderApp("/posts/5/edit?q=sea");
+    await waitFor(() => expect(router.state.location.href).toBe("/posts/5?q=sea"));
+  });
+});
+
+describe("what may be edited", () => {
+  it("is the post's fields alone without posts:edit:document", async () => {
+    const { "posts:edit:document": _document, ...privileges } = ALL;
+    const { sent } = site({ privileges });
+    renderApp("/posts/5/edit");
+    await field(/^Tags/);
+    expect(screen.getAllByRole("tab").map((one) => one.textContent)).toEqual([
+      "Details",
+    ]);
+    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+    expect(sent.some((one) => one.path.includes("/document"))).toBe(false);
+  });
+
+  it.each([
+    ["posts:edit:tags", () => screen.queryByRole("textbox", { name: /^Tags/ })],
+    ["posts:edit:safety", () => screen.queryByRole("radiogroup")],
+    ["posts:edit:source", () => screen.queryByRole("textbox", { name: /^Source/ })],
+    ["posts:edit:listed", () => screen.queryByRole("switch", { name: "Listed" })],
+  ])("leaves the field of %s out without it", async (privilege, find) => {
+    const others = Object.fromEntries(
+      Object.entries(ALL).filter(([name]) => name !== privilege),
+    );
+    site({ privileges: others });
+    renderApp("/posts/5/edit?tab=details");
+    await field("Name");
+    expect(find()).toBeNull();
+    expect(
+      [
+        screen.queryByRole("textbox", { name: /^Tags/ }),
+        screen.queryByRole("radiogroup"),
+        screen.queryByRole("textbox", { name: /^Source/ }),
+        screen.queryByRole("switch", { name: "Listed" }),
+      ].filter(Boolean),
+    ).toHaveLength(3);
+  });
+
+  it("is nothing without any privilege, and the page says so", async () => {
+    site({ privileges: {} });
+    renderApp("/posts/5/edit");
+    expect(
+      await screen.findByText("Your rank can’t change anything on this card."),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no Edit on the card page without any privilege", async () => {
+    site({ privileges: {} });
+    renderApp("/posts/5");
+    await screen.findByRole("heading", { name: "Mira Vell" });
+    expect(screen.queryByRole("link", { name: /^Edit/ })).toBeNull();
+  });
+});
+
+describe("saving", () => {
+  it("sends the post's fields, then the card, and says the version once", async () => {
+    const { sent } = site();
+    const { router } = renderApp("/posts/5/edit?q=sea&tab=details");
+    const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: "Save" })).toBeDisabled();
+    type(await field("Creator"), "Bea");
+    await user.click(screen.getByRole("radio", { name: "Unsafe" }));
+    await user.click(screen.getByRole("tab", { name: "Description" }));
+    type(await field("Scenario"), "A storm.");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(button("Save"));
+
+    const saved = await screen.findByText("Saved as version 8.");
+    expect(saved).toHaveAttribute("role", "status");
+    expect(puts(sent)).toEqual([
+      ["/post/5", { version: 3, safety: "unsafe" }],
+      [
+        "/modules/cards/post/5",
+        { version: 7, card: withData({ creator: "Bea", scenario: "A storm." }) },
+      ],
+    ]);
+    expect(router.state.location.href).toBe("/posts/5?q=sea");
+    // gone from the history entry: a reload doesn't say it again
+    await waitFor(() => expect(router.state.location.state.saved).toBeUndefined());
+    expect(screen.getByText("Saved as version 8.")).toBeInTheDocument();
+  });
+
+  it("sends only the post when only it changed", async () => {
+    const { sent } = site();
+    renderApp("/posts/5/edit?tab=details");
+    type(await field(/^Source/), "https://example.com/new");
+    await userEvent.click(button("Save"));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(puts(sent)).toEqual([
+      ["/post/5", { version: 3, source: "https://example.com/new" }],
+    ]);
+  });
+
+  it("shows the card's new tags beside it", async () => {
+    site();
+    renderApp("/posts/5/edit?tab=details");
+    type(await field(/^Tags/), "coastal lighthouse");
+    await userEvent.click(button("Save"));
+    const list = await screen.findByRole("region", { name: "Tags" });
+    expect(within(list).getByRole("link", { name: /lighthouse/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /mira_vell/ })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Mira Vell" })).toBeInTheDocument();
+  });
+
+  it("sends only the card when only it changed, and nothing set back", async () => {
+    const { sent } = site();
+    renderApp("/posts/5/edit");
+    const notes = await field("Creator notes");
+    type(notes, "x");
+    type(notes, "Made for the contest.");
+    expect(button("Save")).toBeDisabled();
+    type(notes, "New notes");
+    await userEvent.click(button("Save"));
+    await screen.findByText("Saved as version 8.");
+    expect(puts(sent)).toEqual([
+      [
+        "/modules/cards/post/5",
+        { version: 7, card: withData({ creator_notes: "New notes" }) },
+      ],
+    ]);
+  });
+
+  it("asks for a name", async () => {
+    site();
+    renderApp("/posts/5/edit?tab=details");
+    type(await field("Name"), " ");
+    expect(button("Save")).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("The name can't be empty.");
+  });
+
+  it("keeps the rest when the card is refused, and sends only that again", async () => {
+    let refuse = true;
+    const { sent } = site({
+      answer: (one) => (refuse && one.path.startsWith("/modules") ? refusal : null),
+    });
+    renderApp("/posts/5/edit?tab=details");
+    type(await field("Name"), "Mira V.");
+    type(await field(/^Tags/), "coastal");
+    await userEvent.click(button("Save"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No.");
+    expect(
+      screen.getByText(
+        "Saved: tags. Not saved: the card. What you typed is still here.",
+      ),
+    ).toBeInTheDocument();
+    expect(await field("Name")).toHaveValue("Mira V.");
+
+    refuse = false;
+    await userEvent.click(button("Save"));
+    await screen.findByText("Saved as version 8.");
+    expect(puts(sent).map(([path]) => path)).toEqual([
+      "/post/5",
+      "/modules/cards/post/5",
+      "/modules/cards/post/5",
+    ]);
+  });
+});
+
+describe("a conflict", () => {
+  it("in the post: saves mine on top, only the fields I changed", async () => {
+    const { sent, state } = site();
+    renderApp("/posts/5/edit?tab=details");
+    type(await field(/^Source/), "mine");
+    state.post = { ...state.post, version: 4, safety: "safe" };
+    await userEvent.click(button("Save"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Everything you typed is still here.",
+    );
+    expect(await field(/^Source/)).toHaveValue("mine");
+    await userEvent.click(button("Save mine as the newest version"));
+    await screen.findByText("Saved.");
+    expect(puts(sent).at(-1)).toEqual(["/post/5", { version: 4, source: "mine" }]);
+  });
+
+  it("in the card: saves my whole card with the newest assets", async () => {
+    const { sent, state } = site();
+    renderApp("/posts/5/edit?tab=details");
+    type(await field("Name"), "Mine");
+    type(await field(/^Source/), "mine");
+    state.document = 9;
+    state.raw = withData({ description: "Theirs", assets: [{ type: "new" }] });
+    await userEvent.click(button("Save"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Saved: source. Not saved: the card.",
+    );
+    await userEvent.click(button("Save mine as the newest version"));
+    await screen.findByText("Saved as version 10.");
+    expect(puts(sent).slice(2)).toEqual([
+      [
+        "/modules/cards/post/5",
+        { version: 9, card: withData({ name: "Mine", assets: [{ type: "new" }] }) },
+      ],
+    ]);
+  });
+
+  it("discards mine for the newest", async () => {
+    const { sent, state } = site();
+    renderApp("/posts/5/edit");
+    type(await field("Creator notes"), "Mine");
+    state.document = 9;
+    state.raw = withData({ creator_notes: "Theirs" });
+    await userEvent.click(button("Save"));
+    await userEvent.click(await screen.findByRole("button", { name: "Discard mine" }));
+    await waitFor(async () =>
+      expect(await field("Creator notes")).toHaveValue("Theirs"),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("No changes")).toBeInTheDocument();
+    expect(puts(sent)).toHaveLength(1);
+  });
+});
+
+describe("while editing", () => {
+  it("keeps what is typed through a refetch and another tab", async () => {
+    const { state } = site();
+    const { queryClient } = renderApp("/posts/5/edit");
+    type(await field("Creator notes"), "Mine");
+    state.raw = withData({ creator_notes: "Theirs" });
+    await act(() => queryClient.refetchQueries());
+    expect(await field("Creator notes")).toHaveValue("Mine");
+    await userEvent.click(screen.getByRole("tab", { name: "Prompts" }));
+    await field("System prompt");
+    await userEvent.click(screen.getByRole("tab", { name: "Creator notes" }));
+    expect(await field("Creator notes")).toHaveValue("Mine");
+  });
+
+  it("keeps what is typed when the login ends", async () => {
+    site({
+      answer: () => ({
+        status: 403,
+        body: { name: "InvalidTokenError", title: "Not allowed", description: "Old." },
+      }),
+    });
+    renderApp("/posts/5/edit");
+    type(await field("Creator notes"), "Mine");
+    await userEvent.click(button("Save"));
+    expect(await screen.findByText("You are logged out")).toBeInTheDocument();
+    expect(await field("Creator notes")).toHaveValue("Mine");
+    expect(screen.getByText("Old.")).toBeInTheDocument();
+  });
+
+  it("asks before leaving with changes, and before discarding them", async () => {
+    site();
+    const { router } = renderApp("/posts/5/edit");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const notes = await field("Creator notes");
+    type(notes, "Mine");
+    await userEvent.click(screen.getByRole("link", { name: "Back to card" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe("/posts/5/edit");
+    await userEvent.click(button("Discard changes"));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(notes).toHaveValue("Mine");
+
+    confirm.mockReturnValue(true);
+    await userEvent.click(button("Discard changes"));
+    expect(notes).toHaveValue("Made for the contest.");
+    // nothing to lose any more: not asked
+    await userEvent.click(screen.getByRole("link", { name: "Back to card" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/posts/5"));
+    expect(confirm).toHaveBeenCalledTimes(3);
+  });
+
+  it("follows the typing in the preview, and shows one or both", async () => {
+    site();
+    renderApp("/posts/5/edit");
+    type(await field("Creator notes"), "Some *new* notes");
+    const preview = screen.getByRole("region", { name: "Preview of Creator notes" });
+    expect(preview).toHaveTextContent("Made for the contest.");
+    await waitFor(() => expect(preview).toHaveTextContent("Some new notes"));
+    await userEvent.click(button("Preview"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await userEvent.click(button("Write"));
+    expect(screen.queryByRole("region", { name: /^Preview/ })).toBeNull();
+    expect(await field("Creator notes")).toHaveValue("Some *new* notes");
+  });
+
+  it("adds, moves and removes greetings", async () => {
+    const { sent } = site();
+    renderApp("/posts/5/edit?tab=greetings");
+    const user = userEvent.setup();
+    expect(await field("Greeting #1 (Main)")).toHaveValue("One");
+    await user.click(button("Move down"));
+    expect(await field("Greeting #2")).toHaveValue("One");
+    await user.click(button("Remove"));
+    expect(await field("Greeting #2")).toHaveValue("Three");
+    await user.click(button("Add greeting"));
+    expect(await field("Greeting #3")).toHaveFocus();
+    await user.click(button("Add group-only"));
+    expect(screen.getByRole("heading", { name: "Only in group chats" })).toBeVisible();
+    expect(screen.queryByText("This card is saved as V3.")).toBeNull();
+    type(await field("Group greeting #1"), "All");
+    expect(screen.getByText("This card is saved as V3.")).toBeInTheDocument();
+    await user.click(button("Save"));
+    await screen.findByText("Saved as version 8.");
+    expect(puts(sent)[0]?.[1]).toEqual({
+      version: 7,
+      card: {
+        spec: "chara_card_v3",
+        spec_version: "3.0",
+        data: {
+          ...RAW.data,
+          first_mes: "Two",
+          alternate_greetings: ["Three"],
+          group_only_greetings: ["All"],
+        },
+      },
+    });
+  });
+
+  it("saves the Character's Note", async () => {
+    const { sent } = site();
+    renderApp("/posts/5/edit?tab=prompts");
+    type(await field("Character's Note"), "Calm.");
+    type(await field("Depth"), "x");
+    expect(button("Save")).toBeDisabled();
+    type(await field("Depth"), "2");
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Role" }),
+      "user",
+    );
+    await userEvent.click(button("Save"));
+    await screen.findByText("Saved as version 8.");
+    expect(puts(sent)[0]?.[1]).toMatchObject({
+      card: {
+        data: {
+          extensions: {
+            fav: true,
+            depth_prompt: { prompt: "Calm.", depth: 2, role: "user" },
+          },
+        },
+      },
+    });
+  });
+});
+
+it("hides a hidden NSFW card, its name too, until it is revealed", async () => {
+  site({ post: { nsfw: true }, info: { nsfwHidesNames: true } });
+  renderApp("/posts/5/edit");
+  expect(
+    await screen.findByRole("heading", { name: "Edit NSFW card" }),
+  ).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(CARD.creator);
+  expect(document.body).not.toHaveTextContent("Mira Vell");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await userEvent.click(button("Show this post"));
+  expect(await field("Creator notes")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Edit Mira Vell" })).toBeInTheDocument();
+});

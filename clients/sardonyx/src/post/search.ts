@@ -80,6 +80,19 @@ export function validatePostSearch(search: Record<string, unknown>): PostSearch 
   };
 }
 
+/** Where the card editor is: the post page's way back and place, and its own tab. */
+export type EditSearch = Pick<PostSearch, "q" | "at" | "pos" | "tab">;
+
+export function validateEditSearch(search: Record<string, unknown>): EditSearch {
+  const { q, at, pos, tab } = validatePostSearch(search);
+  return { q, at, pos, tab };
+}
+
+/** The part of a search the card page and its editor share: the list and the place in it. */
+export function placeInList({ q, at, pos }: EditSearch): EditSearch {
+  return { q, at, pos };
+}
+
 /** The library's part of a search: where "back" goes. */
 export function fromLibrary({ q, at }: LibrarySearch): LibrarySearch {
   return { q, at };
