@@ -92,6 +92,42 @@ function hostOf(url: string): string | null {
   }
 }
 
+function* imageUrls(texts: readonly string[]): Generator<string> {
+  for (const text of texts) {
+    if (!text || !/(src|url\(|background|!\[)/i.test(text)) {
+      continue;
+    }
+    for (const pattern of SOURCES) {
+      for (const match of text.matchAll(pattern)) {
+        const trimmed = (match[1] ?? match[2] ?? match[3])?.trim();
+        if (trimmed) {
+          yield trimmed;
+        }
+      }
+    }
+    for (const match of text.matchAll(SRCSET)) {
+      for (const candidate of (match[1] ?? match[2] ?? "").split(",")) {
+        const trimmed = candidate.trim().split(/\s+/)[0];
+        if (trimmed) {
+          yield trimmed;
+        }
+      }
+    }
+  }
+}
+
+function isHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The hosts of the pictures and fonts a card's text names, read from the
  * text (nothing is fetched), in their first order. Only https ones: the
@@ -102,35 +138,37 @@ export function imageHosts(
   archived?: ReadonlyMap<string, string>,
 ): string[] {
   const hosts = new Set<string>();
-  const add = (url: string | undefined) => {
-    const trimmed = url?.trim();
-    if (!trimmed) {
-      return;
-    }
+  for (const trimmed of imageUrls(texts)) {
     if (archived && (archived.has(trimmed) || archived.has(decodeEntities(trimmed)))) {
-      return;
+      continue;
     }
     const host = hostOf(trimmed);
     if (host) {
       hosts.add(host);
     }
-  };
-  for (const text of texts) {
-    if (!text || !/(src|url\(|background|!\[)/i.test(text)) {
-      continue;
-    }
-    for (const pattern of SOURCES) {
-      for (const match of text.matchAll(pattern)) {
-        add(match[1] ?? match[2] ?? match[3]);
-      }
-    }
-    for (const match of text.matchAll(SRCSET)) {
-      for (const candidate of (match[1] ?? match[2] ?? "").split(",")) {
-        add(candidate.trim().split(/\s+/)[0]);
-      }
-    }
   }
   return [...hosts];
+}
+
+/**
+ * Whether any text names an http or https picture (Markdown, HTML, CSS or
+ * srcset), or any asset URI is one. Nothing is fetched.
+ */
+export function hasLinkedImage(
+  texts: readonly string[],
+  assetUris: readonly string[] = [],
+): boolean {
+  for (const uri of assetUris) {
+    if (isHttpUrl(uri)) {
+      return true;
+    }
+  }
+  for (const url of imageUrls(texts)) {
+    if (isHttpUrl(url)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 const LOCAL_POST_PATH = "/data/posts/";
