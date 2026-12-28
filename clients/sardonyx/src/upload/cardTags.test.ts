@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hasLinkedImage } from "@/text/styled";
 import { cardPicture, MAX_PICTURE_BYTES, readCard, tagName } from "./cardTags";
 import { cardText, charxCard, deflate, joined, PICTURE, pngCard } from "./fixtures";
 
@@ -252,5 +253,15 @@ describe("linked pictures in a card", () => {
         },
       }),
     ).toBe(false);
+  });
+
+  it("handles two million characters of unclosed ![ quickly and still finds a picture after them", () => {
+    const prefix = "![".repeat(1_000_000);
+    const start = performance.now();
+    expect(hasLinkedImage([prefix])).toBe(false);
+    expect(hasLinkedImage([`${prefix}![pic](https://img.example/after.png)`])).toBe(
+      true,
+    );
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 });

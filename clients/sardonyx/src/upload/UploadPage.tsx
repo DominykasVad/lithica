@@ -415,14 +415,27 @@ function Uploader() {
     const typed = tagsFor(tags, false, nsfwTag);
     try {
       const names = [...read.cards.flatMap((card) => card.tags), ...typed];
-      const choice = makeChoice(read.cards, await lookUpTags(names, signal), typed);
+      const results = await lookUpTags(names, signal);
       if (signal.aborted) {
         return;
       }
+      const fixedTags = new Set(
+        results
+          .filter((one) => one.fixed)
+          .flatMap((one) => [...(one.sources ?? []), ...(one.name ? [one.name] : [])]),
+      );
+      const cards = fixedTags.size
+        ? read.cards.map((card) =>
+            card.nsfw || !card.tags.some((tag) => fixedTags.has(tag))
+              ? card
+              : { ...card, nsfw: true },
+          )
+        : read.cards;
+      const choice = makeChoice(cards, results, typed);
       if (choice || hasLinked) {
         setAsking({
           ids,
-          dialog: { ...read, choice, error: null, canArchive },
+          dialog: { ...read, cards, choice, error: null, canArchive },
           busy: false,
         });
       } else {

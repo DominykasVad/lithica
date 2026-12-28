@@ -739,4 +739,51 @@ describe("downloading linked pictures", () => {
     await waitFor(() => expect(archives(sent)).toHaveLength(1));
     expect(archives(sent)[0]?.path).toBe("/modules/cards/post/101/archive");
   });
+
+  it("covers and hides the name of a linked card whose tag implies NSFW in both dialogs", async () => {
+    const impliedLookup = (sent: Sent) => ({
+      body: {
+        results: (sent.body as { names: string[] }).names.map((name) => ({
+          name,
+          sources: [name],
+          tag:
+            name in EXISTING || name === "lewd"
+              ? { names: [name], category: "default", usages: 5 }
+              : null,
+          fixed: name === "lewd" || name === "nsfw",
+        })),
+      },
+    });
+    const secret = card("Secret", ["lewd"], {
+      creator: "HiddenAuthor",
+      description: "See ![pic](https://img.example/secret.png)",
+    });
+
+    // Alone: only fixed tag -> opens the Linked pictures dialog
+    site({
+      privileges: ARCHIVE_PRIVS,
+      info: { nsfwHidesNames: true },
+      lookup: impliedLookup,
+    });
+    const { user, view } = await press([secret]);
+    expect(await screen.findByRole("dialog")).toHaveAccessibleName("Linked pictures");
+    await waitFor(() => expect(dialog().querySelector("img")).not.toBeNull());
+    expect(dialog().querySelector("img")).toHaveClass("blur-2xl");
+    expect(dialog()).not.toHaveTextContent("Secret");
+    expect(dialog()).not.toHaveTextContent("HiddenAuthor");
+    expect(within(dialog()).getAllByText("NSFW card")).toHaveLength(2);
+    await user.click(button("Cancel"));
+    view.unmount();
+
+    // Alongside a card with tags to choose -> Tags dialog, checkbox line hides the name
+    site({
+      privileges: ARCHIVE_PRIVS,
+      info: { nsfwHidesNames: true },
+      lookup: impliedLookup,
+    });
+    await press([MIRA, secret]);
+    expect(await screen.findByRole("dialog")).toHaveAccessibleName("Tags of this card");
+    expect(dialog()).not.toHaveTextContent("Secret");
+    expect(dialog()).toHaveTextContent("NSFW card");
+  });
 });

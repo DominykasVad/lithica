@@ -62,7 +62,7 @@ const TAG_START = /<\/?([a-z][^\s/<>]*)(?![^\s/<>])(?=[^>]*>)/gi;
  * is one whose only tags are made up: the browser would hide them.
  */
 export function needsFrame(text: string): boolean {
-  if (/!\[[^\]]*\]\(/.test(text)) {
+  if (/!\[[^[\]]{0,999}\]\(/.test(text)) {
     return true;
   }
   // without the made-up tags, whose attributes may hold a `<b>`
@@ -77,7 +77,7 @@ export function needsFrame(text: string): boolean {
 const SOURCES = [
   /\b(?:src|background)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi,
   /\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi,
-  /!\[[^\]]*\]\(\s*<?([^)\s>]+)/g,
+  /!\[[^[\]]{0,999}\]\(\s*<?([^)\s>]+)/g,
 ];
 const SRCSET = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
