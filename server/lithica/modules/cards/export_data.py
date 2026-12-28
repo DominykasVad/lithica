@@ -100,15 +100,19 @@ def build_v3(
     creation_time: datetime.datetime,
     modification_time: datetime.datetime,
     books: list[dict[str, Any]],
+    tags: list[str],
     assets: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Build a CCv3 card object from a stored V1, V2 or V3 card document."""
+    """
+    Build a CCv3 card object from a stored V1, V2 or V3 card document. `tags`
+    replaces the card's own list.
+    """
     fields = deepcopy(card_format.fields_of(source_spec, source_card))
     fields.pop("character_book", None)
     for key in _V2_TEXT_DEFAULTS:
         fields.setdefault(key, "")
     fields.setdefault("alternate_greetings", [])
-    fields.setdefault("tags", [])
+    fields["tags"] = list(tags)
     fields.setdefault("extensions", {})
     fields.setdefault("group_only_greetings", [])
     fields["creation_date"] = _unix_seconds(creation_time)
@@ -147,8 +151,12 @@ def build_v2(
     creation_time: datetime.datetime,
     modification_time: datetime.datetime,
     books: list[dict[str, Any]],
+    tags: list[str],
 ) -> dict[str, Any]:
-    """Build a CCv2 card object from a stored V1, V2 or V3 card document."""
+    """
+    Build a CCv2 card object from a stored V1, V2 or V3 card document. `tags`
+    replaces the card's own list.
+    """
     return to_v2(
         build_v3(
             source_spec,
@@ -156,6 +164,7 @@ def build_v2(
             creation_time=creation_time,
             modification_time=modification_time,
             books=books,
+            tags=tags,
             assets=[],
         )
     )
