@@ -586,4 +586,88 @@ test.describe("media picture fit, full size and mobile fields", () => {
       }
     }
   });
+
+  test("tag field clouds and text switch: edits tags, meets mobile sizes, and 99 tags do not scroll sideways at 390 px", async ({
+    page,
+    request,
+  }) => {
+    const manyTags = Array.from(
+      { length: 99 },
+      (_, i) => `e2e_tf_${String(i).padStart(2, "0")}`,
+    );
+    const made = await api(request, "POST", "/posts", {
+      user: ADMIN,
+      multipart: {
+        metadata: JSON.stringify({ safety: "safe", tags: manyTags }),
+        content: {
+          name: "e2e-tag-field-99.png",
+          mimeType: "image/png",
+          buffer: picture(9508, 800, 600),
+        },
+      },
+    });
+    const mediaId =
+      made.status === 200
+        ? (made.body.id as number)
+        : await postId(request, "e2e_tf_00");
+
+    await logIn(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/posts/${mediaId}`);
+    await page.getByRole("button", { name: /^Edit/ }).click();
+    const form = page.getByRole("form", { name: `Edit post ${mediaId}` });
+    await expect(form).toBeVisible();
+
+    const list = form.getByRole("list", { name: "Selected tags" });
+    await expect(list.getByRole("listitem")).toHaveCount(99);
+    expect(await scrollsSideways(page), "99 tags at 390px no sideways scroll").toBe(
+      false,
+    );
+
+    const input = form.getByRole("combobox", { name: "Tags" });
+    const fontSize = await input.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(fontSize).toBeGreaterThanOrEqual(16);
+
+    const removeBtn = form.getByRole("button", { name: "Remove e2e_tf_00" });
+    const removeBox = await removeBtn.boundingBox();
+    expect(removeBox).toBeTruthy();
+    if (removeBox) {
+      expect(removeBox.height).toBeGreaterThanOrEqual(40);
+    }
+
+    // Remove one tag, half-type another, switch to Text and back keeping everything
+    await removeBtn.click();
+    await input.fill("e2e_tf_added");
+    await form.getByRole("button", { name: "Text" }).click();
+    const textarea = form.getByRole("textbox", { name: /^Tags/ });
+    await expect(textarea).toHaveValue(/e2e_tf_added/);
+    await form.getByRole("button", { name: "Tags" }).click();
+    await expect(
+      form.getByRole("button", { name: "Remove e2e_tf_added" }),
+    ).toBeVisible();
+
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByRole("link", { name: /^e2e_tf_added \d+$/ })).toBeVisible();
+
+    // Restore original tags so re-runs stay idempotent
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: /^Edit/ }).click();
+    await expect(form).toBeVisible();
+    const desktopRemove = form
+      .getByRole("button", { name: "Remove e2e_tf_added" })
+      .first();
+    const desktopBox = await desktopRemove.boundingBox();
+    expect(desktopBox).toBeTruthy();
+    if (desktopBox) {
+      expect(desktopBox.height).toBeLessThanOrEqual(28);
+    }
+    await desktopRemove.click();
+    await form.getByRole("combobox", { name: "Tags" }).fill("e2e_tf_00");
+    await form.getByRole("combobox", { name: "Tags" }).press("Enter");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+  });
 });

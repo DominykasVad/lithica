@@ -41,8 +41,14 @@ function site({
   rank = "power" as string | null,
   privileges = PRIVILEGES as Record<string, string>,
   card = false,
+  tagField = "text" as "text" | "clouds",
   answer = (_sent: Sent): { status?: number; body: unknown } | null => null,
 } = {}) {
+  if (tagField === "text") {
+    localStorage.setItem("sardonyx.tagField", "text");
+  } else {
+    localStorage.removeItem("sardonyx.tagField");
+  }
   if (rank !== null) {
     sessionStorage.setItem(
       "sardonyx.session",
@@ -59,6 +65,9 @@ function site({
   const sent = fakeSite({
     "GET /info": { body: { ...INFO, config: { ...INFO.config, privileges } } },
     "GET /user/ada": { body: { name: "ada", rank } },
+    "GET /user/ada/settings": {
+      body: { values: tagField === "text" ? { "sardonyx.tagField": "text" } : {} },
+    },
     "GET /post/5": (one: Sent) => answer(one) ?? { body: state.post },
     "PUT /post/5": (one: Sent) => {
       const refused = answer(one);
@@ -639,4 +648,50 @@ it("focuses the Listed switch when it is the only field and returns to Edit on C
   );
   await user.click(within(form).getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: "Edit listed" })).toHaveFocus();
+});
+
+describe("the tags field (clouds)", () => {
+  it("focuses the tag input, saves the same tags as text mode, and shows the create-tags note", async () => {
+    const { sent } = site({
+      tagField: "clouds",
+      privileges: { ...PRIVILEGES, "tags:create": "moderator" },
+    });
+    renderApp("/posts/5");
+    const { user, form } = await openEditor();
+
+    const input = within(form).getByRole("combobox", { name: "Tags" });
+    expect(input).toHaveFocus();
+    expect(form).toHaveTextContent("Your rank cannot create tags here");
+
+    await user.click(within(form).getByRole("button", { name: "Remove mira_vell" }));
+    await user.click(within(form).getByRole("button", { name: "Remove a:b" }));
+    await user.type(input, "lighthouse{Enter}");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(edits(sent)).toHaveLength(1));
+    expect(edits(sent)[0]?.body).toEqual({
+      version: 3,
+      tags: ["coastal", "lighthouse"],
+    });
+  });
+
+  it("closes suggestions on first Escape, then cancels the form", async () => {
+    const { sent } = site({ tagField: "clouds" });
+    renderApp("/posts/5");
+    const { user, form } = await openEditor();
+    const input = within(form).getByRole("combobox", { name: "Tags" });
+
+    await user.type(input, "light");
+    await screen.findByRole("listbox", { name: "Tags" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox", { name: "Tags" })).toBeNull();
+    expect(screen.getByRole("form", { name: "Edit post 5" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Edit tags, safety and source" }),
+    ).toHaveFocus();
+    expect(edits(sent)).toHaveLength(0);
+  });
 });

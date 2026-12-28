@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import type { LibrarySearch } from "@/library/search";
-import { CompletionInput } from "@/search/CompletionInput";
+import { TagField } from "@/tags/TagField";
 import {
   changes,
   DELETE_PRIVILEGE,
@@ -180,7 +180,7 @@ function Editor({
   useEffect(() => {
     form.current
       ?.querySelector<HTMLElement>(
-        "textarea, [role=radio][aria-checked=true], [role=switch]",
+        "input[type=text], textarea, [role=radio][aria-checked=true], [role=switch]",
       )
       ?.focus();
   }, []);
@@ -234,19 +234,11 @@ function Editor({
       ) : null}
       {fields.includes("tags") ? (
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-tags`} className="font-semibold text-sm">
-            Tags{" "}
-            <span className="font-normal text-muted-foreground">
-              (separated by spaces)
-            </span>
-          </label>
-          <CompletionInput
+          <TagField
             id={`${id}-tags`}
-            mode="names"
-            multiline
             value={draft.tags}
             onChange={(tags) => setDraft((now) => ({ ...now, tags }))}
-            inputClassName="rounded-md px-2.5 py-2 text-base md:text-xs"
+            knownTags={base.tags}
           />
           {canCreateTags ? null : (
             <p className="text-muted-foreground text-xs">

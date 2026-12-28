@@ -273,9 +273,8 @@ describe("position-based Previous and Next", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Edit/ }));
-    const tags = screen.getByRole("textbox", { name: /^Tags/ });
-    await user.clear(tags);
-    await user.type(tags, "mountain");
+    const tags = screen.getByRole("combobox", { name: /^Tags/ });
+    await user.type(tags, "mountain{Enter}");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
 

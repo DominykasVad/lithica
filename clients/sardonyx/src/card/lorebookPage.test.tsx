@@ -480,8 +480,8 @@ describe("the lorebook page", () => {
 
     // edit tags and verify the page refreshes with the new tag
     await user.click(within(aside).getByRole("button", { name: /^Edit / }));
-    const tagsField = within(aside).getByRole("textbox", { name: /^Tags/ });
-    await user.type(tagsField, " worldbook");
+    const tagsField = within(aside).getByRole("combobox", { name: /^Tags/ });
+    await user.type(tagsField, "worldbook{Enter}");
     await user.click(within(aside).getByRole("button", { name: "Save" }));
     expect(
       await within(aside).findByRole("link", { name: /^worldbook/ }),

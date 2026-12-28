@@ -183,9 +183,10 @@ test("edit tags", async ({ page, request }, testInfo) => {
   await logIn(page);
   await page.goto(`/posts/${id}`);
   await page.getByRole("button", { name: /^Edit / }).click();
-  const tags = page.getByRole("main").getByRole("textbox", { name: /^Tags/ });
+  const tags = page.getByRole("main").getByRole("combobox", { name: /^Tags/ });
   await expect(tags).toBeFocused();
-  await tags.fill(`${await tags.inputValue()} ${tag}`);
+  await tags.fill(tag);
+  await tags.press("Enter");
   await page.getByRole("button", { name: "Save" }).click();
   // saved: the editor closes, and the tag is among the post's (its name, then
   // how many posts have it)
