@@ -317,6 +317,12 @@ Additions only; nothing existing changes shape.
 2. `POST /posts` and `PUT /modules/cards/post/{id}/file` take `skipAutoTags`:
    names of tags that modules shall not add to the post. Without it nothing
    changes.
+3. `PUT /modules/cards/post/{post_id}` and `PUT /modules/cards/lorebook/{post_id}`
+   are new: save edits to a card or lorebook document by post ID against the
+   current document version.
+4. Card document writes keep `avatar-of` (for the document's `avatar`) and
+   `embedded-in` (for media posts referenced as `lithica:post/<id>` in card
+   text) in sync across every write path.
 
 ### Allowed dialect exceptions
 
@@ -334,6 +340,8 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 
 - 2026-12-27 — card tags 1 — a card's tags can be left out at upload, NSFW and creator can't (the site decides what is NSFW, search by creator needs the tag).
 - 2026-12-27 — card tags 2 — a card's new tags are left out unless chosen (each upload added tags nobody wanted).
+- 2026-12-28 — 9.1 — an edit sends the whole raw card, stored as sent or refused (nothing is lost silently).
+- 2026-12-28 — 9.1 — relations of pictures in texts follow the document in one place (every door behaves the same).
 
 ---
 
@@ -513,8 +521,13 @@ dense lorebook page; a neutral look; larger thumbnails; and five settings
 Goal: editing cards and lorebooks in Sardonyx.
 Design: decisions 0005, 0010 and 0011 in [doc/design/decisions](doc/design/decisions/).
 
-- **9.1 Sardonyx editor:** making and editing cards and lorebooks, with an
-  image picker that searches the library.
-- **9.2 Release `v0.7.0`.**
+- **9.1 Server: saving cards and lorebooks.**
+- **9.2 Card editor.**
+- **9.3 Large text editor.**
+- **9.4 Image picker.**
+- **9.5 Image links (server, then Sardonyx).**
+- **9.6 Lorebook editor.**
+- **9.7 New cards and lorebooks.**
+- **9.8 Release `v0.7.0`.**
 
 **Done when:** a new card is made in Sardonyx from nothing, with a greeting holding a picture chosen from the library and a linked lorebook, and exports as a CHARX that SillyTavern and Lumiverse open with the picture and the book.
