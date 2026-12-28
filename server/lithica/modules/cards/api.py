@@ -15,6 +15,7 @@ from starlette.responses import FileResponse, Response, StreamingResponse
 from lithica import db, errors, model, registry
 from lithica.api import resources
 from lithica.api.dependencies import (
+    CurrentUser,
     RequestDataParam,
     fields_of,
     get_user,
@@ -36,6 +37,7 @@ from lithica.api.schemas import (
     required,
 )
 from lithica.func import (
+    auth,
     documents,
     file_types,
     file_uploads,
@@ -49,6 +51,7 @@ from lithica.modules.cards import (
     archived_links,
     archiving,
     data_creation,
+    editing,
     export,
     file_deletion,
     file_images,
@@ -166,8 +169,7 @@ class LorebookDocumentVersion(resources.Resource):
     lorebook: LorebookVersion
 
 
-class LorebookNotFoundError(errors.NotFoundError):
-    pass
+LorebookNotFoundError = editing.LorebookNotFoundError
 
 
 class ArchivedLink(resources.Resource):
@@ -220,6 +222,21 @@ class Card(CardVersion):
 class CardDocumentVersion(resources.Resource):
     version: resources.DocumentVersion
     card: CardVersion
+
+
+class CardUpdate(RequestModel):
+    version: Int = required()
+    card: registry.Payload = optional()
+    lorebooks: IntList = optional()
+    avatar: Int | None = optional()
+    keep_old_avatar: Bool = False
+    note: Annotated[str, Field(max_length=256)] = optional()
+
+
+class DocumentUpdated(resources.Resource):
+    post: resources.Post
+    version: int
+    changed: bool
 
 
 def _post(post_id: str) -> model.Post:
@@ -408,6 +425,62 @@ def get_card(
     return result
 
 
+@cards.put(
+    "/post/{post_id}",
+    operation_id="update_card",
+    response_model=DocumentUpdated,
+    openapi_extra=request_body(CardUpdate),
+    summary="Save an edited character card",
+)
+def update_card(
+    post_id: str,
+    auth_user: CurrentUser,
+    fields: Annotated[list[str], Depends(fields_of(posts.PostSerializer))],
+    body: Annotated[CardUpdate, Depends(read_body(CardUpdate))],
+) -> dict[str, Any]:
+    """Save an edit of a character card as at most one new document version.
+
+    `version` is required (the current document version; stale gives 409).
+    `card`, `lorebooks` and `avatar` are optional; naming none is refused.
+    Sent data is stored unchanged or refused (embedded base64 data URIs, NUL
+    and lone surrogates are ValidationError). `assets` may not change and
+    `character_book` is refused. Changing `avatar` also requires
+    `posts:edit:typed_relations`; with `keepOldAvatar: false` (default) the
+    previous avatar loses its `avatar-of` relation.
+    """
+    has_card = body.has("card")
+    has_lorebooks = body.has("lorebooks")
+    has_avatar = body.has("avatar")
+    if has_card or has_lorebooks or has_avatar:
+        auth.verify_privilege(auth_user, "posts:edit:document")
+        if has_avatar:
+            auth.verify_privilege(auth_user, "posts:edit:typed_relations")
+    auth.verify_changed_something()
+    if body.has("keep_old_avatar") and not has_avatar:
+        raise errors.ValidationError("keepOldAvatar is only allowed with avatar.")
+    post = _post(post_id)
+    version = body.require("version")
+    doc_version, changed = editing.update_card(
+        post,
+        version,
+        auth_user,
+        card=body.card if has_card else None,
+        has_card=has_card,
+        lorebooks=body.lorebooks if has_lorebooks else None,
+        has_lorebooks=has_lorebooks,
+        avatar=body.avatar if has_avatar else None,
+        has_avatar=has_avatar,
+        keep_old_avatar=body.keep_old_avatar,
+        note=body.note if body.has("note") else "Edited.",
+    )
+    db.session.commit()
+    return {
+        "post": posts.serialize_post(post, auth_user, fields),
+        "version": doc_version,
+        "changed": changed,
+    }
+
+
 def _lorebook_links(
     books: Sequence[tuple[int, dict[str, Any]]],
 ) -> list[dict[str, Any]]:
@@ -590,6 +663,54 @@ def get_lorebook(
         "entryCount": len(book["entries"]),
         "lorebook": book,
         "cardIds": card_ids,
+    }
+
+
+class LorebookUpdate(RequestModel):
+    version: Int = required()
+    book: registry.Payload = required()
+    note: Annotated[str, Field(max_length=256)] = optional()
+
+
+@cards.put(
+    "/lorebook/{post_id}",
+    operation_id="update_lorebook",
+    response_model=DocumentUpdated,
+    openapi_extra=request_body(LorebookUpdate),
+    summary="Save an edited lorebook",
+)
+def update_lorebook(
+    post_id: str,
+    auth_user: Annotated[model.User, Depends(require("posts:edit:document"))],
+    fields: Annotated[list[str], Depends(fields_of(posts.PostSerializer))],
+    body: Annotated[LorebookUpdate, Depends(read_body(LorebookUpdate))],
+) -> dict[str, Any]:
+    """Save an edit of a lorebook as at most one new document version.
+
+    `version` (the current document version; stale gives 409) and `book`
+    (the whole raw book, as `data.book` of `GET /post/{id}/document`) are
+    required. Sent data is stored unchanged or refused (embedded base64 data
+    URIs, NUL and lone surrogates are ValidationError). The book's spec
+    stays unchanged, and identical data creates no new version.
+    """
+    try:
+        post = _post(post_id)
+    except posts.PostNotFoundError:
+        raise LorebookNotFoundError("Lorebook not found.") from None
+    version = body.require("version")
+    book = body.require("book")
+    doc_version, changed = editing.update_lorebook(
+        post,
+        version,
+        auth_user,
+        book=book,
+        note=body.note if body.has("note") else "Edited.",
+    )
+    db.session.commit()
+    return {
+        "post": posts.serialize_post(post, auth_user, fields),
+        "version": doc_version,
+        "changed": changed,
     }
 
 

@@ -91,6 +91,31 @@ def _make_card_file() -> tuple[str, Any]:
     return "/modules/cards/post/%d/file" % post.post_id, post
 
 
+def _make_card_document() -> tuple[str, Any]:
+    post, _ = posts.create_post(
+        cards.png_card(cards.v2_card(name="Walker")), [], _walker()
+    )
+    db.session.flush()
+    post_content.after_file_or_kind(post, _walker())
+    document = db.session.get(model.PostDocument, post.post_id)
+    assert document is not None
+    return "/modules/cards/post/%d" % post.post_id, document
+
+
+def _make_lorebook_document() -> tuple[str, Any]:
+    from lithica.modules.cards import data_creation
+
+    post, _ = data_creation.create_lorebook(
+        {"name": "Walker book", "entries": []},
+        "v3",
+        _walker(),
+        data_creation.Options(safety="safe"),
+    )
+    document = db.session.get(model.PostDocument, post.post_id)
+    assert document is not None
+    return "/modules/cards/lorebook/%d" % post.post_id, document
+
+
 def _make_external_ids() -> tuple[str, Any]:
     path, post = _make_post()
     return path + "/external-ids", post
@@ -263,8 +288,18 @@ def _make_site_settings() -> tuple[str, Any]:
     return "/site-settings", db.session.get(model.SiteSettingsVersion, 1)
 
 
+CARD_DOCUMENT_EDIT = cards.v2_card(name="Walker edited")
+CARD_DOCUMENT_EDIT["data"].pop("character_book", None)
+
 RESOURCES: dict[str, Entry] = {
     "/site-settings": Entry(_make_site_settings, {"values": {}}),
+    "/modules/cards/post/{post_id}": Entry(
+        _make_card_document, change={"card": CARD_DOCUMENT_EDIT}
+    ),
+    "/modules/cards/lorebook/{post_id}": Entry(
+        _make_lorebook_document,
+        {"book": {"name": "Walker book edited", "entries": []}},
+    ),
     "/modules/cards/post/{post_id}/file": Entry(
         _make_card_file,
         {"contentToken": util.get_sha1(CARD_FILE_REPLACEMENT), "keepOldPicture": False},

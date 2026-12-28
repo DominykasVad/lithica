@@ -8182,6 +8182,130 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Save an edited character card",
+        "description": "Save an edit of a character card as at most one new document version.\n\n`version` is required (the current document version; stale gives 409).\n`card`, `lorebooks` and `avatar` are optional; naming none is refused.\nSent data is stored unchanged or refused (embedded base64 data URIs, NUL\nand lone surrogates are ValidationError). `assets` may not change and\n`character_book` is refused. Changing `avatar` also requires\n`posts:edit:typed_relations`; with `keepOldAvatar: false` (default) the\nprevious avatar loses its `avatar-of` relation.",
+        "operationId": "update_card",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated names of the fields to return. All fields are returned when it is absent.",
+              "title": "Fields"
+            },
+            "description": "Comma-separated names of the fields to return. All fields are returned when it is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpdated"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "card": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "lorebooks": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "avatar": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "keepOldAvatar": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "maxLength": 256,
+                    "type": "string"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/modules/cards/post/{post_id}/document-version/{number}": {
@@ -8492,6 +8616,112 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Save an edited lorebook",
+        "description": "Save an edit of a lorebook as at most one new document version.\n\n`version` (the current document version; stale gives 409) and `book`\n(the whole raw book, as `data.book` of `GET /post/{id}/document`) are\nrequired. Sent data is stored unchanged or refused (embedded base64 data\nURIs, NUL and lone surrogates are ValidationError). The book's spec\nstays unchanged, and identical data creates no new version.",
+        "operationId": "update_lorebook",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated names of the fields to return. All fields are returned when it is absent.",
+              "title": "Fields"
+            },
+            "description": "Comma-separated names of the fields to return. All fields are returned when it is absent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpdated"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "book": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "note": {
+                    "maxLength": 256,
+                    "type": "string"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "version",
+                  "book"
+                ]
               }
             }
           }
@@ -10450,6 +10680,24 @@
         "additionalProperties": false,
         "type": "object",
         "title": "DataCreated"
+      },
+      "DocumentUpdated": {
+        "properties": {
+          "post": {
+            "$ref": "#/components/schemas/Post"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DocumentUpdated"
       },
       "DocumentVersion": {
         "properties": {

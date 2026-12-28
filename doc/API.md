@@ -499,6 +499,48 @@ adds:
   name, entryCount, lorebook, cardIds}`, with the book normalised as in the
   card answer and visible linking card IDs in ascending order. Requires
   `posts:view`; hidden posts and other kinds answer 404 `LorebookNotFoundError`.
+- **`PUT modules/cards/post/<post_id>`** (`update_card`): save an edit of a
+  converted card by post ID as at most one new document version, with
+  `posts:edit:document`. Body fields: required `version` (the current
+  **document** version; stale gives 409), optional `card` (the whole raw card,
+  as `data.card` of `GET /post/<id>/document`), optional `lorebooks` (the whole
+  ordered list of up to 100 distinct lorebook post IDs, each a visible lorebook
+  or already linked by the card), optional `avatar` (post ID of a visible media
+  post with a file, or `null` for none; also requires
+  `posts:edit:typed_relations`), optional `keepOldAvatar` (default `false`,
+  only allowed with `avatar`: when `false` the previous avatar loses its
+  `avatar-of` relation; when `true` it stays as an alternate; the media post
+  is never deleted), and optional `note` (at most 256 characters, default
+  `"Edited."`). Naming none of `card`, `lorebooks` or `avatar` is refused
+  (`ValidationError`, or `AuthError` with an app token). Sent `card` JSON is
+  stored unchanged or refused: embedded base64 data URIs, NUL characters, lone
+  surrogates, inline `character_book`, empty/whitespace names, non-cards, and
+  changes to `assets` are refused with `ValidationError`, while existing
+  `{"embedded": ...}` markers are accepted. Data equal to the current document
+  creates no version. When the card's creator changes, the new creator's tag
+  is added in the `creator` category (without requiring `tags:create`) and the
+  previous creator's tag is removed, bumping the post's version and recording a
+  snapshot only when the post's tags actually change; no other tag changes.
+  Returns `{post, version, changed}` (`fields=` selects `post`'s fields).
+- **`PUT modules/cards/lorebook/<post_id>`** (`update_lorebook`): save an edit
+  of a lorebook by post ID as at most one new document version, with
+  `posts:edit:document`. Body fields: required `version` (the current document
+  version; stale gives 409), required `book` (the whole raw book, as
+  `data.book` of `GET /post/<id>/document`), and optional `note` (default
+  `"Edited."`). Enforces the same storable-or-refused and no-change rules as
+  cards; the book's spec stays unchanged. Returns `{post, version, changed}`
+  (`fields=` selects `post`'s fields).
+- **Document-driven relations.** Every write of a card document (uploads,
+  creating or updating from data, file replacement, editing, replacing archived
+  links, and restoring a version) keeps typed relations in sync: the document's
+  `avatar` always has an `avatar-of` relation to the card; every visible media
+  post referenced in the card's texts as `lithica:post/<id>` that has no typed
+  relation to the card yet receives `embedded-in`; and an `embedded-in`
+  relation is removed when the previous version referenced the post and the new
+  version no longer does, unless the picture belongs to `cards_card_image` (and
+  hand-made or imported relations never named by the previous version are left
+  alone). Missing, non-media, or over-limit references are skipped without
+  failing the write.
 - **`GET modules/cards/post/<id>/download`**: the stored file, unchanged, as
   an attachment named after the character. This route answers with the file
   and does not require `Accept: application/json`.
