@@ -797,6 +797,50 @@ def test_creator_tag_follows_creator_and_preserves_other_tags(
     assert after_empty_snapshots == initial_snapshots + 2
 
 
+def test_creator_change_keeps_non_creator_category_tag(
+    site: Callable[[list[str]], ApiClient],
+    user: model.User,
+    tag_category_factory: Callable[..., model.TagCategory],
+) -> None:
+    client = site(["cards"])
+    creator_cat = tag_category_factory(name="creator")
+    db.session.add(creator_cat)
+    db.session.flush()
+
+    # Create ordinary tag 'fantasy' in the default category first, then create a
+    # card whose creator is "Fantasy" and whose tags also include "fantasy".
+    posts.create_post(cards.picture(70), ["fantasy"], user)
+    db.session.flush()
+
+    card_id = _create_card(
+        client,
+        user,
+        cards.v3_card(name="Genre Maker", creator="Fantasy", tags=["fantasy"]),
+    )
+    post = posts.get_post_by_id(card_id)
+    fantasy_tag = next(t for t in post.tags if t.first_name == "fantasy")
+    assert fantasy_tag.category.name != "creator"
+
+    # Changing creator to "Bob" must keep the default-category 'fantasy' tag
+    # while adding 'bob' in the 'creator' category.
+    doc = ok(client.get(f"/post/{card_id}/document", user=user))
+    edited = deepcopy(doc["data"]["card"])
+    edited["data"]["creator"] = "Bob"
+    ok(_put_card(client, card_id, {"version": 0, "card": edited}, user=user))
+    db.session.refresh(post)
+    assert {t.first_name for t in post.tags} == {"fantasy", "bob"}
+    bob_tag = next(t for t in post.tags if t.first_name == "bob")
+    assert bob_tag.category.name == "creator"
+
+    # Changing creator again from "Bob" (category 'creator') to "Carol" removes
+    # 'bob', adds 'carol', and still keeps 'fantasy'.
+    edited2 = deepcopy(edited)
+    edited2["data"]["creator"] = "Carol"
+    ok(_put_card(client, card_id, {"version": 1, "card": edited2}, user=user))
+    db.session.refresh(post)
+    assert {t.first_name for t in post.tags} == {"fantasy", "carol"}
+
+
 def _put_lorebook(
     client: ApiClient,
     post_id: int | str,

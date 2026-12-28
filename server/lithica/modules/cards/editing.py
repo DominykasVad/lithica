@@ -98,7 +98,7 @@ def _sync_creator_tag(
     if old_tag is not None and new_on_post is old_tag:
         return
     tags_changed = False
-    if old_tag is not None:
+    if old_tag is not None and old_tag.category.name == _CREATOR_CATEGORY:
         post.tags.remove(old_tag)
         tags_changed = True
     new_tags: list[model.Tag] = []
