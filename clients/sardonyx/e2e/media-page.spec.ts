@@ -590,6 +590,8 @@ test.describe("media picture fit, full size and mobile fields", () => {
   test("tag field clouds and text switch: edits tags, meets mobile sizes, and 99 tags do not scroll sideways at 390 px", async ({
     page,
     request,
+    browser,
+    baseURL,
   }) => {
     const manyTags = Array.from(
       { length: 99 },
@@ -674,8 +676,44 @@ test.describe("media picture fit, full size and mobile fields", () => {
       page.getByRole("link", { name: new RegExp(`^${longHalfTyped} \\d+$`) }),
     ).toBeVisible();
 
+    // Same with a touch tap (hasTouch without isMobile works in Chromium and Firefox)
+    const longTouchTag = "e2e_tf_long_touch_half_typed_tag_that_wraps_to_a_line";
+    const touchContext = await browser.newContext({
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+      baseURL,
+    });
+    try {
+      const touchPage = await touchContext.newPage();
+      await logIn(touchPage);
+      await touchPage.goto(`/posts/${mediaId}`);
+      await touchPage.getByRole("button", { name: /^Edit/ }).click();
+      const touchForm = touchPage.getByRole("form", {
+        name: `Edit post ${mediaId}`,
+      });
+      await expect(touchForm).toBeVisible();
+      await touchForm.getByRole("combobox", { name: "Tags" }).fill(longTouchTag);
+      const touchSave = touchForm.getByRole("button", { name: "Save" });
+      await touchSave.scrollIntoViewIfNeeded();
+      const touchSaveBox = await touchSave.boundingBox();
+      expect(touchSaveBox).toBeTruthy();
+      if (touchSaveBox) {
+        await touchPage.touchscreen.tap(
+          touchSaveBox.x + touchSaveBox.width / 2,
+          touchSaveBox.y + touchSaveBox.height / 2,
+        );
+      }
+      await expect(touchForm).toBeHidden();
+      await expect(
+        touchPage.getByRole("link", { name: new RegExp(`^${longTouchTag} \\d+$`) }),
+      ).toBeVisible();
+    } finally {
+      await touchContext.close();
+    }
+
     // Restore original tags so re-runs stay idempotent
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/posts/${mediaId}`);
     await page.getByRole("button", { name: /^Edit/ }).click();
     await expect(form).toBeVisible();
     const desktopRemove = form
@@ -688,6 +726,7 @@ test.describe("media picture fit, full size and mobile fields", () => {
     }
     await desktopRemove.click();
     await form.getByRole("button", { name: `Remove ${longHalfTyped}` }).click();
+    await form.getByRole("button", { name: `Remove ${longTouchTag}` }).click();
     await form.getByRole("combobox", { name: "Tags" }).fill("e2e_tf_00");
     await form.getByRole("combobox", { name: "Tags" }).press("Enter");
     await form.getByRole("button", { name: "Save" }).click();

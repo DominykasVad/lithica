@@ -148,7 +148,7 @@ export function TagField({
       }
       // Wait until after the release's click event has dispatched so
       // converting typed text to a cloud never shifts a button out from
-      // under the pointer between press and release.
+      // under the pointer between press and release (mouse click or tap).
       blurTimerRef.current = setTimeout(() => {
         blurTimerRef.current = null;
         commitPendingRef.current();
@@ -451,7 +451,17 @@ export function TagField({
       pendingBlurCommitRef.current = true;
       return;
     }
-    addNames(splitNames(trimmedInput), "");
+    // Defer via a 0 ms timer even when no pointer is down: on a touch tap,
+    // pointerup fires before the synthetic mousedown/blur/mouseup/click burst,
+    // so pointerDownRef is already false at blur. Running after the burst keeps
+    // Save, Cancel and other controls from shifting before the tap's click.
+    if (blurTimerRef.current !== null) {
+      clearTimeout(blurTimerRef.current);
+    }
+    blurTimerRef.current = setTimeout(() => {
+      blurTimerRef.current = null;
+      commitPendingRef.current();
+    }, 0);
   };
 
   return (
