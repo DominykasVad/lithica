@@ -207,14 +207,16 @@ function TagsLink() {
 
 /**
  * The current section for `aria-current="page"`: the section whose list is
- * open, or on `/posts/$id` the section of the loaded post's kind.
+ * open, or on `/posts/$id` (and its editor) the section of the loaded post's
+ * kind.
  */
 function useActiveSection(sections: readonly Section[]): SectionPath | null {
   const location = useLocation();
   const modules = useModules();
   const hasCards = modules.includes("cards");
   const postMatch = useMatch({ from: "/posts/$id", shouldThrow: false });
-  const postId = postMatch ? Number(postMatch.params.id) : Number.NaN;
+  const editMatch = useMatch({ from: "/posts/$id/edit", shouldThrow: false });
+  const postId = Number((postMatch ?? editMatch)?.params.id ?? Number.NaN);
   const validPostId = Number.isSafeInteger(postId) && postId > 0;
   // reads the post cached by PostPage without firing a request of its own
   const post = useQuery({

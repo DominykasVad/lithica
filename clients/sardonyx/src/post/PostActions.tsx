@@ -16,11 +16,7 @@ import type { SectionPath } from "@/app/sections";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Switch } from "@/components/ui/switch";
 import type { LibrarySearch } from "@/library/search";
-import { TagField } from "@/tags/TagField";
 import {
   changes,
   DELETE_PRIVILEGE,
@@ -30,13 +26,10 @@ import {
   type EditField,
   editableFields,
   listed,
-  type Safety,
   savedPost,
 } from "./edit";
+import { PostFields, SAFETY_LABELS } from "./PostFields";
 import { type Post, postQuery } from "./queries";
-
-const SAFETIES = ["safe", "sketchy", "unsafe"] as const;
-const SAFETY_LABELS = { safe: "Safe", sketchy: "Sketchy", unsafe: "Unsafe" } as const;
 
 /** Escape, unless something inside (the list of tags) took it first, cancels. */
 function escapeCancels(onCancel: () => void) {
@@ -163,7 +156,6 @@ function Editor({
   canCreateTags: boolean;
   onDone(): void;
 }) {
-  const id = useId();
   const client = useQueryClient();
   const postId = post.id ?? 0;
   // the post the edit is made on: its version goes with the request
@@ -232,69 +224,13 @@ function Editor({
           onDismiss={() => setUnsaved(null)}
         />
       ) : null}
-      {fields.includes("tags") ? (
-        <div className="flex flex-col gap-1.5">
-          <TagField
-            id={`${id}-tags`}
-            value={draft.tags}
-            onChange={(tags) => setDraft((now) => ({ ...now, tags }))}
-            knownTags={base.tags}
-          />
-          {canCreateTags ? null : (
-            <p className="text-muted-foreground text-xs">
-              Your rank cannot create tags here: use tags the site has.
-            </p>
-          )}
-        </div>
-      ) : null}
-      {fields.includes("safety") ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 font-semibold text-sm">Safety</legend>
-          <RadioGroup
-            value={draft.safety}
-            onValueChange={(value) =>
-              setDraft((now) => ({ ...now, safety: value as Safety }))
-            }
-            className="flex flex-wrap gap-x-3 gap-y-1"
-          >
-            {SAFETIES.map((one) => (
-              <div key={one} className="flex min-h-10 items-center gap-2 md:min-h-0">
-                <RadioGroupItem id={`${id}-${one}`} value={one} />
-                <Label htmlFor={`${id}-${one}`} className="font-normal">
-                  {SAFETY_LABELS[one]}
-                </Label>
-              </div>
-            ))}
-          </RadioGroup>
-        </fieldset>
-      ) : null}
-      {fields.includes("source") ? (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-source`} className="font-semibold text-sm">
-            Source{" "}
-            <span className="font-normal text-muted-foreground">(one per line)</span>
-          </label>
-          <textarea
-            id={`${id}-source`}
-            value={draft.source}
-            onChange={(event) =>
-              setDraft((now) => ({ ...now, source: event.target.value }))
-            }
-            rows={3}
-            className="w-full rounded-md border border-control-border bg-card px-2.5 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-xs"
-          />
-        </div>
-      ) : null}
-      {fields.includes("listed") ? (
-        <div className="flex min-h-10 items-center gap-2 md:min-h-0">
-          <Switch
-            id={`${id}-listed`}
-            checked={draft.listed}
-            onCheckedChange={(listed) => setDraft((now) => ({ ...now, listed }))}
-          />
-          <Label htmlFor={`${id}-listed`}>Listed</Label>
-        </div>
-      ) : null}
+      <PostFields
+        draft={draft}
+        onChange={(part) => setDraft((now) => ({ ...now, ...part }))}
+        fields={fields}
+        canCreateTags={canCreateTags}
+        knownTags={base.tags}
+      />
       {save.isError ? (
         isConflict(save.error) ? (
           <Conflict
@@ -426,8 +362,9 @@ function DeleteConfirmation({
 
 /**
  * Edit and Delete on a post page, as far as this user may: Edit shows the
- * fields their rank can change, Delete only with the privilege to delete.
- * Nothing is shown to a user who may do neither.
+ * fields their rank can change (a card's leads to its editor instead),
+ * Delete only with the privilege to delete. Nothing is shown to a user who
+ * may do neither.
  */
 export function PostActions({
   post,
@@ -438,6 +375,7 @@ export function PostActions({
   layout = "row",
   onShare,
   beforeEdit,
+  edit,
   afterShare,
   beforeDelete,
   deleteLabel,
@@ -454,6 +392,8 @@ export function PostActions({
   onShare?(): void;
   /** extra secondary button placed before Edit in grid layout (e.g. Export…) */
   beforeEdit?: ReactNode;
+  /** Edit in grid layout: the way to the card's own editor */
+  edit?: ReactNode;
   /** extra secondary button placed after Share in grid layout (e.g. Replace file…) */
   afterShare?: ReactNode;
   /** extra destructive control placed before Delete in grid layout (e.g. Delete original…) */
@@ -462,7 +402,7 @@ export function PostActions({
   deleteLabel?: string;
 }) {
   const can = usePrivileges();
-  const fields = editableFields(can);
+  const fields = layout === "row" ? editableFields(can) : [];
   const canDelete = can?.(DELETE_PRIVILEGE) ?? false;
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -479,7 +419,9 @@ export function PostActions({
     returnTo.current = which;
     setOpen(null);
   };
-  const hasSecondary = Boolean(beforeEdit || fields.length || onShare || afterShare);
+  const hasSecondary = Boolean(
+    beforeEdit || edit || fields.length || onShare || afterShare,
+  );
   const hasDestructive = Boolean(beforeDelete || canDelete);
   if (!hasSecondary && !hasDestructive) {
     return null;
@@ -494,18 +436,7 @@ export function PostActions({
           {hasSecondary ? (
             <div className="grid grid-cols-2 gap-1.5">
               {beforeEdit}
-              {fields.length ? (
-                <Button
-                  ref={editButton}
-                  type="button"
-                  variant="outline"
-                  aria-label={`Edit ${listed(fields)}`}
-                  className={actionBtn}
-                  onClick={() => setOpen("edit")}
-                >
-                  Edit
-                </Button>
-              ) : null}
+              {edit}
               {onShare ? (
                 <Button
                   type="button"

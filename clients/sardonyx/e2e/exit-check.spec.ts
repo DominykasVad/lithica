@@ -182,13 +182,13 @@ test("edit tags", async ({ page, request }, testInfo) => {
   const tag = `e2e_edited_${testInfo.project.name}_${Date.now()}`;
   await logIn(page);
   await page.goto(`/posts/${id}`);
-  await page.getByRole("button", { name: /^Edit / }).click();
+  await page.getByRole("link", { name: "Edit tags" }).click();
   const tags = page.getByRole("main").getByRole("combobox", { name: /^Tags/ });
   await expect(tags).toBeFocused();
   await tags.fill(tag);
   await tags.press("Enter");
   await page.getByRole("button", { name: "Save" }).click();
-  // saved: the editor closes, and the tag is among the post's (its name, then
+  // saved: back on the card page, and the tag is among the post's (its name, then
   // how many posts have it)
   await expect(tags).toHaveCount(0);
   await expect(

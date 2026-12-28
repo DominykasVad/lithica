@@ -257,28 +257,6 @@ describe("editing", () => {
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
   });
 
-  it("shows a card post's new tags beside its card", async () => {
-    site({ card: true });
-    renderApp("/posts/5");
-    expect(
-      await screen.findByRole("heading", { name: "Mira Vell" }),
-    ).toBeInTheDocument();
-    const { user, form } = await openEditor();
-    const tags = within(form).getByRole("textbox", { name: /^Tags/ });
-    await user.clear(tags);
-    await user.type(tags, "coastal lighthouse");
-    await user.click(within(form).getByRole("button", { name: "Save" }));
-    const list = await screen.findByRole("region", { name: "Tags" });
-    await waitFor(() =>
-      expect(
-        within(list).getByRole("link", { name: /lighthouse/ }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByRole("link", { name: /mira_vell/ })).toBeNull();
-    // the card is still there, beside them
-    expect(screen.getByRole("heading", { name: "Mira Vell" })).toBeInTheDocument();
-  });
-
   it("says when it changed meanwhile, and reloads keeping the edits to redo", async () => {
     const { sent, state } = site();
     renderApp("/posts/5");
