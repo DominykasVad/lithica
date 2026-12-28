@@ -147,6 +147,23 @@ def _sync_relations(post_id: int, data: registry.Payload) -> None:
         if to_remove:
             db.session.flush()
 
+    card_rel_count = (
+        db.session.scalar(
+            sa.select(sa.func.count(model.PostTypedRelation.typed_relation_id))
+            .where(
+                sa.or_(
+                    model.PostTypedRelation.from_post_id == post_id,
+                    model.PostTypedRelation.to_post_id == post_id,
+                )
+            )
+            .execution_options(**{visibility.ALL_POSTS: True})
+        )
+        or 0
+    )
+    if card_rel_count >= 1000:
+        return
+
+    need_avatar: model.Post | None = None
     avatar_id = data.get("avatar")
     if (
         isinstance(avatar_id, int)
@@ -168,16 +185,9 @@ def _sync_relations(post_id: int, data: registry.Payload) -> None:
         if not has_avatar:
             avatar_post = posts.try_get_post_by_id(avatar_id)
             if avatar_post is not None and avatar_post.kind == "media":
-                try:
-                    post_metadata.relate_posts(
-                        avatar_post, card_post, "avatar-of", None, actor
-                    )
-                except (
-                    post_metadata.InvalidTypedRelationError,
-                    post_metadata.TypedRelationAlreadyExistsError,
-                ):
-                    pass
+                need_avatar = avatar_post
 
+    to_embed: list[model.Post] = []
     candidates = [i for i in current_refs if i != post_id]
     if candidates:
         already_related: set[int] = set()
@@ -202,22 +212,62 @@ def _sync_relations(post_id: int, data: registry.Payload) -> None:
                 .options(sa_orm.lazyload("*"))
             ):
                 media_posts[media_post.post_id] = media_post
+        if need_avatar is not None:
+            already_related.add(need_avatar.post_id)
+        seen_embed: set[int] = set()
         for ref_id in candidates:
-            if ref_id in already_related:
+            if ref_id in already_related or ref_id in seen_embed:
                 continue
             media_post = media_posts.get(ref_id)
             if media_post is None:
                 continue
-            try:
-                post_metadata.relate_posts(
-                    media_post, card_post, "embedded-in", None, actor
-                )
-                already_related.add(ref_id)
-            except (
-                post_metadata.InvalidTypedRelationError,
-                post_metadata.TypedRelationAlreadyExistsError,
-            ):
-                pass
+            seen_embed.add(ref_id)
+            to_embed.append(media_post)
+
+    if need_avatar is None and not to_embed:
+        return
+
+    # Lock every post that will get a relation in one ordered query so two
+    # concurrent saves naming overlapping pictures in opposite order cannot
+    # deadlock inside relate_posts().
+    lock_ids = sorted(
+        {
+            post_id,
+            *([need_avatar.post_id] if need_avatar is not None else []),
+            *(media_post.post_id for media_post in to_embed),
+        }
+    )
+    db.session.execute(
+        sa.select(model.Post.post_id)
+        .where(model.Post.post_id.in_(lock_ids))
+        .order_by(model.Post.post_id)
+        .with_for_update(),
+        execution_options={visibility.ALL_POSTS: True},
+    ).all()
+
+    if need_avatar is not None and card_rel_count < 1000:
+        try:
+            post_metadata.relate_posts(need_avatar, card_post, "avatar-of", None, actor)
+            card_rel_count += 1
+        except (
+            post_metadata.InvalidTypedRelationError,
+            post_metadata.TypedRelationAlreadyExistsError,
+        ):
+            pass
+
+    for media_post in to_embed:
+        if card_rel_count >= 1000:
+            break
+        try:
+            post_metadata.relate_posts(
+                media_post, card_post, "embedded-in", None, actor
+            )
+            card_rel_count += 1
+        except (
+            post_metadata.InvalidTypedRelationError,
+            post_metadata.TypedRelationAlreadyExistsError,
+        ):
+            pass
 
 
 def after_card(post_id: int, data: registry.Payload) -> None:
