@@ -77,7 +77,13 @@ import {
   type TextField,
   withAssetsOf,
 } from "./editing";
-import { TextEdit, TextViewProvider, TextViewSwitch, useTextView } from "./TextEdit";
+import {
+  OutsidePicturesProvider,
+  TextEdit,
+  TextViewProvider,
+  TextViewSwitch,
+  useTextView,
+} from "./TextEdit";
 import { useKeptDraft } from "./useKeptDraft";
 
 /** The post and its document as they are now. */
@@ -703,11 +709,13 @@ function Editor({
                         />
                       </div>
                     ) : null}
-                    {tabs.map((one) => (
-                      <TabsContent key={one.id} value={one.id} className="pt-3 pb-6">
-                        {one.content}
-                      </TabsContent>
-                    ))}
+                    <OutsidePicturesProvider value>
+                      {tabs.map((one) => (
+                        <TabsContent key={one.id} value={one.id} className="pt-3 pb-6">
+                          {one.content}
+                        </TabsContent>
+                      ))}
+                    </OutsidePicturesProvider>
                   </Tabs>
                 </fieldset>
               </TextViewProvider>

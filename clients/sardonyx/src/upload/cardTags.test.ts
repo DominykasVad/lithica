@@ -222,6 +222,15 @@ describe("linked pictures in a card", () => {
     ).toBe(true);
   });
 
+  it("finds one in the Character's Note, as the server does", async () => {
+    const prompt = "![x](https://img.example/note.png)";
+    expect(await hasLinks({ extensions: { depth_prompt: { prompt } } })).toBe(true);
+    expect(await hasLinks({ extensions: { depth_prompt: { other: prompt } } })).toBe(
+      false,
+    );
+    expect(await hasLinks({ extensions: { depth_prompt: prompt } })).toBe(false);
+  });
+
   it("ignores data URIs, embedded assets, plain links and extensions", async () => {
     expect(await hasLinks({ description: "Plain text only" })).toBe(false);
     expect(

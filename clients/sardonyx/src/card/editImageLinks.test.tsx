@@ -447,6 +447,32 @@ describe("the editor's Image links tab", () => {
     expect(reads(sent)).toHaveLength(1);
   });
 
+  it("counts the outside pictures below a text, and leads to the tab", async () => {
+    const user = start();
+    site();
+    const { router } = renderApp("/posts/5/edit?q=sea&tab=description");
+    const description = await field("Description");
+    const line = await screen.findByText(/outside picture/);
+    expect(line).toHaveTextContent("1 outside picture in this text");
+    // the same address in another spelling is the same picture
+    type(description, `![a](${B}) <img src="${B.replace("&", "&amp;")}"> ![a](${A})`);
+    expect(line).toHaveTextContent("1 outside picture in this text");
+    expect(
+      await screen.findByText(/^2 outside pictures in this text/),
+    ).toBeInTheDocument();
+    type(description, "![a](lithica:post/41) https://files.example.org/plain.png");
+    await waitFor(() => expect(screen.queryByText(/outside picture/)).toBeNull());
+
+    type(description, `![a](${A})`);
+    await screen.findByText(/1 outside picture/);
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.queryByText(/outside picture/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Write" }));
+    await user.click(screen.getByRole("link", { name: "Image links" }));
+    expect(router.state.location.href).toBe("/posts/5/edit?q=sea&tab=image-links");
+    expect(tab(/^Image links/)).toHaveAttribute("aria-selected", "true");
+  });
+
   it("shows why the links could not be read", async () => {
     site({
       before: () => Promise.reject(new Error("offline")),
