@@ -1,4 +1,7 @@
 from time import monotonic
+from typing import Any
+
+import pytest
 
 from lithica.modules.cards import card, image_links
 from lithica.tests.modules import cards
@@ -113,3 +116,50 @@ def test_code_and_comments_are_not_image_contexts() -> None:
     assert [link.url for link in image_links.in_text(text)] == [
         "https://images.test/actual"
     ]
+
+
+@pytest.mark.parametrize("spec", [card.KIND_V1, card.KIND_V2, card.KIND_V3])
+def test_character_note_is_the_only_text_read_in_extensions(spec: str) -> None:
+    target = "https://images.test/"
+    extensions = {
+        "depth_prompt": {
+            "prompt": f"![note]({target}note) ![direct](lithica:post/7)",
+            "role": f"![role]({target}role)",
+            "more": {"prompt": f"![more]({target}more)"},
+        },
+        "prompt": f"![other]({target}other)",
+    }
+    fields: dict[str, Any] = {
+        "description": f"![text]({target}text)",
+        "extensions": extensions,
+        "assets": [{"uri": target + "asset"}],
+    }
+    data = {
+        "spec": spec,
+        "card": fields if spec == card.KIND_V1 else {"data": fields},
+    }
+    urls = [target + name for name in ("text", "note", "asset")]
+    assert image_links.collect(data) == (urls, [7], 0)
+    assert image_links.replace(data, {target + "note": 5, target + "role": 6}) == 1
+    assert extensions["depth_prompt"] == {
+        "prompt": "![note](lithica:post/5) ![direct](lithica:post/7)",
+        "role": f"![role]({target}role)",
+        "more": {"prompt": f"![more]({target}more)"},
+    }
+
+
+@pytest.mark.parametrize(
+    "extensions",
+    [
+        None,
+        "https://images.test/a",
+        [],
+        {"depth_prompt": "![a](https://images.test/a)"},
+        {"depth_prompt": ["![a](https://images.test/a)"]},
+        {"depth_prompt": {}},
+        {"depth_prompt": {"prompt": ["![a](https://images.test/a)"]}},
+    ],
+)
+def test_malformed_character_note_has_no_links(extensions: object) -> None:
+    data = {"spec": card.KIND_V3, "card": cards.v3_card(extensions=extensions)}
+    assert image_links.collect(data) == ([], [], 0)

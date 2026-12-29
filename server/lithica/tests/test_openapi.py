@@ -110,6 +110,7 @@ def test_document_describes_the_whole_api(document):
         "/modules/cards/lorebooks",
         "/modules/cards/post/{post_id}",
         "/modules/cards/post/{post_id}/archive",
+        "/modules/cards/post/{post_id}/archived-links/log",
         "/modules/cards/post/{post_id}/archived-links/replace",
         "/modules/cards/post/{post_id}/document-version/{number}",
         "/modules/cards/post/{post_id}/download",
@@ -117,10 +118,17 @@ def test_document_describes_the_whole_api(document):
         "/modules/cards/post/{post_id}/file",
         "/modules/cards/post/{post_id}/file/compare",
         "/modules/cards/post/{post_id}/file/deletion",
+        "/modules/cards/post/{post_id}/image-links",
         "/modules/cards/tag-lookup",
     ]
     for path, method, operation_id in (
         ("/modules/cards/post/{post_id}/archive", "post", "archive_card_images"),
+        (
+            "/modules/cards/post/{post_id}/archived-links/log",
+            "get",
+            "get_archived_links_log",
+        ),
+        ("/modules/cards/post/{post_id}/image-links", "post", "read_image_links"),
         ("/modules/cards/post/{post_id}/export", "post", "export_card"),
         (
             "/modules/cards/post/{post_id}/archived-links/replace",
@@ -237,6 +245,7 @@ def test_request_bodies_list_their_required_fields(document):
     }
     assert required("/posts", "post") == {"safety"}
     assert required("/modules/cards/post/{post_id}/archive", "post") == set()
+    assert required("/modules/cards/post/{post_id}/image-links", "post") == {"texts"}
     assert required("/modules/cards/post/{post_id}/export", "post") == set()
     assert required("/modules/cards/post/{post_id}/archived-links/replace", "post") == {
         "version"

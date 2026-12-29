@@ -4,7 +4,7 @@ import html
 import re
 from array import array
 from bisect import bisect_right
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import cast
@@ -379,6 +379,15 @@ def in_text(text: str) -> Iterator[Link]:
     yield from sorted(matches, key=lambda link: link.start)
 
 
+def _character_note(fields: registry.Payload) -> registry.Payload | None:
+    """The holder of the one text in `extensions` that the card page shows."""
+    extensions = fields.get("extensions")
+    if not isinstance(extensions, dict):
+        return None
+    note = cast(registry.Payload, extensions).get("depth_prompt")
+    return cast(registry.Payload, note) if isinstance(note, dict) else None
+
+
 def _fields(data: registry.Payload) -> Iterator[tuple[object, str | int, str, bool]]:
     fields = card.fields_of(data["spec"], data["card"])
     pending: list[tuple[object, str | int, object]] = [
@@ -402,6 +411,9 @@ def _fields(data: registry.Payload) -> Iterator[tuple[object, str | int, str, bo
                 for name in reversed(mapping)
                 if name != "extensions"
             )
+    note = _character_note(fields)
+    if note is not None and isinstance(prompt := note.get("prompt"), str):
+        yield note, "prompt", prompt, False
     assets = fields.get("assets")
     if isinstance(assets, list):
         for asset in cast(list[object], assets):
@@ -422,16 +434,57 @@ def _find(text: str, asset: bool) -> Iterator[Link]:
         yield from in_text(text)
 
 
-def collect(data: registry.Payload) -> tuple[list[str], list[int], int]:
+def is_external(url: str) -> bool:
+    """Whether this is an address as a card text's image link would give it."""
+    return _url(url) == url and _REFERENCE.fullmatch(url) is None
+
+
+def _split(texts: Iterable[tuple[str, bool]]) -> tuple[list[str], list[int]]:
     urls: dict[str, None] = {}
     references: dict[int, None] = {}
-    for _, _, text, asset in _fields(data):
+    for text, asset in texts:
         for link in _find(text, asset):
             if (post_id := link.reference) is not None:
                 references[post_id] = None
             else:
                 urls[link.url] = None
-    return list(urls)[:MAX_LINKS], list(references), max(0, len(urls) - MAX_LINKS)
+    return list(urls), list(references)
+
+
+def _collect(texts: Iterable[tuple[str, bool]]) -> tuple[list[str], list[int], int]:
+    urls, references = _split(texts)
+    return urls[:MAX_LINKS], references, max(0, len(urls) - MAX_LINKS)
+
+
+def all_urls(data: registry.Payload) -> list[str]:
+    """Every distinct address in the card, those over MAX_LINKS included."""
+    return _split((text, asset) for _, _, text, asset in _fields(data))[0]
+
+
+def collect(data: registry.Payload) -> tuple[list[str], list[int], int]:
+    return _collect((text, asset) for _, _, text, asset in _fields(data))
+
+
+def collect_texts(texts: Iterable[str]) -> tuple[list[str], list[int], int]:
+    """What collect() answers, for card texts on their own."""
+    return _collect((text, False) for text in texts)
+
+
+def _rewrite(
+    text: str, asset: bool, resolver: Callable[[Link], str | None]
+) -> tuple[str, int]:
+    parts: list[str] = []
+    previous = 0
+    count = 0
+    for link in _find(text, asset):
+        if link.start < previous:
+            continue
+        replacement = resolver(link)
+        if replacement is not None:
+            parts.extend((text[previous : link.start], replacement))
+            previous = link.end
+            count += 1
+    return "".join([*parts, text[previous:]]), count
 
 
 def rewrite(
@@ -441,34 +494,35 @@ def rewrite(
     include_assets: bool = True,
 ) -> int:
     """Replace matched image links in card text (and optionally assets) in place."""
-    count = 0
+    total = 0
     for parent, key, text, asset in _fields(data):
         if asset and not include_assets:
             continue
-        parts: list[str] = []
-        previous = 0
-        for link in _find(text, asset):
-            if link.start < previous:
-                continue
-            replacement = resolver(link)
-            if replacement is not None:
-                parts.extend((text[previous : link.start], replacement))
-                previous = link.end
-                count += 1
-        if parts:
-            value = "".join([*parts, text[previous:]])
+        value, count = _rewrite(text, asset, resolver)
+        if count:
+            total += count
             if isinstance(parent, dict):
                 cast(dict[object, object], parent)[key] = value
             else:
                 assert isinstance(key, int)
                 cast(list[object], parent)[key] = value
-    return count
+    return total
+
+
+def _archived_reference(archived: Mapping[str, int]) -> Callable[[Link], str | None]:
+    return lambda link: (
+        f"lithica:post/{archived[link.url]}" if link.url in archived else None
+    )
 
 
 def replace(data: registry.Payload, archived: Mapping[str, int]) -> int:
-    return rewrite(
-        data,
-        lambda link: (
-            f"lithica:post/{archived[link.url]}" if link.url in archived else None
-        ),
-    )
+    return rewrite(data, _archived_reference(archived))
+
+
+def replace_texts(
+    texts: Iterable[str], archived: Mapping[str, int]
+) -> tuple[list[str], int]:
+    """What replace() does, for card texts on their own."""
+    resolver = _archived_reference(archived)
+    results = [_rewrite(text, False, resolver) for text in texts]
+    return [text for text, _ in results], sum(count for _, count in results)

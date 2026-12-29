@@ -1,16 +1,21 @@
 """Fetch and relate the current card's external images in bounded batches."""
 
+import json
 import logging
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import lazyload
 
-from lithica import db, model, registry
+from lithica import db, errors, model, registry
 from lithica.func import (
+    auth,
     documents,
     jobs,
     mime,
@@ -29,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 JOB = "cards-archive"
 BATCH_SIZE = 10
+LOGGED_ATTEMPTS = 5
 MAX_SIZE = 32 * 1024 * 1024
 LEASE_SECONDS = BATCH_SIZE * net.DOWNLOAD_TOTAL_TIMEOUT + 600
 _MAX_LOG_REASONS: tuple[ArchiveReason, ...] = (
@@ -62,19 +68,25 @@ def _locked_card(post_id: int) -> Card | None:
     )
 
 
-def _active(post_id: int) -> bool:
-    return (
-        db.session.scalar(
-            sa.select(model.Job.id)
-            .where(
-                model.Job.type == JOB,
-                model.Job.status.in_(("queued", "running")),
-                model.Job.payload["postId"].as_integer() == post_id,
-            )
-            .limit(1)
+def _active_jobs(post_id: int, *, whole_card: bool = False) -> int:
+    """The card's queued and running jobs, or only those for all of its links."""
+    query = (
+        sa.select(sa.func.count())
+        .select_from(model.Job)
+        .where(
+            model.Job.type == JOB,
+            model.Job.status.in_(("queued", "running")),
+            model.Job.payload["postId"].as_integer() == post_id,
         )
-        is not None
     )
+    if whole_card:
+        query = query.where(model.Job.payload["urls"].as_string().is_(None))
+    return db.session.scalar(query) or 0
+
+
+def is_queued(row: Card) -> bool:
+    # A job that failed for good leaves the mark behind.
+    return row.archive_queued and _active_jobs(row.post_id) > 0
 
 
 def _enqueue(
@@ -95,14 +107,63 @@ def _enqueue(
     )
 
 
-def queue(post: model.Post, retry_failed: bool, actor: model.User) -> bool:
+def _batches(payload: registry.Payload, urls: Iterable[str]) -> Iterator[list[str]]:
+    """Split the addresses so that each batch fits in the payload of one job."""
+    batch: list[str] = []
+    for url in urls:
+        encoded = json.dumps({**payload, "urls": [*batch, url]})
+        if batch and (len(batch) == BATCH_SIZE or len(encoded) > jobs.MAX_PAYLOAD_SIZE):
+            yield batch
+            batch = []
+        batch.append(url)
+    if batch:
+        yield batch
+
+
+def _enqueue_chosen(
+    post: model.Post,
+    row: Card,
+    data: registry.Payload,
+    urls: list[str],
+    retry_failed: bool,
+    actor: model.User,
+) -> None:
+    for url in urls:
+        if not image_links.is_external(url) or card.refused_characters(url):
+            raise errors.ValidationError(
+                "Only the http and https addresses of image links, of at most "
+                f"{image_links.MAX_URL_LENGTH} characters, can be downloaded."
+            )
+    # Without this, the route would fetch any address for someone who may
+    # not put it into the card.
+    if not set(urls).issubset(image_links.all_urls(data)):
+        auth.verify_privilege(actor, "posts:edit:document")
+    payload: registry.Payload = {
+        "postId": post.post_id,
+        "retryBefore": util.utcnow().isoformat() if retry_failed else None,
+    }
+    row.archive_queued = True
+    for batch in _batches(payload, dict.fromkeys(urls)):
+        jobs.enqueue(JOB, {**payload, "urls": batch}, actor)
+
+
+def queue(
+    post: model.Post,
+    retry_failed: bool,
+    actor: model.User,
+    urls: list[str] | None = None,
+) -> bool:
+    """Queue all links of the saved card, or only these addresses, saved or not."""
     document = documents.get(post, lock=True)
     row = _locked_card(post.post_id)
     db.session.refresh(post, ["kind", "checksum"])
     if post.kind != "card" or document.kind != "card" or row is None:
         raise documents.DocumentNotFoundError("Card document not found.")
+    if urls is not None:
+        _enqueue_chosen(post, row, document.data, urls, retry_failed, actor)
+        return True
     # Recover from an exhausted engine job retry when the user asks again.
-    if row.archive_queued and _active(post.post_id):
+    if row.archive_queued and _active_jobs(post.post_id, whole_card=True):
         return False
     _enqueue(post, row, retry_failed, actor)
     return True
@@ -125,7 +186,9 @@ def queue_automatic(post_id: int, data: registry.Payload) -> None:
     if post is None or post.kind != "card" or not _matches(post, data):
         return
     row = _locked_card(post_id)
-    if row is not None and not row.archive_queued:
+    if row is not None and not (
+        row.archive_queued and _active_jobs(post_id, whole_card=True)
+    ):
         _enqueue(post, row, False)
 
 
@@ -146,78 +209,128 @@ def _existing(url: str) -> model.Post | None:
     )
 
 
-def _download(url: str, cleanup: ExitStack) -> Content | ArchiveReason:
+@dataclass(frozen=True)
+class _Prepared:
+    """A download, or without a result the expectation that none is needed."""
+
+    result: Content | ArchiveReason | None = None
+    steps: net.DownloadSteps = field(default_factory=net.DownloadSteps)
+
+
+@dataclass(frozen=True)
+class _Outcome:
+    post_id: int | None
+    reason: ArchiveReason | None
+    # another card's copy was taken
+    copied: bool = False
+    # no new post was made
+    reused: bool = False
+
+
+def _download(url: str, cleanup: ExitStack) -> _Prepared:
+    steps = net.DownloadSteps()
     try:
-        content = net.download(url, max_size=MAX_SIZE, log_failures=False)
+        content = net.download(url, max_size=MAX_SIZE, log_failures=False, steps=steps)
     except net.DownloadTooLargeError:
-        return "too-large"
+        return _Prepared("too-large", steps)
     except (net.DownloadError, net.InvalidDownloadUrlError, ValueError):
-        return "failed"
+        return _Prepared("failed", steps)
     cleanup.callback(content.delete)
     mime_type = mime.get_mime_type(content)
-    return (
-        content if mime.is_image(mime_type) or mime.is_video(mime_type) else "not-media"
-    )
+    if not mime.is_image(mime_type) and not mime.is_video(mime_type):
+        steps.add("content", "not-media")
+        return _Prepared("not-media", steps)
+    steps.add("content")
+    return _Prepared(content, steps)
 
 
 def _archive_one(
     post: model.Post, url: str, download: Content | ArchiveReason | None
-) -> tuple[int | None, ArchiveReason | None, bool] | None:
+) -> _Outcome | None:
     picture = _existing(url)
     if picture is not None:
         media.relate(picture, post, "archived-from", None, post.user)
-        return picture.post_id, None, True
+        return _Outcome(picture.post_id, None, copied=True, reused=True)
 
     if not isinstance(download, Content):
         # If the reusable post disappeared, leave the URL due for another batch.
-        return (None, download, False) if download is not None else None
+        return _Outcome(None, download) if download is not None else None
     picture, created = media.obtain(download, post, post.user, from_file=True)
     if picture is None:
-        return None, "unavailable", False
+        return _Outcome(None, "unavailable")
     if created and not util.value_exceeds_column_size(url, model.Post.source):
         posts.update_post_source(picture, url)
     media.relate(picture, post, "archived-from", None, post.user, created=created)
     if created:
         media.release([picture])
         db.session.flush()
-    return picture.post_id, None, not created
+    return _Outcome(picture.post_id, None, reused=not created)
+
+
+def _log_entry(
+    prepared: _Prepared, outcome: _Outcome, time: datetime
+) -> dict[str, Any]:
+    steps = prepared.steps.get()
+    reason = outcome.reason
+    if prepared.steps.touched_private:
+        # What a private address answered is not for the log.
+        reason = "failed" if reason is not None else None
+    elif outcome.post_id is not None or not isinstance(prepared.result, str):
+        # Without a time: the picture waited for the rest of its batch.
+        steps.append(net.DownloadStep("saving", reason or "ok", None, None))
+    return {
+        "time": time.isoformat(),
+        "downloader": "reused" if outcome.copied else "direct",
+        "reason": reason,
+        "steps": [
+            {
+                "name": step.name,
+                "result": step.result,
+                "httpStatus": step.http_status,
+                "milliseconds": step.milliseconds,
+            }
+            for step in steps
+        ],
+    }
 
 
 def _record(
     card_post_id: int,
     url: str,
     previous: ArchivedLink | None,
-    post_id: int | None,
-    reason: ArchiveReason | None,
+    prepared: _Prepared,
+    outcome: _Outcome,
 ) -> None:
     row = previous
     if row is None:
         row = ArchivedLink(
-            card_post_id=card_post_id, url_hash=archived_links.url_hash(url), url=url
+            card_post_id=card_post_id,
+            url_hash=archived_links.url_hash(url),
+            url=url,
+            attempts=0,
+            log=[],
         )
         db.session.add(row)
-    row.post_id = post_id
-    row.status = "archived" if post_id is not None else "failed"
-    row.reason = reason
-    row.attempts = previous.attempts + 1 if previous is not None else 1
+    row.post_id = outcome.post_id
+    row.status = "archived" if outcome.post_id is not None else "failed"
+    row.reason = outcome.reason
+    row.attempts += 1
     row.last_attempt_time = util.utcnow()
+    entry = _log_entry(prepared, outcome, row.last_attempt_time)
+    row.log = [entry, *row.log][:LOGGED_ATTEMPTS]
     db.session.flush()
 
 
 def _attempt(
-    post: model.Post,
-    url: str,
-    download: Content | ArchiveReason | None,
-    previous: ArchivedLink | None,
-) -> tuple[ArchiveReason | None, bool] | None:
+    post: model.Post, url: str, prepared: _Prepared, previous: ArchivedLink | None
+) -> _Outcome | None:
     try:
         with db.session.begin_nested():
-            result = _archive_one(post, url, download)
-            if result is None:
+            outcome = _archive_one(post, url, prepared.result)
+            if outcome is None:
                 return None
-            post_id, reason, reused = result
-            _record(post.post_id, url, previous, post_id, reason)
-        return reason, reused
+            _record(post.post_id, url, previous, prepared, outcome)
+        return outcome
     except posts.InvalidPostContentError:
         failure: ArchiveReason = "not-media"
     except (
@@ -231,9 +344,10 @@ def _attempt(
             return None  # Another writer already recorded the URL.
         failure = "unavailable"
     # The failed attempt's savepoint has rolled back any media or relation.
+    outcome = _Outcome(None, failure, copied=prepared.result is None)
     with db.session.begin_nested():
-        _record(post.post_id, url, previous, None, failure)
-    return failure, False
+        _record(post.post_id, url, previous, prepared, outcome)
+    return outcome
 
 
 def _due(
@@ -251,40 +365,70 @@ def _due(
     ]
 
 
-def _finish_batch(
+def _wanted(
     payload: registry.Payload,
-    post_id: int,
-    cutoff: datetime | None,
-    prepared: dict[str, Content | ArchiveReason | None],
-) -> None:
-    row = _locked_card(post_id)
-    if row is None or not row.archive_queued:
-        return
-    # The unlocked read may have loaded any of these rows before an edit.
-    db.session.expire_all()
-    post = posts.try_get_post_by_id(post_id)
-    document = db.session.get(model.PostDocument, post_id)
+    post: model.Post | None,
+    document: model.PostDocument | None,
+) -> tuple[list[str], int] | None:
+    """The job's addresses and how many more the card has; None if it is stale."""
     if (
         post is None
         or post.kind != "card"
         or document is None
         or document.kind != "card"
     ):
-        row.archive_queued = False
-        return
+        return None
+    if "urls" in payload:
+        return payload["urls"], 0
     if post.checksum != payload.get("checksum"):
-        row.archive_queued = False
-        # Replacement could have occurred while the old job was queued.
-        if site_settings.get("cards.archive_mode") == "automatic" and _matches(
-            post, document.data
-        ):
-            _enqueue(post, row, False)
-        return
+        return None
+    urls, _, extra = image_links.collect(document.data)
+    return urls, extra
 
+
+def _finish_batch(
+    payload: registry.Payload,
+    post_id: int,
+    cutoff: datetime | None,
+    prepared: dict[str, _Prepared],
+) -> None:
+    row = _locked_card(post_id)
+    if row is None:
+        return
+    # The unlocked read may have loaded any of these rows before an edit.
+    db.session.expire_all()
+    post = posts.try_get_post_by_id(post_id)
+    document = db.session.get(model.PostDocument, post_id)
+    wanted = _wanted(payload, post, document)
+    if post is not None and wanted is not None:
+        _record_batch(payload, post, wanted, cutoff, prepared)
+    elif (
+        post is not None
+        and post.kind == "card"
+        and document is not None
+        and document.kind == "card"
+        # Replacement could have occurred while the old job was queued.
+        and site_settings.get("cards.archive_mode") == "automatic"
+        and _matches(post, document.data)
+    ):
+        _enqueue(post, row, False)
+    db.session.flush()
+    # This job counts as running until its transaction ends.
+    row.archive_queued = _active_jobs(post_id) > 1
+
+
+def _record_batch(
+    payload: registry.Payload,
+    post: model.Post,
+    wanted: tuple[list[str], int],
+    cutoff: datetime | None,
+    prepared: dict[str, _Prepared],
+) -> None:
+    post_id = post.post_id
+    urls, extra = wanted
     with visibility.as_viewer(post.user):
         if visibility.hides_nsfw():
             visibility.hiding_tag_ids(refresh=True)
-        urls, _, extra = image_links.collect(document.data)
         rows = archived_links.current(post_id, urls)
         reused = 0
         archived = 0
@@ -295,16 +439,13 @@ def _finish_batch(
             result = _attempt(post, url, prepared[url], rows.get(url))
             if result is None:
                 continue
-            reason, used_existing = result
-            if reason is None:
+            if result.reason is None:
                 archived += 1
-                reused += int(used_existing)
+                reused += int(result.reused)
             else:
-                failures[reason] += 1
+                failures[result.reason] += 1
         if _due(urls, archived_links.current(post_id, urls), cutoff):
             jobs.enqueue(JOB, payload)
-        else:
-            row.archive_queued = False
         logger.info(
             "Card image archive: found=%d archived=%d reused=%d "
             "failed=%d too-large=%d not-media=%d unavailable=%d",
@@ -317,27 +458,23 @@ def _finish_batch(
 
 def _run(payload: registry.Payload) -> None:
     post_id = int(payload["postId"])
-    row = db.session.get(Card, post_id)
-    if row is None or not row.archive_queued:
+    if db.session.get(Card, post_id) is None:
         return
     post = posts.try_get_post_by_id(post_id)
     document = db.session.get(model.PostDocument, post_id)
     retry_before = payload.get("retryBefore")
     cutoff = datetime.fromisoformat(retry_before) if retry_before else None
     with ExitStack() as cleanup:
-        prepared: dict[str, Content | ArchiveReason | None] = {}
-        if (
-            post is not None
-            and post.kind == "card"
-            and post.checksum == payload.get("checksum")
-            and document is not None
-            and document.kind == "card"
-        ):
-            urls, _, _ = image_links.collect(document.data)
+        prepared: dict[str, _Prepared] = {}
+        wanted = _wanted(payload, post, document)
+        if post is not None and wanted is not None:
+            urls, _ = wanted
             due = _due(urls, archived_links.current(post_id, urls), cutoff)
             with visibility.as_viewer(post.user):
                 for url in due[:BATCH_SIZE]:
-                    prepared[url] = None if _existing(url) else _download(url, cleanup)
+                    prepared[url] = (
+                        _Prepared() if _existing(url) else _download(url, cleanup)
+                    )
         _finish_batch(payload, post_id, cutoff, prepared)
 
 

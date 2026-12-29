@@ -3,12 +3,14 @@ import ipaddress
 import json
 import logging
 import socket
+import ssl
 import subprocess
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from threading import Thread
 from typing import Any
 
@@ -50,6 +52,83 @@ class _RefusedDownloadError(OSError):
 
 class _DownloadTimedOutError(OSError):
     """The download as a whole took longer than DOWNLOAD_TOTAL_TIMEOUT."""
+
+
+@dataclass(frozen=True)
+class DownloadStep:
+    """Fixed words and numbers only, so that it can be shown to a client."""
+
+    name: str
+    result: str
+    http_status: int | None
+    # since the download began
+    milliseconds: int | None
+
+
+class DownloadSteps:
+    """
+    How far one download came, for a caller that shows it to somebody.
+
+    What it tells must not map the server's network (see
+    _generic_download_error). So a name that does not resolve and an address
+    that is not public give the same step, without the time it took. And with
+    allow_private_downloads, a download that touched a non-public address
+    gives no steps at all.
+    """
+
+    def __init__(self) -> None:
+        self._started = time.monotonic()
+        self._steps: list[DownloadStep] = []
+        self._over = False
+        # what fails if something fails now
+        self._current = "address"
+        self.touched_private = False
+
+    def get(self) -> list[DownloadStep]:
+        return [] if self.touched_private else list(self._steps)
+
+    def begin(self, name: str) -> None:
+        self._current = name
+
+    def add(
+        self, name: str, result: str = "ok", *, http_status: int | None = None
+    ) -> None:
+        """Add a finished step. The first one that is not ok is the last."""
+        if self._over:
+            return
+        self._over = result != "ok"
+        elapsed = None
+        if name != "address" or result == "ok":
+            elapsed = int((time.monotonic() - self._started) * 1000)
+        self._steps.append(DownloadStep(name, result, http_status, elapsed))
+
+    def resolved(self, addresses: list[tuple[Any, ...]]) -> None:
+        if not all(_is_public_address(str(address[0])) for address in addresses):
+            self.touched_private = True
+        self.add("address")
+        self.begin("connection")
+
+    def fail(self, error: Exception, timed_out: bool) -> None:
+        """Add the step the error ended, in words that do not quote it."""
+        cause: object = error
+        if isinstance(error, urllib.error.URLError):
+            cause = error.reason
+        name, result = self._current, "failed"
+        if isinstance(cause, (http.client.InvalidURL, UnicodeError)):
+            # The URL cannot be requested. That shows before its host is
+            # looked up, so it tells nothing about the host.
+            name = "address"
+        elif name == "address":
+            result = "not-allowed"
+        elif timed_out or isinstance(cause, TimeoutError):
+            result = "timed-out"
+        elif (
+            name in ("connection", "response")
+            and isinstance(cause, OSError)
+            and not isinstance(cause, ssl.SSLError)
+        ):
+            result = "no-answer"
+        self.add(name, result)
 
 
 class _Deadline:
@@ -164,6 +243,7 @@ def _create_guarded_connection(
     address: tuple[str, int],
     timeout: Any = DOWNLOAD_TIMEOUT,
     source_address: Any = None,
+    steps: DownloadSteps | None = None,
     **_kwargs: Any,
 ) -> socket.socket:
     """
@@ -173,7 +253,12 @@ def _create_guarded_connection(
     """
     host, port = address
     last_error: OSError | None = None
-    for checked_address in _resolve_allowed_addresses(host, port):
+    if steps is not None:
+        steps.begin("address")
+    addresses = _resolve_allowed_addresses(host, port)
+    if steps is not None:
+        steps.resolved(addresses)
+    for checked_address in addresses:
         try:
             return socket.create_connection(
                 checked_address[:2], timeout, source_address
@@ -192,9 +277,11 @@ class _GuardedConnection(http.client.HTTPConnection):
     """
 
     _deadline: _Deadline | None = None
+    _steps: DownloadSteps | None = None
 
-    def _guard(self, deadline: _Deadline | None) -> None:
+    def _guard(self, deadline: _Deadline | None, steps: DownloadSteps | None) -> None:
         self._deadline = deadline
+        self._steps = steps
         self._create_connection = self._create_guarded_connection
 
     def _create_guarded_connection(
@@ -206,7 +293,7 @@ class _GuardedConnection(http.client.HTTPConnection):
     ) -> socket.socket:
         if self._deadline is not None:
             timeout = self._deadline.step_timeout()
-        return _create_guarded_connection(address, timeout, source_address)
+        return _create_guarded_connection(address, timeout, source_address, self._steps)
 
     def connect(self) -> None:
         super().connect()
@@ -214,49 +301,87 @@ class _GuardedConnection(http.client.HTTPConnection):
         # encrypted one
         if self._deadline is not None:
             self._deadline.track(self.sock)
+        if self._steps is not None:
+            self._steps.add("connection")
+            self._steps.begin("response")
 
 
 class _GuardedHTTPConnection(_GuardedConnection):
     def __init__(
-        self, *args: Any, deadline: _Deadline | None = None, **kwargs: Any
+        self,
+        *args: Any,
+        deadline: _Deadline | None = None,
+        steps: DownloadSteps | None = None,
+        **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
-        self._guard(deadline)
+        self._guard(deadline, steps)
 
 
 class _GuardedHTTPSConnection(_GuardedConnection, http.client.HTTPSConnection):
     def __init__(
-        self, *args: Any, deadline: _Deadline | None = None, **kwargs: Any
+        self,
+        *args: Any,
+        deadline: _Deadline | None = None,
+        steps: DownloadSteps | None = None,
+        **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
-        self._guard(deadline)
+        self._guard(deadline, steps)
 
 
 class _GuardedHTTPHandler(urllib.request.HTTPHandler):
-    def __init__(self, deadline: _Deadline | None = None) -> None:
+    def __init__(
+        self, deadline: _Deadline | None = None, steps: DownloadSteps | None = None
+    ) -> None:
         super().__init__()
         self._deadline = deadline
+        self._steps = steps
 
     def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
         def connection(host: str, **kwargs: Any) -> _GuardedHTTPConnection:
-            return _GuardedHTTPConnection(host, deadline=self._deadline, **kwargs)
+            return _GuardedHTTPConnection(
+                host, deadline=self._deadline, steps=self._steps, **kwargs
+            )
 
         return self.do_open(connection, req)
 
 
 class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, deadline: _Deadline | None = None) -> None:
+    def __init__(
+        self, deadline: _Deadline | None = None, steps: DownloadSteps | None = None
+    ) -> None:
         super().__init__()
         self._deadline = deadline
+        self._steps = steps
 
     def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
         def connection(host: str, **kwargs: Any) -> _GuardedHTTPSConnection:
-            return _GuardedHTTPSConnection(host, deadline=self._deadline, **kwargs)
+            return _GuardedHTTPSConnection(
+                host, deadline=self._deadline, steps=self._steps, **kwargs
+            )
 
         return self.do_open(connection, req)
 
 
 class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, steps: DownloadSteps | None = None) -> None:
+        super().__init__()
+        self._steps = steps
+
+    def _add_steps(self, code: int, newurl: str, visited: dict[str, int]) -> None:
+        assert self._steps is not None
+        if (
+            sum(visited.values()) >= MAX_REDIRECTS
+            # urllib's own limit, which it applies after redirect_request
+            or visited.get(newurl, 0) >= self.max_repeats
+        ):
+            self._steps.add("response", "too-many-redirects", http_status=code)
+            return
+        self._steps.add("response", http_status=code)
+        # the rest of this answer is read before the next address is looked up
+        self._steps.begin("download")
+
     def redirect_request(
         self,
         req: urllib.request.Request,
@@ -269,6 +394,8 @@ class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
         # urllib only limits how many different URLs are visited and how
         # often each; count every hop instead
         visited: dict[str, int] = getattr(req, "redirect_dict", {})
+        if self._steps is not None:
+            self._add_steps(code, newurl, visited)
         if sum(visited.values()) >= MAX_REDIRECTS:
             raise _RefusedDownloadError("more than %d redirects" % MAX_REDIRECTS)
         # the address of every hop is checked when its connection is made;
@@ -276,6 +403,8 @@ class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
         try:
             _verify_url_scheme(newurl)
         except InvalidDownloadUrlError as ex:
+            if self._steps is not None:
+                self._steps.add("address", "not-allowed")
             raise _RefusedDownloadError(
                 "redirect to a URL that is not http or https"
             ) from ex
@@ -284,6 +413,7 @@ class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 def _build_opener(
     deadline: _Deadline | None = None,
+    steps: DownloadSteps | None = None,
 ) -> urllib.request.OpenerDirector:
     """
     An opener with nothing but guarded http and https. There is no file,
@@ -293,10 +423,10 @@ def _build_opener(
     opener = urllib.request.OpenerDirector()
     for handler in (
         urllib.request.UnknownHandler(),
-        _GuardedHTTPHandler(deadline),
-        _GuardedHTTPSHandler(deadline),
+        _GuardedHTTPHandler(deadline, steps),
+        _GuardedHTTPSHandler(deadline, steps),
         urllib.request.HTTPDefaultErrorHandler(),
-        _GuardedRedirectHandler(),
+        _GuardedRedirectHandler(steps),
         urllib.request.HTTPErrorProcessor(),
     ):
         opener.add_handler(handler)
@@ -339,11 +469,15 @@ def download(
     *,
     max_size: int | None = None,
     log_failures: bool = True,
+    steps: DownloadSteps | None = None,
 ) -> Content:
     """
     Fetch the URL into a temporary file. The caller owns the result and
     deletes it when done (see lithica.func.content); nothing of the
     download is kept in memory.
+
+    `steps` collects how far the download came. It changes nothing about
+    the download, and what yt-dlp does is not in it.
     """
     assert url
     _verify_url_scheme(url)
@@ -370,7 +504,13 @@ def download(
     deadline = _Deadline(DOWNLOAD_TOTAL_TIMEOUT)
     try:
         _download_into(
-            downloaded, request, url, deadline, size_limit, log_failures=log_failures
+            downloaded,
+            request,
+            url,
+            deadline,
+            size_limit,
+            log_failures=log_failures,
+            steps=steps,
         )
         if (
             yt_dlp_error
@@ -394,13 +534,19 @@ def _download_into(
     size_limit: int,
     *,
     log_failures: bool,
+    steps: DownloadSteps | None,
 ) -> None:
     length_tally = 0
     try:
         with (
-            _build_opener(deadline).open(request, timeout=DOWNLOAD_TIMEOUT) as handle,
+            _build_opener(deadline, steps).open(
+                request, timeout=DOWNLOAD_TIMEOUT
+            ) as handle,
             target.open_for_writing() as output,
         ):
+            if steps is not None:
+                steps.add("response", http_status=handle.status)
+                steps.begin("download")
             while True:
                 deadline.check()
                 # read1 returns what has arrived instead of waiting for a
@@ -410,6 +556,8 @@ def _download_into(
                     break
                 length_tally += len(chunk)
                 if length_tally > size_limit:
+                    if steps is not None:
+                        steps.add("download", "too-large")
                     raise DownloadTooLargeError(
                         "Download target exceeds maximum. (%d)" % size_limit,
                         extra_fields={"URL": url},
@@ -417,7 +565,11 @@ def _download_into(
                 output.write(chunk)
             # a connection cut at the deadline looks like the end of the file
             deadline.check()
+            if steps is not None:
+                steps.add("download")
     except urllib.error.HTTPError as ex:
+        if steps is not None:
+            steps.add("response", "http-error", http_status=ex.code)
         if 300 <= ex.code < 400:
             # a redirect that was not followed: too many hops, or a loop
             raise _generic_download_error(url, ex, log_failures=log_failures) from None
@@ -427,6 +579,8 @@ def _download_into(
         ) from ex
     except (OSError, http.client.HTTPException, ValueError) as ex:
         # URLError and timeouts are OSErrors
+        if steps is not None:
+            steps.fail(ex, deadline.is_over())
         reason: object = ex
         if deadline.is_over() and not isinstance(ex, _DownloadTimedOutError):
             # whatever the cut connection, or a step that was given only

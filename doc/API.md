@@ -667,8 +667,10 @@ writes a separate per-card map and does not change its version or duplicate hash
   absolute HTTP(S) URLs at most 2048 characters long from Markdown images
   and their reference definitions, HTML `img src`, `img` and `source`
   `srcset`, CSS `url()` in style attributes and blocks, and HTTPS asset
-  URIs. Extensions, linked lorebooks, ordinary links and bare URLs are
-  excluded. `untrackedLinks` counts the remaining distinct URLs.
+  URIs. Of the extensions, only the text of the Character's Note
+  (`extensions.depth_prompt.prompt`) is read. Linked lorebooks, ordinary
+  links and bare URLs are excluded. `untrackedLinks` counts the remaining
+  distinct URLs.
 - Each link gives `url`, `status` (`new`, `archived` or `failed`),
   nullable `reason`, `attempts`, nullable `lastAttemptTime` (UTC), and
   nullable `post` (`id`, `mimeType`, `contentUrl`, `thumbnailUrl`).
@@ -681,8 +683,11 @@ writes a separate per-card map and does not change its version or duplicate hash
   `not-media` for other file types, or `unavailable` for an unavailable
   duplicate such as a hidden or retired post.
 - `references` lists direct `lithica:post/<id>` references found in the
-  same image contexts. Each gives `id` and the same nullable `post`
-  resource. A direct reference is never downloaded.
+  same image contexts. Each gives `id`, the same nullable `post`
+  resource, and `originalUrls`: the sorted addresses this card has on
+  record for that post, so a swapped link's address stays known. It is
+  empty without one and when the viewer cannot see the post. A direct
+  reference is never downloaded.
 - Clients resolve both forms to the returned post's file URLs. Clients
   must never fetch an unarchived URL from the card themselves.
 
@@ -692,6 +697,15 @@ requires `posts:edit:typed_relations` and `uploads:create` (app token
 rights `write` and `upload`). The action needs a visible card with a
 document and returns false if its job is already queued or running.
 
+An optional `urls`, a list of 1 to 500 addresses, downloads only these and
+records them for the card, whether or not its saved text has them. One
+address alone is "try again". `retryFailed` keeps its meaning. Each must be
+one that `links` could list (an absolute HTTP(S) URL with a host, at most
+2048 characters, without surrounding whitespace). Addresses the saved card
+does not have also require `posts:edit:document`. Such a request is always
+queued, also while another run is going. A picture stays related to the card
+even if the draft that named it is thrown away.
+
 The `cards-archive` job resolves existing archives and media as the card
 uploader. It checks up to ten due URLs per run and queues a continuation
 when more are due. Each URL reuses an existing visible archive where
@@ -699,7 +713,8 @@ possible, or downloads through the guarded downloader with a 32 MiB
 limit or the site's download limit, whichever is smaller. It accepts
 engine images, animations and video. New media is unlisted, inherits the
 card's safety and NSFW tag, and records the URL as its source. Media is
-related `archived-from` the card. `archiveQueued` indicates pending work.
+related `archived-from` the card. `archiveQueued` stays true until none of
+the card's jobs is queued or running.
 
 The cards module declares three runtime site settings. `cards.archive_mode`
 starts at `manual`, and may be set to `automatic`. The other settings are
@@ -710,6 +725,40 @@ and restore) when its creator or any tag name matches a rule. Comparisons
 ignore case, and creator names are trimmed. With both lists empty, nothing
 matches. Changing a tag by itself does not queue a job. Automatic runs
 only try new URLs.
+
+`GET modules/cards/post/<id>/archived-links/log` (`get_archived_links_log`)
+requires `posts:edit:typed_relations` and returns `{links: [{url,
+attempts}]}` for every address the card has on record, by URL. It is not
+part of the card answer. `attempts` holds the last five, newest first;
+addresses tried only before the log existed have none.
+
+- An attempt gives `time` (UTC), `downloader` (`direct`, or `reused` when
+  another card's copy was taken), `reason` (null or one of a failed link's
+  four) and `steps`.
+- A step gives `name`, `result`, `httpStatus` (only for `response`) and
+  `milliseconds` since the attempt began (or null). The names are `address`,
+  `connection`, `response`, `download`, `content` (the file's type) and
+  `saving`; a followed redirect repeats the first three. The results are
+  `ok`, `not-allowed`, `no-answer`, `timed-out`, `http-error`,
+  `too-many-redirects`, `too-large`, `not-media`, `unavailable` and
+  `failed`. The first step that is not `ok` is the last.
+- A host that does not resolve and one that is not public both give
+  `address` with `not-allowed` and no time, also after a redirect. The log
+  does not tell them apart.
+- With `allow_private_downloads` on, an attempt that touched a non-public
+  address has no steps, and its `reason` is null or `failed`.
+
+`POST modules/cards/post/<id>/image-links` (`read_image_links`) reads the
+links in texts that aren't saved, such as an editor's draft, and saves
+nothing. It requires `posts:edit:document` and takes `{texts, swap}`: at
+most 1000 texts, each read as card text (Markdown, HTML and CSS, never as an
+asset URI), and `swap`, which defaults to false. The answer is `{links,
+references, untrackedLinks, texts, replaced}`. The first three are those of
+the card answer, but for the texts as they were sent, with the states this
+card has on record. `texts` has the same number of texts in the same order.
+With `swap`, each archived URL whose post the user can see is replaced in
+them by `lithica:post/<id>`, as the action below does it in the saved card,
+and `replaced` counts the occurrences; without it they come back unchanged.
 
 `POST modules/cards/post/<id>/archived-links/replace` (`replace_archived_links`)
 requires `posts:edit:document` and `{version}` with the current **document**

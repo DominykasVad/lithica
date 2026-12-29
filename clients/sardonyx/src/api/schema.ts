@@ -1947,8 +1947,60 @@ export interface paths {
         /**
          * Queue archiving for a card's image links
          * @description Queue the current card's external images. retryFailed defaults to true.
+         *
+         *     With `urls`, only these addresses are downloaded and recorded for the card,
+         *     whether or not its saved text has them; such a request is always queued.
+         *     Addresses the saved card does not have also need `posts:edit:document`.
          */
         post: operations["archive_card_images"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/modules/cards/post/{post_id}/archived-links/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the download attempts of a card's image links
+         * @description Return the last attempts for every address this card has on record.
+         *
+         *     A host that does not resolve and one that is not public give the same
+         *     step, `address` with `not-allowed`: the log does not tell them apart.
+         */
+        get: operations["get_archived_links_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/modules/cards/post/{post_id}/image-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the image links in card texts that aren't saved
+         * @description Read links as the card answer does, but in the sent texts. Saves nothing.
+         *
+         *     `links`, `references` and `untrackedLinks` are those of the texts as sent,
+         *     with the states this card has on record. `texts` returns them in order; with
+         *     `swap`, each downloaded address whose post the user can see is replaced by
+         *     `lithica:post/<id>`, and `replaced` counts the occurrences.
+         */
+        post: operations["read_image_links"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2374,6 +2426,21 @@ export interface components {
             lastAttemptTime?: string | null;
             post?: components["schemas"]["CardImagePost"] | null;
         };
+        /** ArchivedLinkLog */
+        ArchivedLinkLog: {
+            /** Url */
+            url?: string;
+            /**
+             * Attempts
+             * @description The last five, the newest first.
+             */
+            attempts?: components["schemas"]["DownloadAttempt"][];
+        };
+        /** ArchivedLinksLog */
+        ArchivedLinksLog: {
+            /** Links */
+            links?: components["schemas"]["ArchivedLinkLog"][];
+        };
         /** Card */
         Card: {
             /** Postid */
@@ -2677,6 +2744,46 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
         };
+        /** DownloadAttempt */
+        DownloadAttempt: {
+            /**
+             * Time
+             * Format: date-time
+             */
+            time?: string;
+            /**
+             * Downloader
+             * @description `direct`, or `reused` when another card's copy was taken.
+             */
+            downloader?: string;
+            /** Reason */
+            reason?: ("failed" | "too-large" | "not-media" | "unavailable") | null;
+            /** Steps */
+            steps?: components["schemas"]["DownloadAttemptStep"][];
+        };
+        /** DownloadAttemptStep */
+        DownloadAttemptStep: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name?: "address" | "connection" | "response" | "download" | "content" | "saving";
+            /**
+             * Result
+             * @enum {string}
+             */
+            result?: "ok" | "not-allowed" | "no-answer" | "timed-out" | "http-error" | "too-many-redirects" | "too-large" | "not-media" | "unavailable" | "failed";
+            /**
+             * Httpstatus
+             * @description Only for `response`.
+             */
+            httpStatus?: number | null;
+            /**
+             * Milliseconds
+             * @description Since the attempt began.
+             */
+            milliseconds?: number | null;
+        };
         /**
          * Empty
          * @description An empty object: the request succeeded and there is nothing to return.
@@ -2725,11 +2832,29 @@ export interface components {
             /** Comments */
             comments?: boolean;
         };
+        /** ImageLinksAnswer */
+        ImageLinksAnswer: {
+            /** Links */
+            links?: components["schemas"]["ArchivedLink"][];
+            /** References */
+            references?: components["schemas"]["ImageReference"][];
+            /** Untrackedlinks */
+            untrackedLinks?: number;
+            /** Texts */
+            texts?: string[];
+            /** Replaced */
+            replaced?: number;
+        };
         /** ImageReference */
         ImageReference: {
             /** Id */
             id?: number;
             post?: components["schemas"]["CardImagePost"] | null;
+            /**
+             * Originalurls
+             * @description The addresses this card has on record for the post, sorted; empty if the user cannot see it.
+             */
+            originalUrls?: string[];
         };
         /** ImageSearchResult */
         ImageSearchResult: {
@@ -7506,6 +7631,7 @@ export interface operations {
             content: {
                 "application/json": {
                     retryFailed?: boolean;
+                    urls?: string[];
                 };
             };
         };
@@ -7517,6 +7643,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchiveImagesAnswer"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_archived_links_log: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivedLinksLog"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_image_links: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    texts: string[];
+                    swap?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageLinksAnswer"];
                 };
             };
             /** @description The request was refused. */

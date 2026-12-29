@@ -19,10 +19,8 @@ class LorebookNotFoundError(errors.NotFoundError):
 
 
 def _check_string(value: str, what: str, *, allow_data_uri: bool = False) -> None:
-    if "\x00" in value:
-        raise errors.ValidationError(f"{what} cannot contain NUL characters.")
-    if any(0xD800 <= ord(c) <= 0xDFFF for c in value):
-        raise errors.ValidationError(f"{what} cannot contain lone surrogates.")
+    if (refused := card_format.refused_characters(value)) is not None:
+        raise errors.ValidationError(f"{what} cannot contain {refused}.")
     if not allow_data_uri and card_format.has_data_uri(value):
         raise errors.ValidationError(
             f"{what} cannot contain embedded base64 data URIs."
