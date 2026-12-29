@@ -1,6 +1,7 @@
 import { diffLines } from "diff";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { LinePictures } from "./LinePictures";
 
 const CONTEXT = 3;
 const COLLAPSE_OVER = 6;
@@ -153,6 +154,7 @@ function DiffLineRow({ line }: { line: DiffLine }) {
       <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
         {line.text || "\u00a0"}
       </span>
+      <LinePictures line={line.text} />
     </div>
   );
 }

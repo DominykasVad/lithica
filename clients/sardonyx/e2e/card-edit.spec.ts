@@ -98,12 +98,59 @@ test("saves mine over a version made meanwhile", async ({ page, request }) => {
   expect(theirs.status).toBe(200);
 
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Everything you typed is still here.",
-  );
+  const dialog = page.getByRole("dialog", {
+    name: "Changed meanwhile by someone else",
+  });
+  await expect(dialog).toContainText("Everything you typed is still here.");
+  await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeFocused();
+  const difference = dialog.locator("section", {
+    has: page.getByRole("heading", { name: "Description", exact: true }),
+  });
+  await expect(difference.last()).toContainText("removed Theirs.");
+  await expect(difference.last()).toContainText("added Mine.");
+
+  // on a phone it fills the screen, with its buttons in view
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog).toHaveCSS("width", "390px");
+  await expect(dialog).toHaveCSS("height", "844px");
+  expect(await dialog.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+  for (const button of await dialog.getByRole("button").all()) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
   await page.getByRole("button", { name: "Save mine as the newest version" }).click();
   await expect(page.getByText("Saved as version 2.")).toBeVisible();
   expect((await readDocument(request, id)).data.card.data.description).toBe("Mine.");
+});
+
+test("keeps a draft through a reload, and saves it", async ({ page, request }) => {
+  const { id } = await makeCard(request);
+  await logIn(page);
+  await page.goto(`/posts/${id}/edit?tab=other`);
+  const extensions = page.getByRole("region", { name: "extensions" });
+  await extensions.getByRole("button", { name: "Unlock editing" }).click();
+  await extensions.getByRole("textbox").fill('{"fav": false}');
+  await tab(page, "Description");
+  await page.getByRole("textbox", { name: "Description" }).fill("From a draft.");
+  // at once, not when the typing has rested; and the tab doesn't ask
+  page.on("dialog", (dialog) => {
+    throw new Error(`asked: ${dialog.message()}`);
+  });
+  await page.reload();
+  await expect(page.getByText(/^You have unsaved changes from/)).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByRole("textbox", { name: "Description" })).toHaveValue(
+    "From a draft.",
+  );
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved as version 1.")).toBeVisible();
+  expect((await readDocument(request, id)).data.card.data).toMatchObject({
+    description: "From a draft.",
+    extensions: { fav: false },
+    x_unknown: UNKNOWN,
+  });
+  await page.goto(`/posts/${id}/edit`);
+  await expect(page.getByText("No changes")).toBeVisible();
 });
 
 test("fits a phone at 390 px", async ({ page, request }) => {
@@ -118,8 +165,12 @@ test("fits a phone at 390 px", async ({ page, request }) => {
     /^Greetings/,
     "Examples",
     "Prompts",
+    "Other data",
   ]) {
     await tab(page, name);
+    if (name === "Other data") {
+      await page.getByRole("button", { name: "Unlock editing" }).first().click();
+    }
     expect(await scrollsSideways(page), String(name)).toBe(false);
     const controls = await page
       .getByRole("main")
