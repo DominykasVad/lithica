@@ -188,6 +188,7 @@ describe("getting there", () => {
       "Greetings (3)",
       "Examples",
       "Prompts",
+      "Image links",
       "Other data",
     ]);
     await user.click(screen.getByRole("link", { name: "Back to card" }));

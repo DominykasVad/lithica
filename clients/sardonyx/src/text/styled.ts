@@ -171,6 +171,17 @@ export function hasLinkedImage(
   return false;
 }
 
+/** How many different http(s) pictures a text names. */
+export function linkedImageCount(text: string): number {
+  const urls = new Set<string>();
+  for (const url of imageUrls([text])) {
+    if (isHttpUrl(url)) {
+      urls.add(decodeEntities(url));
+    }
+  }
+  return urls.size;
+}
+
 const LOCAL_POST_PATH = "/data/posts/";
 
 function toLocalPostUrl(contentUrl: string, origin: string): string | null {

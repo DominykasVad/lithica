@@ -8,12 +8,25 @@
  * - Disallowed same-site paths (`/data/generated-thumbnails/…` and `/api/info`)
  *   written in card HTML do not load inside the frame (CSP path limit)
  * - No request leaves the browser for the card's original image URLs
- * - After "Use Lithica references", images still load via `references`
+ * - After "Swap links", images still load via `references`
+ * And in the card editor: a picture is downloaded, swapped in the draft,
+ * previewed, and in the document only once it is saved.
  */
 import http from "node:http";
-import { expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, test } from "@playwright/test";
 import { picture, pngCard, v3Card } from "./cards.ts";
 import { ADMIN, api, logIn, SITE, upload } from "./support.ts";
+
+/** An address the server's container can download this post's file from. */
+async function sharedAddress(request: APIRequestContext, id: unknown): Promise<string> {
+  const share = await api(request, "POST", `/post/${id}/share-links`, {
+    user: ADMIN,
+    data: { note: "e2e archive fixture" },
+  });
+  expect(share.status).toBe(200);
+  // over the internal Docker network
+  return `http://sardonyx${new URL(String(share.body.url), "http://sardonyx").pathname}`;
+}
 
 /** Send a raw HTTP GET with an explicit Host header and return its status and CSP. */
 function fetchFrameCsp(
@@ -94,21 +107,8 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
   const thumbPath = rawThumb.startsWith("/") ? rawThumb : `/${rawThumb}`;
   expect(thumbPath).toMatch(/^\/data\/generated-thumbnails\//);
 
-  const shareA = await api(request, "POST", `/post/${mediaA.id}/share-links`, {
-    user: ADMIN,
-    data: { note: "e2e archive fixture A" },
-  });
-  const shareB = await api(request, "POST", `/post/${mediaB.id}/share-links`, {
-    user: ADMIN,
-    data: { note: "e2e archive fixture B" },
-  });
-  expect(shareA.status).toBe(200);
-  expect(shareB.status).toBe(200);
-
-  const pathA = new URL(String(shareA.body.url), "http://sardonyx").pathname;
-  const pathB = new URL(String(shareB.body.url), "http://sardonyx").pathname;
-  const urlA = `http://sardonyx${pathA}`;
-  const urlB = `http://sardonyx${pathB}`;
+  const urlA = await sharedAddress(request, mediaA.id);
+  const urlB = await sharedAddress(request, mediaB.id);
 
   const card = v3Card({
     name: `Archived Images ${seed}`,
@@ -154,10 +154,11 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
   await page.goto(`/posts/${cardId}?tab=image-links`);
 
   // Trigger archiving through the Image links tab and wait for both links to archive.
-  await page.getByRole("button", { name: "Archive images" }).click();
-  await expect(page.getByText("Archived", { exact: true })).toHaveCount(2, {
+  await page.getByRole("button", { name: "Download only (2)" }).click();
+  await expect(page.getByText("Downloaded 2 pictures.")).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByText("Downloaded, not swapped")).toHaveCount(2);
 
   // 1) Readable mode: Markdown image loads from /data/posts/.
   await page
@@ -234,11 +235,11 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
   expect(originalRequests).toEqual([]);
   expect(disallowedFrameRequests).toEqual([]);
 
-  // 4) Replace archived links with Lithica references, then verify images still load.
+  // 4) Swap the links for Lithica references, then verify images still load.
   await page.getByRole("tab", { name: /Image links/ }).click();
-  await page.getByRole("button", { name: "Use Lithica references" }).click();
-  await page.getByRole("button", { name: "Confirm replace" }).click();
-  await expect(page.getByText("Replaced 2 links.")).toBeVisible();
+  await page.getByRole("button", { name: "Swap links (2)" }).click();
+  await page.getByRole("button", { name: "Confirm swap" }).click();
+  await expect(page.getByText("Swapped 2 links.")).toBeVisible();
 
   await page.getByRole("tab", { name: "Overview" }).click();
   const refHtmlImg = page
@@ -251,4 +252,54 @@ test("archived card images load from /data/posts/ in Readable and Styled, blocki
     )
     .toBe(true);
   expect(originalRequests).toEqual([]);
+});
+
+test("the card editor downloads a picture and swaps its link in the draft", async ({
+  page,
+  request,
+}) => {
+  const seed = Math.floor(Math.random() * 1_000_000) + 2_000_000;
+  const media = await upload(request, `e2e-draft-${seed}.png`, picture(seed, 64, 48));
+  const url = await sharedAddress(request, media.id);
+  const card = pngCard(
+    v3Card({
+      name: `Draft Images ${seed}`,
+      creator: "E2E Archivist",
+      description: "No picture yet.",
+    }),
+    seed + 1,
+  );
+  const { id } = await upload(request, `e2e-draft-card-${seed}.png`, card);
+  const document = async () =>
+    JSON.stringify(
+      (await api(request, "GET", `/post/${id}/document`, { user: ADMIN })).body,
+    );
+
+  await logIn(page, ADMIN);
+  await page.goto(`/posts/${id}/edit?tab=description`);
+  // an address the saved card doesn't have
+  const field = page.getByRole("textbox", { name: "Description", exact: true });
+  await field.fill(`Before\n![Draft pic](${url})\nAfter`);
+  await expect(page.getByText("1 outside picture in this text")).toBeVisible();
+  await page.getByRole("link", { name: "Image links" }).click();
+  await page.getByRole("button", { name: "Download and swap (1)" }).click();
+  await expect(page.getByText("Swapped 1 link. Save keeps it.")).toBeVisible({
+    timeout: 30_000,
+  });
+  expect(await document()).not.toContain("lithica:post/");
+
+  await page.getByRole("tab", { name: "Description" }).click();
+  const reference = `lithica:post/${media.id}`;
+  await expect(field).toHaveValue(`Before\n![Draft pic](${reference})\nAfter`);
+  const image = page
+    .getByRole("region", { name: "Preview of Description" })
+    .getByRole("img", { name: "Draft pic" });
+  await expect(image).toHaveAttribute("src", /^\/data\/posts\//);
+  await expect
+    .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/^Saved as version/)).toBeVisible();
+  expect(await document()).toContain(reference);
 });

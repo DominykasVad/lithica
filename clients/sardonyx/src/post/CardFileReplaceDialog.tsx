@@ -7,7 +7,7 @@ import type { components } from "@/api/schema";
 import { infoQuery } from "@/app/info";
 import { BLURRED, NsfwCover, useNsfwHidden } from "@/app/nsfw";
 import { usePrivileges } from "@/app/privileges";
-import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/CardImageLinksTab";
+import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/imageLinks";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

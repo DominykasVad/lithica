@@ -179,7 +179,16 @@ export const COPY_FEEDBACK_MS = 2_000;
  * intact), announces "Copied" briefly, and reports refused or unavailable
  * clipboard access.
  */
-export function CopyTextButton({ text, label }: { text: string; label: string }) {
+export function CopyTextButton({
+  text,
+  label,
+  caption = "Copy",
+}: {
+  text: string;
+  label: string;
+  /** what the button shows */
+  caption?: string;
+}) {
   const [status, setStatus] = useState<"idle" | "copied" | "unavailable" | "refused">(
     "idle",
   );
@@ -237,7 +246,7 @@ export function CopyTextButton({ text, label }: { text: string; label: string })
         }}
         className="inline-flex min-h-10 cursor-pointer items-center rounded-md border border-control-border bg-card px-2.5 text-foreground text-sm hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring md:h-6 md:min-h-0 md:text-xs"
       >
-        {status === "copied" ? "Copied" : "Copy"}
+        {status === "copied" ? "Copied" : caption}
       </button>
     </span>
   );

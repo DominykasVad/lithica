@@ -62,6 +62,7 @@ import {
 } from "./drafts";
 import { EditDetails, FIELD } from "./EditDetails";
 import { EditGreetings } from "./EditGreetings";
+import { EditImageLinks, useDraftImageLinks } from "./EditImageLinks";
 import { EditOther } from "./EditOther";
 import {
   type CardDraft,
@@ -76,7 +77,13 @@ import {
   type TextField,
   withAssetsOf,
 } from "./editing";
-import { TextEdit, TextViewProvider, TextViewSwitch, useTextView } from "./TextEdit";
+import {
+  OutsidePicturesProvider,
+  TextEdit,
+  TextViewProvider,
+  TextViewSwitch,
+  useTextView,
+} from "./TextEdit";
 import { useKeptDraft } from "./useKeptDraft";
 
 /** The post and its document as they are now. */
@@ -409,8 +416,19 @@ function Editor({
   const setText = (field: TextField, value: string) =>
     setCard(({ texts }) => ({ texts: { ...texts, [field]: value } }));
 
+  const links = useDraftImageLinks({
+    postId: id,
+    draft: draft.card,
+    card,
+    kept,
+    setCard,
+  });
+
   const styled = mode === "styled";
-  const imageMap = useMemo(() => (card ? buildCardImageMap(card) : new Map()), [card]);
+  const imageMap = useMemo(
+    () => new Map([...(card ? buildCardImageMap(card) : []), ...links.pictures]),
+    [card, links.pictures],
+  );
   const rested = useRested(draft.card);
   const hosts = useMemo(
     () => (styled ? imageHosts(previewed(rested), imageMap) : []),
@@ -510,6 +528,11 @@ function Editor({
         ),
       },
       {
+        id: "image-links",
+        label: links.count === null ? "Image links" : `Image links (${links.count})`,
+        content: raw ? <EditImageLinks links={links} raw={raw} card={card} /> : null,
+      },
+      {
         id: "other",
         label: "Other data",
         content: raw ? (
@@ -529,7 +552,7 @@ function Editor({
   const current = tabs.find((one) => one.id === search.tab) ?? tabs[0];
 
   // the tabs of fields, not of texts beside their preview
-  const plain = current?.id === "details" || current?.id === "other";
+  const plain = ["details", "image-links", "other"].includes(current?.id ?? "");
 
   const partly = savedPart
     ? `Saved: ${savedPart}. Not saved: the card. What you typed is still here.`
@@ -686,11 +709,13 @@ function Editor({
                         />
                       </div>
                     ) : null}
-                    {tabs.map((one) => (
-                      <TabsContent key={one.id} value={one.id} className="pt-3 pb-6">
-                        {one.content}
-                      </TabsContent>
-                    ))}
+                    <OutsidePicturesProvider value>
+                      {tabs.map((one) => (
+                        <TabsContent key={one.id} value={one.id} className="pt-3 pb-6">
+                          {one.content}
+                        </TabsContent>
+                      ))}
+                    </OutsidePicturesProvider>
                   </Tabs>
                 </fieldset>
               </TextViewProvider>

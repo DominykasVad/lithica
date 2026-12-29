@@ -351,9 +351,14 @@ export function tagName(text: string): string {
     .toLowerCase();
 }
 
-/** Every string in the card's own fields, skipping extensions, lorebook and assets. */
+/**
+ * Every string in the card's own fields, skipping lorebook, assets and
+ * extensions, of which only the Character's Note's text is read.
+ */
 function cardTexts(fields: Fields): string[] {
-  const texts: string[] = [];
+  const extensions = isObject(fields.extensions) ? fields.extensions : {};
+  const note = isObject(extensions.depth_prompt) ? extensions.depth_prompt : {};
+  const texts = [asText(note.prompt)];
   const stack: unknown[] = Object.entries(fields)
     .filter(
       ([key]) => key !== "extensions" && key !== "character_book" && key !== "assets",

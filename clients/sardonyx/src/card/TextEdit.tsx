@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
   createContext,
   memo,
@@ -5,6 +6,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -13,6 +15,7 @@ import { useRested } from "@/lib/rested";
 import { cn } from "@/lib/utils";
 import { useWide } from "@/lib/wide";
 import { CardText } from "@/text/CardText";
+import { linkedImageCount } from "@/text/styled";
 import { Dialogues } from "./CardViewer";
 
 export type TextView = "write" | "both" | "preview";
@@ -94,6 +97,35 @@ const Preview = memo(function Preview({
   );
 });
 
+const OutsidePicturesContext = createContext(false);
+/** Whether the page has an Image links tab for the pictures below its texts. */
+export const OutsidePicturesProvider = OutsidePicturesContext;
+
+/** How many outside pictures a text names, and the way to their tab. */
+const OutsidePictures = memo(function OutsidePictures({ text }: { text: string }) {
+  const count = useMemo(() => linkedImageCount(text), [text]);
+  if (count === 0) {
+    return null;
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-xs">
+      {count === 1
+        ? "1 outside picture in this text"
+        : `${count} outside pictures in this text`}
+      <Link
+        from="/posts/$id/edit"
+        to="/posts/$id/edit"
+        search={(now) => ({ ...now, tab: "image-links" })}
+        replace
+        resetScroll={false}
+        className="inline-flex min-h-10 items-center text-link underline-offset-4 hover:underline md:min-h-0"
+      >
+        Image links
+      </Link>
+    </p>
+  );
+});
+
 const HEIGHTS = {
   tall: "h-[60vh] min-h-60",
   short: "h-[30vh] min-h-40",
@@ -124,6 +156,7 @@ export function TextEdit({
   const view = useContext(TextViewContext);
   const { shown, onBlur, large } = useLargeEditor(value);
   const rested = useRested(shown);
+  const hasTab = useContext(OutsidePicturesContext);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
   useEffect(() => {
@@ -180,6 +213,7 @@ export function TextEdit({
           </section>
         )}
       </div>
+      {hasTab && view !== "preview" ? <OutsidePictures text={rested} /> : null}
     </section>
   );
 }

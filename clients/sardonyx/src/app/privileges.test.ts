@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/CardImageLinksTab";
+import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/imageLinks";
 import { DELETE_FILE_PRIVILEGE } from "@/post/CardFileDelete";
 import { REPLACE_FILE_PRIVILEGES } from "@/post/CardFileReplaceDialog";
 import { DELETE_PRIVILEGE, EDIT_PRIVILEGES } from "@/post/edit";

@@ -49,6 +49,7 @@ import { tags } from "@lezer/highlight";
 import { jsonErrors } from "./jsonErrors";
 import { MACRO_START, macroRest, macroText } from "./macros";
 import { type MarkKind, textMarks } from "./marks";
+import { textChanges } from "./textChanges";
 
 /** `text` is what a card says: prose with macros in it. */
 export type TextKind = "text" | "json";
@@ -69,6 +70,8 @@ export interface TextEditor {
   /** Opens the find panel, with the replacing or without, or closes it. */
   find(what: Finding | null): void;
   insertMacro(name: string): void;
+  /** Takes a text that was changed outside, the cursor in its place. */
+  setText(text: string): void;
   /** Closes the innermost thing that is open; false when nothing was. */
   escape(): boolean;
   destroy(): void;
@@ -453,6 +456,12 @@ export function createEditor({
         });
       }
       view.focus();
+    },
+    setText(changed) {
+      const changes = textChanges(view.state.doc.toString(), changed);
+      if (changes.length > 0) {
+        view.dispatch({ changes, annotations: isolateHistory.of("full") });
+      }
     },
     escape() {
       if (completionStatus(view.state) === "active") {
