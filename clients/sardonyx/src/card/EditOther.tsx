@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { LargeEditor, useLargeEditor } from "@/editor/LargeEditor";
 import {
   NOTE_ELSEWHERE,
   type OtherEdit,
@@ -35,7 +36,7 @@ function OtherSection({
     }
   }, [unlocked]);
   const own = useMemo(() => otherField(card, name), [card, name]);
-  const text = edit?.text ?? own.text;
+  const { shown, onBlur, large } = useLargeEditor(edit?.text ?? own.text);
   const fixed = name === READ_ONLY_FIELD;
   const notes = [
     fixed
@@ -45,12 +46,24 @@ function OtherSection({
     ...(own.links ? ["One link per line."] : []),
   ];
   const problem = edit?.problem;
+  const change = (text: string) => onChange(name, text);
   return (
     <section aria-labelledby={`${id}-name`} className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={`${id}-name`} className="wrap-anywhere min-w-0 font-semibold text-sm">
-          {name}
-        </h3>
+        <div className="flex min-w-0 items-center gap-1">
+          <h3 id={`${id}-name`} className="wrap-anywhere min-w-0 font-semibold text-sm">
+            {name}
+          </h3>
+          {unlocked && !own.links ? (
+            <LargeEditor
+              {...large}
+              name={name}
+              kind="json"
+              problem={problem}
+              onChange={change}
+            />
+          ) : null}
+        </div>
         {fixed || unlocked ? null : (
           <Button
             type="button"
@@ -69,9 +82,10 @@ function OtherSection({
       {unlocked ? (
         <textarea
           ref={area}
-          value={text}
-          onChange={(event) => onChange(name, event.target.value)}
-          rows={Math.min(24, Math.max(3, text.split("\n").length + 1))}
+          value={shown}
+          onBlur={onBlur}
+          onChange={(event) => change(event.target.value)}
+          rows={Math.min(24, Math.max(3, shown.split("\n").length + 1))}
           wrap="off"
           spellCheck={false}
           autoCapitalize="off"
@@ -86,7 +100,7 @@ function OtherSection({
           tabIndex={0}
           className={`${BOX} border-border text-xs`}
         >
-          {text || <span className="text-muted-foreground">empty</span>}
+          {shown || <span className="text-muted-foreground">empty</span>}
         </pre>
       )}
       {problem ? (

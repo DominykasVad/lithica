@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { LargeEditor, useLargeEditor } from "@/editor/LargeEditor";
 import { useRested } from "@/lib/rested";
 import { cn } from "@/lib/utils";
 import { useWide } from "@/lib/wide";
@@ -121,7 +122,8 @@ export function TextEdit({
 }) {
   const id = useId();
   const view = useContext(TextViewContext);
-  const rested = useRested(value);
+  const { shown, onBlur, large } = useLargeEditor(value);
+  const rested = useRested(shown);
   const field = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens
   useEffect(() => {
@@ -132,13 +134,22 @@ export function TextEdit({
   return (
     <section aria-label={label} className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {view === "preview" ? (
-          <h3 className="font-semibold text-sm">{label}</h3>
-        ) : (
-          <label htmlFor={id} className="font-semibold text-sm">
-            {label}
-          </label>
-        )}
+        <div className="flex min-w-0 items-center gap-1">
+          {view === "preview" ? (
+            <h3 className="font-semibold text-sm">{label}</h3>
+          ) : (
+            <label htmlFor={id} className="font-semibold text-sm">
+              {label}
+            </label>
+          )}
+          <LargeEditor
+            {...large}
+            name={label}
+            kind="text"
+            onChange={onChange}
+            preview={(text) => <Preview text={text} dialogues={dialogues} />}
+          />
+        </div>
         {action}
       </div>
       <div className={cn("grid gap-3", view === "both" && "grid-cols-2")}>
@@ -146,7 +157,8 @@ export function TextEdit({
           <textarea
             ref={field}
             id={id}
-            value={value}
+            value={shown}
+            onBlur={onBlur}
             onChange={(event) => onChange(event.target.value)}
             className={cn(
               "w-full min-w-0 resize-y rounded-md border border-control-border bg-card px-2.5 py-2 text-base text-foreground leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm",
