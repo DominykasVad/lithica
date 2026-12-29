@@ -726,6 +726,28 @@ ignore case, and creator names are trimmed. With both lists empty, nothing
 matches. Changing a tag by itself does not queue a job. Automatic runs
 only try new URLs.
 
+`GET modules/cards/post/<id>/archived-links/log` (`get_archived_links_log`)
+requires `posts:edit:typed_relations` and returns `{links: [{url,
+attempts}]}` for every address the card has on record, by URL. It is not
+part of the card answer. `attempts` holds the last five, newest first;
+addresses tried only before the log existed have none.
+
+- An attempt gives `time` (UTC), `downloader` (`direct`, or `reused` when
+  another card's copy was taken), `reason` (null or one of a failed link's
+  four) and `steps`.
+- A step gives `name`, `result`, `httpStatus` (only for `response`) and
+  `milliseconds` since the attempt began (or null). The names are `address`,
+  `connection`, `response`, `download`, `content` (the file's type) and
+  `saving`; a followed redirect repeats the first three. The results are
+  `ok`, `not-allowed`, `no-answer`, `timed-out`, `http-error`,
+  `too-many-redirects`, `too-large`, `not-media`, `unavailable` and
+  `failed`. The first step that is not `ok` is the last.
+- A host that does not resolve and one that is not public both give
+  `address` with `not-allowed` and no time, also after a redirect. The log
+  does not tell them apart.
+- With `allow_private_downloads` on, an attempt that touched a non-public
+  address has no steps, and its `reason` is null or `failed`.
+
 `POST modules/cards/post/<id>/image-links` (`read_image_links`) reads the
 links in texts that aren't saved, such as an editor's draft, and saves
 nothing. It requires `posts:edit:document` and takes `{texts, swap}`: at

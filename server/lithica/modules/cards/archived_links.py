@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from copy import deepcopy
+from datetime import datetime
 from hashlib import sha256
 from itertools import batched
 
@@ -143,6 +144,26 @@ def read_texts(post: model.Post, texts: Sequence[str], swap: bool) -> dict[str, 
         "texts": swapped,
         "replaced": replaced,
     }
+
+
+def read_log(post: model.Post) -> list[dict[str, object]]:
+    """The last download attempts of every address the card has on record."""
+    verify_card(post)
+    rows = db.session.scalars(
+        sa.select(ArchivedLink)
+        .where(ArchivedLink.card_post_id == post.post_id)
+        .order_by(ArchivedLink.url)
+    )
+    return [
+        {
+            "url": row.url,
+            "attempts": [
+                {**attempt, "time": datetime.fromisoformat(attempt["time"])}
+                for attempt in row.log
+            ],
+        }
+        for row in rows
+    ]
 
 
 def replace_in_document(post: model.Post, version: int, user: model.User) -> int:

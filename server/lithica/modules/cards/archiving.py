@@ -5,7 +5,9 @@ import logging
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
@@ -32,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 JOB = "cards-archive"
 BATCH_SIZE = 10
+LOGGED_ATTEMPTS = 5
 MAX_SIZE = 32 * 1024 * 1024
 LEASE_SECONDS = BATCH_SIZE * net.DOWNLOAD_TOTAL_TIMEOUT + 600
 _MAX_LOG_REASONS: tuple[ArchiveReason, ...] = (
@@ -206,78 +209,128 @@ def _existing(url: str) -> model.Post | None:
     )
 
 
-def _download(url: str, cleanup: ExitStack) -> Content | ArchiveReason:
+@dataclass(frozen=True)
+class _Prepared:
+    """A download, or without a result the expectation that none is needed."""
+
+    result: Content | ArchiveReason | None = None
+    steps: net.DownloadSteps = field(default_factory=net.DownloadSteps)
+
+
+@dataclass(frozen=True)
+class _Outcome:
+    post_id: int | None
+    reason: ArchiveReason | None
+    # another card's copy was taken
+    copied: bool = False
+    # no new post was made
+    reused: bool = False
+
+
+def _download(url: str, cleanup: ExitStack) -> _Prepared:
+    steps = net.DownloadSteps()
     try:
-        content = net.download(url, max_size=MAX_SIZE, log_failures=False)
+        content = net.download(url, max_size=MAX_SIZE, log_failures=False, steps=steps)
     except net.DownloadTooLargeError:
-        return "too-large"
+        return _Prepared("too-large", steps)
     except (net.DownloadError, net.InvalidDownloadUrlError, ValueError):
-        return "failed"
+        return _Prepared("failed", steps)
     cleanup.callback(content.delete)
     mime_type = mime.get_mime_type(content)
-    return (
-        content if mime.is_image(mime_type) or mime.is_video(mime_type) else "not-media"
-    )
+    if not mime.is_image(mime_type) and not mime.is_video(mime_type):
+        steps.add("content", "not-media")
+        return _Prepared("not-media", steps)
+    steps.add("content")
+    return _Prepared(content, steps)
 
 
 def _archive_one(
     post: model.Post, url: str, download: Content | ArchiveReason | None
-) -> tuple[int | None, ArchiveReason | None, bool] | None:
+) -> _Outcome | None:
     picture = _existing(url)
     if picture is not None:
         media.relate(picture, post, "archived-from", None, post.user)
-        return picture.post_id, None, True
+        return _Outcome(picture.post_id, None, copied=True, reused=True)
 
     if not isinstance(download, Content):
         # If the reusable post disappeared, leave the URL due for another batch.
-        return (None, download, False) if download is not None else None
+        return _Outcome(None, download) if download is not None else None
     picture, created = media.obtain(download, post, post.user, from_file=True)
     if picture is None:
-        return None, "unavailable", False
+        return _Outcome(None, "unavailable")
     if created and not util.value_exceeds_column_size(url, model.Post.source):
         posts.update_post_source(picture, url)
     media.relate(picture, post, "archived-from", None, post.user, created=created)
     if created:
         media.release([picture])
         db.session.flush()
-    return picture.post_id, None, not created
+    return _Outcome(picture.post_id, None, reused=not created)
+
+
+def _log_entry(
+    prepared: _Prepared, outcome: _Outcome, time: datetime
+) -> dict[str, Any]:
+    steps = prepared.steps.get()
+    reason = outcome.reason
+    if prepared.steps.touched_private:
+        # What a private address answered is not for the log.
+        reason = "failed" if reason is not None else None
+    elif outcome.post_id is not None or not isinstance(prepared.result, str):
+        # Without a time: the picture waited for the rest of its batch.
+        steps.append(net.DownloadStep("saving", reason or "ok", None, None))
+    return {
+        "time": time.isoformat(),
+        "downloader": "reused" if outcome.copied else "direct",
+        "reason": reason,
+        "steps": [
+            {
+                "name": step.name,
+                "result": step.result,
+                "httpStatus": step.http_status,
+                "milliseconds": step.milliseconds,
+            }
+            for step in steps
+        ],
+    }
 
 
 def _record(
     card_post_id: int,
     url: str,
     previous: ArchivedLink | None,
-    post_id: int | None,
-    reason: ArchiveReason | None,
+    prepared: _Prepared,
+    outcome: _Outcome,
 ) -> None:
     row = previous
     if row is None:
         row = ArchivedLink(
-            card_post_id=card_post_id, url_hash=archived_links.url_hash(url), url=url
+            card_post_id=card_post_id,
+            url_hash=archived_links.url_hash(url),
+            url=url,
+            attempts=0,
+            log=[],
         )
         db.session.add(row)
-    row.post_id = post_id
-    row.status = "archived" if post_id is not None else "failed"
-    row.reason = reason
-    row.attempts = previous.attempts + 1 if previous is not None else 1
+    row.post_id = outcome.post_id
+    row.status = "archived" if outcome.post_id is not None else "failed"
+    row.reason = outcome.reason
+    row.attempts += 1
     row.last_attempt_time = util.utcnow()
+    entry = _log_entry(prepared, outcome, row.last_attempt_time)
+    row.log = [entry, *row.log][:LOGGED_ATTEMPTS]
     db.session.flush()
 
 
 def _attempt(
-    post: model.Post,
-    url: str,
-    download: Content | ArchiveReason | None,
-    previous: ArchivedLink | None,
-) -> tuple[ArchiveReason | None, bool] | None:
+    post: model.Post, url: str, prepared: _Prepared, previous: ArchivedLink | None
+) -> _Outcome | None:
     try:
         with db.session.begin_nested():
-            result = _archive_one(post, url, download)
-            if result is None:
+            outcome = _archive_one(post, url, prepared.result)
+            if outcome is None:
                 return None
-            post_id, reason, reused = result
-            _record(post.post_id, url, previous, post_id, reason)
-        return reason, reused
+            _record(post.post_id, url, previous, prepared, outcome)
+        return outcome
     except posts.InvalidPostContentError:
         failure: ArchiveReason = "not-media"
     except (
@@ -291,9 +344,10 @@ def _attempt(
             return None  # Another writer already recorded the URL.
         failure = "unavailable"
     # The failed attempt's savepoint has rolled back any media or relation.
+    outcome = _Outcome(None, failure, copied=prepared.result is None)
     with db.session.begin_nested():
-        _record(post.post_id, url, previous, None, failure)
-    return failure, False
+        _record(post.post_id, url, previous, prepared, outcome)
+    return outcome
 
 
 def _due(
@@ -336,7 +390,7 @@ def _finish_batch(
     payload: registry.Payload,
     post_id: int,
     cutoff: datetime | None,
-    prepared: dict[str, Content | ArchiveReason | None],
+    prepared: dict[str, _Prepared],
 ) -> None:
     row = _locked_card(post_id)
     if row is None:
@@ -368,7 +422,7 @@ def _record_batch(
     post: model.Post,
     wanted: tuple[list[str], int],
     cutoff: datetime | None,
-    prepared: dict[str, Content | ArchiveReason | None],
+    prepared: dict[str, _Prepared],
 ) -> None:
     post_id = post.post_id
     urls, extra = wanted
@@ -385,12 +439,11 @@ def _record_batch(
             result = _attempt(post, url, prepared[url], rows.get(url))
             if result is None:
                 continue
-            reason, used_existing = result
-            if reason is None:
+            if result.reason is None:
                 archived += 1
-                reused += int(used_existing)
+                reused += int(result.reused)
             else:
-                failures[reason] += 1
+                failures[result.reason] += 1
         if _due(urls, archived_links.current(post_id, urls), cutoff):
             jobs.enqueue(JOB, payload)
         logger.info(
@@ -412,14 +465,16 @@ def _run(payload: registry.Payload) -> None:
     retry_before = payload.get("retryBefore")
     cutoff = datetime.fromisoformat(retry_before) if retry_before else None
     with ExitStack() as cleanup:
-        prepared: dict[str, Content | ArchiveReason | None] = {}
+        prepared: dict[str, _Prepared] = {}
         wanted = _wanted(payload, post, document)
         if post is not None and wanted is not None:
             urls, _ = wanted
             due = _due(urls, archived_links.current(post_id, urls), cutoff)
             with visibility.as_viewer(post.user):
                 for url in due[:BATCH_SIZE]:
-                    prepared[url] = None if _existing(url) else _download(url, cleanup)
+                    prepared[url] = (
+                        _Prepared() if _existing(url) else _download(url, cleanup)
+                    )
         _finish_batch(payload, post_id, cutoff, prepared)
 
 

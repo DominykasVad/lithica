@@ -385,6 +385,10 @@ def _gets(site: Site) -> dict[str, Sequence[tuple[str, Mapping[str, Any], bool |
             ("/modules/cards/post/%d/document-version/0" % post_id, {}, True)
             for post_id in HIDDEN
         ],
+        "GET /modules/cards/post/{post_id}/archived-links/log": [
+            ("/modules/cards/post/%d/archived-links/log" % post_id, {}, True)
+            for post_id in HIDDEN
+        ],
         "GET /modules/cards/post/{post_id}/download": [
             ("/modules/cards/post/%d/download" % post_id, {}, True)
             for post_id in HIDDEN

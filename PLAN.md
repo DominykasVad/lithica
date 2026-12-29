@@ -349,6 +349,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-12-28 — 9.1 — an edit sends the whole raw card, stored as sent or refused (nothing is lost silently).
 - 2026-12-28 — 9.1 — relations of pictures in texts follow the document in one place (every door behaves the same).
 - 2026-12-28 — 9.2a — the editor changes only edited fields of the raw card (cards carry data Lithica doesn't know).
+- 2026-12-29 — 9.5a — the download log has fixed words only; unknown names and private addresses look alike (it must not map the network).
 
 ---
 

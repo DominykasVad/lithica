@@ -8467,6 +8467,70 @@
         }
       }
     },
+    "/modules/cards/post/{post_id}/archived-links/log": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Get the download attempts of a card's image links",
+        "description": "Return the last attempts for every address this card has on record.\n\nA host that does not resolve and one that is not public give the same\nstep, `address` with `not-allowed`: the log does not tell them apart.",
+        "operationId": "get_archived_links_log",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivedLinksLog"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/modules/cards/post/{post_id}/image-links": {
       "post": {
         "tags": [
@@ -10172,6 +10236,39 @@
         "type": "object",
         "title": "ArchivedLink"
       },
+      "ArchivedLinkLog": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/DownloadAttempt"
+            },
+            "type": "array",
+            "title": "Attempts",
+            "description": "The last five, the newest first."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ArchivedLinkLog"
+      },
+      "ArchivedLinksLog": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedLinkLog"
+            },
+            "type": "array",
+            "title": "Links"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ArchivedLinksLog"
+      },
       "Card": {
         "properties": {
           "postId": {
@@ -10968,6 +11065,106 @@
         "additionalProperties": false,
         "type": "object",
         "title": "DocumentVersionData"
+      },
+      "DownloadAttempt": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "downloader": {
+            "type": "string",
+            "title": "Downloader",
+            "description": "`direct`, or `reused` when another card's copy was taken."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "failed",
+                  "too-large",
+                  "not-media",
+                  "unavailable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DownloadAttemptStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DownloadAttempt"
+      },
+      "DownloadAttemptStep": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "address",
+              "connection",
+              "response",
+              "download",
+              "content",
+              "saving"
+            ],
+            "title": "Name"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "not-allowed",
+              "no-answer",
+              "timed-out",
+              "http-error",
+              "too-many-redirects",
+              "too-large",
+              "not-media",
+              "unavailable",
+              "failed"
+            ],
+            "title": "Result"
+          },
+          "httpStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httpstatus",
+            "description": "Only for `response`."
+          },
+          "milliseconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Milliseconds",
+            "description": "Since the attempt began."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DownloadAttemptStep"
       },
       "Empty": {
         "properties": {},

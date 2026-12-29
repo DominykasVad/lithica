@@ -6,7 +6,9 @@ from typing import Literal
 import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
 
+from lithica import registry
 from lithica.model import Base
+from lithica.model.types import json_type
 
 
 class Card(Base):
@@ -93,3 +95,8 @@ class ArchivedLink(Base):
     reason: Mapped[ArchiveReason | None] = mapped_column(sa.String(16))
     attempts: Mapped[int] = mapped_column(sa.Integer)
     last_attempt_time: Mapped[datetime] = mapped_column(sa.DateTime)
+    # The last attempts, newest first, as the log route gives them. Fixed
+    # words and numbers only: see net.DownloadSteps.
+    log: Mapped[list[registry.Payload]] = mapped_column(
+        json_type(), default=list, server_default="[]"
+    )

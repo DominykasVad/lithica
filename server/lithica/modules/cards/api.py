@@ -615,6 +615,62 @@ def archive_card_images(
     return {"queued": queued}
 
 
+class DownloadAttemptStep(resources.Resource):
+    name: Literal["address", "connection", "response", "download", "content", "saving"]
+    result: Literal[
+        "ok",
+        "not-allowed",
+        "no-answer",
+        "timed-out",
+        "http-error",
+        "too-many-redirects",
+        "too-large",
+        "not-media",
+        "unavailable",
+        "failed",
+    ]
+    http_status: int | None = Field(description="Only for `response`.")
+    milliseconds: int | None = Field(description="Since the attempt began.")
+
+
+class DownloadAttempt(resources.Resource):
+    time: datetime
+    downloader: str = Field(
+        description="`direct`, or `reused` when another card's copy was taken."
+    )
+    reason: ArchiveReason | None
+    steps: list[DownloadAttemptStep]
+
+
+class ArchivedLinkLog(resources.Resource):
+    url: str
+    attempts: list[DownloadAttempt] = Field(
+        description="The last five, the newest first."
+    )
+
+
+class ArchivedLinksLog(resources.Resource):
+    links: list[ArchivedLinkLog]
+
+
+@cards.get(
+    "/post/{post_id}/archived-links/log",
+    operation_id="get_archived_links_log",
+    response_model=ArchivedLinksLog,
+    summary="Get the download attempts of a card's image links",
+)
+def get_archived_links_log(
+    post_id: str,
+    _auth_user: Annotated[model.User, Depends(require("posts:edit:typed_relations"))],
+) -> dict[str, object]:
+    """Return the last attempts for every address this card has on record.
+
+    A host that does not resolve and one that is not public give the same
+    step, `address` with `not-allowed`: the log does not tell them apart.
+    """
+    return {"links": archived_links.read_log(_post(post_id))}
+
+
 class ImageLinksInput(RequestModel):
     texts: Annotated[list[str], Field(max_length=1000)] = required()
     swap: Bool = False

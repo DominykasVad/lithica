@@ -172,6 +172,7 @@ def test_walk(
         "/modules/cards/lorebook/{post_id}/document-version/{number}",
         "/modules/cards/post/{post_id}",
         "/modules/cards/post/{post_id}/archive",
+        "/modules/cards/post/{post_id}/archived-links/log",
         "/modules/cards/post/{post_id}/archived-links/replace",
         "/modules/cards/post/{post_id}/document-version/{number}",
         "/modules/cards/post/{post_id}/download",

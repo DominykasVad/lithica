@@ -1959,6 +1959,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modules/cards/post/{post_id}/archived-links/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the download attempts of a card's image links
+         * @description Return the last attempts for every address this card has on record.
+         *
+         *     A host that does not resolve and one that is not public give the same
+         *     step, `address` with `not-allowed`: the log does not tell them apart.
+         */
+        get: operations["get_archived_links_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modules/cards/post/{post_id}/image-links": {
         parameters: {
             query?: never;
@@ -2403,6 +2426,21 @@ export interface components {
             lastAttemptTime?: string | null;
             post?: components["schemas"]["CardImagePost"] | null;
         };
+        /** ArchivedLinkLog */
+        ArchivedLinkLog: {
+            /** Url */
+            url?: string;
+            /**
+             * Attempts
+             * @description The last five, the newest first.
+             */
+            attempts?: components["schemas"]["DownloadAttempt"][];
+        };
+        /** ArchivedLinksLog */
+        ArchivedLinksLog: {
+            /** Links */
+            links?: components["schemas"]["ArchivedLinkLog"][];
+        };
         /** Card */
         Card: {
             /** Postid */
@@ -2705,6 +2743,46 @@ export interface components {
             data?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /** DownloadAttempt */
+        DownloadAttempt: {
+            /**
+             * Time
+             * Format: date-time
+             */
+            time?: string;
+            /**
+             * Downloader
+             * @description `direct`, or `reused` when another card's copy was taken.
+             */
+            downloader?: string;
+            /** Reason */
+            reason?: ("failed" | "too-large" | "not-media" | "unavailable") | null;
+            /** Steps */
+            steps?: components["schemas"]["DownloadAttemptStep"][];
+        };
+        /** DownloadAttemptStep */
+        DownloadAttemptStep: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name?: "address" | "connection" | "response" | "download" | "content" | "saving";
+            /**
+             * Result
+             * @enum {string}
+             */
+            result?: "ok" | "not-allowed" | "no-answer" | "timed-out" | "http-error" | "too-many-redirects" | "too-large" | "not-media" | "unavailable" | "failed";
+            /**
+             * Httpstatus
+             * @description Only for `response`.
+             */
+            httpStatus?: number | null;
+            /**
+             * Milliseconds
+             * @description Since the attempt began.
+             */
+            milliseconds?: number | null;
         };
         /**
          * Empty
@@ -7565,6 +7643,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchiveImagesAnswer"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_archived_links_log: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivedLinksLog"];
                 };
             };
             /** @description The request was refused. */

@@ -110,6 +110,7 @@ def test_document_describes_the_whole_api(document):
         "/modules/cards/lorebooks",
         "/modules/cards/post/{post_id}",
         "/modules/cards/post/{post_id}/archive",
+        "/modules/cards/post/{post_id}/archived-links/log",
         "/modules/cards/post/{post_id}/archived-links/replace",
         "/modules/cards/post/{post_id}/document-version/{number}",
         "/modules/cards/post/{post_id}/download",
@@ -122,6 +123,11 @@ def test_document_describes_the_whole_api(document):
     ]
     for path, method, operation_id in (
         ("/modules/cards/post/{post_id}/archive", "post", "archive_card_images"),
+        (
+            "/modules/cards/post/{post_id}/archived-links/log",
+            "get",
+            "get_archived_links_log",
+        ),
         ("/modules/cards/post/{post_id}/image-links", "post", "read_image_links"),
         ("/modules/cards/post/{post_id}/export", "post", "export_card"),
         (
