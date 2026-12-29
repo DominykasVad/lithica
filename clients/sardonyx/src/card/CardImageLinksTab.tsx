@@ -79,6 +79,7 @@ export function CardImageLinksTab({
 
   return (
     <ImageLinksPanel
+      postId={postId}
       links={card.links ?? []}
       references={card.references ?? []}
       untrackedLinks={card.untrackedLinks ?? 0}

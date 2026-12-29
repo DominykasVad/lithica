@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { usePrivileges } from "@/app/privileges";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { ArchivedLink, CardImagePost, ImageReference } from "@/post/queries";
 import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
 import { formatVersionDate } from "@/versions/VersionList";
+import { DownloadLogDialog } from "./DownloadLogDialog";
 import {
   ARCHIVE_IMAGES_PRIVILEGES,
   failureReason,
@@ -20,6 +21,9 @@ import {
 import type { ImageLinksRun } from "./useImageLinks";
 
 const SITE = new URL(import.meta.env.BASE_URL, document.baseURI);
+
+/** Reading the log of a download. */
+const LOG_PRIVILEGE = "posts:edit:typedRelations";
 
 const BUTTON = "h-10 px-3 md:h-7 md:px-2.5 md:text-xs";
 
@@ -104,7 +108,14 @@ const Muted = ({ children }: { children: ReactNode }) => (
   <span className="text-muted-foreground">{children}</span>
 );
 
-function LinkState({ link }: { link: ArchivedLink }) {
+function LinkState({
+  link,
+  onLog,
+}: {
+  link: ArchivedLink;
+  /** opens the log; without it this user can't read it */
+  onLog?(opener: HTMLElement): void;
+}) {
   if (link.status === "archived") {
     return (
       <>
@@ -123,7 +134,19 @@ function LinkState({ link }: { link: ArchivedLink }) {
     const last = formatVersionDate(link.lastAttemptTime);
     return (
       <>
-        <span className="text-destructive">Download failed</span>
+        {onLog ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`Download failed: log of ${link.url}`}
+            onClick={(event) => onLog(event.currentTarget)}
+            className="inline-flex min-h-10 cursor-pointer items-center rounded-sm text-destructive underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
+          >
+            Download failed
+          </button>
+        ) : (
+          <span className="text-destructive">Download failed</span>
+        )}
         {reason ? <Muted>{reason}</Muted> : null}
         {tries > 0 ? (
           <Muted>
@@ -164,6 +187,7 @@ function ReferenceState({ reference }: { reference: ImageReference }) {
  * outside address is loaded here.
  */
 export function ImageLinksPanel({
+  postId,
   links,
   references,
   untrackedLinks,
@@ -176,6 +200,7 @@ export function ImageLinksPanel({
   onSwap,
   children,
 }: {
+  postId: number;
   links: readonly ArchivedLink[];
   references: readonly ImageReference[];
   untrackedLinks: number;
@@ -197,6 +222,11 @@ export function ImageLinksPanel({
   const [asking, setAsking] = useState(false);
   // the question was taken back: the focus returns to its button
   const [takenBack, setTakenBack] = useState(false);
+  // the address whose log is shown, also once it is no longer a failed one
+  const [logOf, setLogOf] = useState<string | null>(null);
+  const logOpener = useRef<HTMLElement | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const canReadLog = Boolean(can?.(LOG_PRIVILEGE));
   const canDownload = Boolean(can && ARCHIVE_IMAGES_PRIVILEGES.every(can));
   const canSwap = Boolean(can?.(DOCUMENT_EDIT_PRIVILEGE));
   const offers = offersFor(links, { canDownload, canSwap });
@@ -320,8 +350,10 @@ export function ImageLinksPanel({
 
       {rowCount(links, references) > 0 ? (
         <ul
+          ref={list}
+          tabIndex={-1}
           aria-label="Image links"
-          className="flex flex-col divide-y rounded-xl border bg-background"
+          className="flex flex-col divide-y rounded-xl border bg-background outline-none"
         >
           {links.map((link) => (
             <Row
@@ -330,7 +362,17 @@ export function ImageLinksPanel({
               urls={link.url ? [link.url] : []}
               places={link.url ? textsWithAddress(texts, link.url) : []}
             >
-              <LinkState link={link} />
+              <LinkState
+                link={link}
+                onLog={
+                  canReadLog && link.url
+                    ? (opener) => {
+                        logOpener.current = opener;
+                        setLogOf(link.url ?? null);
+                      }
+                    : undefined
+                }
+              />
             </Row>
           ))}
           {references.map((reference) => (
@@ -352,6 +394,22 @@ export function ImageLinksPanel({
         </p>
       ) : null}
       {children}
+      {logOf !== null ? (
+        <DownloadLogDialog
+          postId={postId}
+          url={logOf}
+          reason={failureReason(links.find((one) => one.url === logOf)?.reason)}
+          busy={busy !== null}
+          error={run.error}
+          onRetry={canDownload ? () => onDownload([logOf]) : undefined}
+          onClose={() => setLogOf(null)}
+          returnFocus={() => {
+            // downloaded meanwhile: its button is gone
+            const opener = logOpener.current;
+            (opener?.isConnected ? opener : list.current)?.focus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
