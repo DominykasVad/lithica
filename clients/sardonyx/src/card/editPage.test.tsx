@@ -17,6 +17,8 @@ const ALL = {
   "tags:create": "regular",
 };
 
+const DRAFT = "sardonyx.draft.5.ada";
+
 const RAW = {
   spec: "chara_card_v2",
   spec_version: "2.0",
@@ -54,6 +56,7 @@ function site({
   post = {},
   info = {},
   tagField = "text" as "text" | "clouds",
+  user = "ada",
   answer = (_sent: Sent): { status?: number; body: unknown } | null => null,
 } = {}) {
   if (tagField === "text") {
@@ -63,12 +66,23 @@ function site({
   }
   sessionStorage.setItem(
     "sardonyx.session",
-    JSON.stringify({ user: "ada", token: "f5a2c0de" }),
+    JSON.stringify({ user, token: "f5a2c0de" }),
   );
   const state = {
     post: { version: 3, nsfw: false, ...post } as Record<string, unknown>,
     document: 7,
     raw,
+    /** older versions of the raw card, by number: the others are gone */
+    versions: {} as Record<number, Record<string, unknown>>,
+  };
+  const version = (number: number) => () => {
+    const card = state.versions[number];
+    return card
+      ? { body: { number, data: { spec: "v2", card, lorebooks: [], avatar: null } } }
+      : {
+          status: 404,
+          body: { name: "DocumentNotFoundError", title: "Not found", description: "" },
+        };
   };
   const summary = {
     name: "Mira Vell",
@@ -80,8 +94,8 @@ function site({
   const sent = cardSite({
     info: { config: { ...INFO.config, privileges }, ...info },
     routes: {
-      "GET /user/ada": { body: { name: "ada", rank: "regular" } },
-      "GET /user/ada/settings": {
+      [`GET /user/${user}`]: { body: { name: user, rank: "regular" } },
+      [`GET /user/${user}/settings`]: {
         body: { values: tagField === "text" ? { "sardonyx.tagField": "text" } : {} },
       },
       "GET /post/5": () => ({ body: postBody() }),
@@ -92,6 +106,7 @@ function site({
           data: { spec: "v2", card: state.raw, lorebooks: [], avatar: null },
         },
       }),
+      "GET /post/5/document-version/7": version(7),
       "GET /tags": { body: { total: 0, results: [] } },
       "PUT /post/5": (one: Sent) => {
         const refused = answer(one);
@@ -439,26 +454,45 @@ describe("while editing", () => {
     expect(screen.getByText("Old.")).toBeInTheDocument();
   });
 
-  it("asks before leaving with changes, and before discarding them", async () => {
+  it("leaves without asking, and asks before discarding", async () => {
     site();
     const { router } = renderApp("/posts/5/edit");
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const notes = await field("Creator notes");
     type(notes, "Mine");
-    await userEvent.click(screen.getByRole("link", { name: "Back to card" }));
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(router.state.location.pathname).toBe("/posts/5/edit");
     await userEvent.click(button("Discard changes"));
-    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledTimes(1);
     expect(notes).toHaveValue("Mine");
 
     confirm.mockReturnValue(true);
     await userEvent.click(button("Discard changes"));
     expect(notes).toHaveValue("Made for the contest.");
-    // nothing to lose any more: not asked
+    type(notes, "Mine again");
     await userEvent.click(screen.getByRole("link", { name: "Back to card" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/posts/5"));
-    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(DRAFT)).toContain("Mine again");
+  });
+
+  it("asks before leaving when the draft can't be kept", async () => {
+    site();
+    const { router } = renderApp("/posts/5/edit");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    type(await field("Creator notes"), "Mine");
+    expect(
+      await screen.findByText("Draft can’t be kept in this browser"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Back to card" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe("/posts/5/edit");
+    // nothing to lose any more: not asked
+    type(await field("Creator notes"), "Made for the contest.");
+    await userEvent.click(screen.getByRole("link", { name: "Back to card" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/posts/5"));
+    expect(confirm).toHaveBeenCalledTimes(1);
   });
 
   it("follows the typing in the preview, and shows one or both", async () => {
@@ -531,6 +565,187 @@ describe("while editing", () => {
         },
       },
     });
+  });
+});
+
+describe("a draft", () => {
+  /** The page left with an edit of the notes, as a closed tab leaves it. */
+  async function leaveWith(text: string, path = "/posts/5/edit") {
+    const view = renderApp(path);
+    type(await field("Creator notes"), text);
+    expect(await screen.findByText("Draft kept in this browser")).toBeInTheDocument();
+    view.unmount();
+  }
+  const offered = async () =>
+    expect(await screen.findByText(/^You have unsaved changes from/)).toHaveTextContent(
+      /from \w+ \d+, \d{4}, \d+:\d\d [AP]M\.$/,
+    );
+
+  it("is offered on return, kept until chosen, and saved", async () => {
+    const { sent } = site();
+    await leaveWith("Mine");
+    const stored = localStorage.getItem(DRAFT);
+    const view = renderApp("/posts/5/edit");
+    await offered();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.body).not.toHaveTextContent("Mine");
+    view.unmount();
+    expect(localStorage.getItem(DRAFT)).toBe(stored);
+
+    renderApp("/posts/5/edit");
+    await offered();
+    await userEvent.click(button("Keep editing"));
+    expect(await field("Creator notes")).toHaveValue("Mine");
+    expect(screen.getByText("Draft kept in this browser")).toBeInTheDocument();
+    await userEvent.click(button("Save"));
+    await screen.findByText("Saved as version 8.");
+    expect(puts(sent)).toEqual([
+      [
+        "/modules/cards/post/5",
+        { version: 7, card: withData({ creator_notes: "Mine" }) },
+      ],
+    ]);
+    expect(localStorage.getItem(DRAFT)).toBeNull();
+  });
+
+  it("is discarded on request", async () => {
+    site();
+    await leaveWith("Mine");
+    renderApp("/posts/5/edit");
+    await offered();
+    await userEvent.click(button("Discard them"));
+    expect(await field("Creator notes")).toHaveValue("Made for the contest.");
+    expect(screen.getByText("No changes")).toBeInTheDocument();
+    expect(localStorage.getItem(DRAFT)).toBeNull();
+  });
+
+  it("is stored at once when the page is hidden, and dropped when set back", async () => {
+    site();
+    renderApp("/posts/5/edit");
+    const notes = await field("Creator notes");
+    type(notes, "Mine");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(localStorage.getItem(DRAFT)).toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(localStorage.getItem(DRAFT)).toContain("Mine");
+    expect(screen.getByText("Draft kept in this browser")).toBeInTheDocument();
+    type(notes, "Made for the contest.");
+    expect(localStorage.getItem(DRAFT)).toBeNull();
+
+    type(notes, "Mine too");
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(localStorage.getItem(DRAFT)).toContain("Mine too");
+  });
+
+  it("isn't offered to another account, nor lost by logging in as it", async () => {
+    site();
+    await leaveWith("Mine");
+    const stored = localStorage.getItem(DRAFT);
+    site({ user: "bea" });
+    renderApp("/posts/5/edit");
+    expect(await field("Creator notes")).toHaveValue("Made for the contest.");
+    expect(localStorage.getItem(DRAFT)).toBe(stored);
+  });
+
+  it("follows when the post was saved and the card was not", async () => {
+    const { sent } = site({
+      answer: (one) => (one.path.startsWith("/modules") ? refusal : null),
+    });
+    const view = renderApp("/posts/5/edit?tab=details");
+    type(await field("Name"), "Mira V.");
+    type(await field(/^Source/), "mine");
+    await userEvent.click(button("Save"));
+    await screen.findByText(/^Saved: source\./);
+    expect(JSON.parse(localStorage.getItem(DRAFT) ?? "")).toMatchObject({
+      post: null,
+      document: { version: 7, card: { texts: { name: "Mira V." } } },
+    });
+    view.unmount();
+
+    renderApp("/posts/5/edit?tab=details");
+    await offered();
+    await userEvent.click(button("Keep editing"));
+    expect(await field("Name")).toHaveValue("Mira V.");
+    expect(await field(/^Source/)).toHaveValue("mine");
+    await userEvent.click(button("Save"));
+    await screen.findByRole("alert");
+    expect(puts(sent).map(([path]) => path)).toEqual([
+      "/post/5",
+      "/modules/cards/post/5",
+      "/modules/cards/post/5",
+    ]);
+  });
+
+  it("goes back onto its own version, so that saving is a conflict", async () => {
+    const { sent, state } = site();
+    await leaveWith("Mine");
+    state.versions[7] = state.raw;
+    state.document = 9;
+    state.raw = withData({ description: "Theirs" });
+    renderApp("/posts/5/edit?tab=description");
+    await offered();
+    await userEvent.click(button("Keep editing"));
+    expect(await field("Description")).toHaveValue("Keeper.");
+    await userEvent.click(button("Save"));
+    await screen.findByText("Changed meanwhile by someone else");
+    expect(puts(sent).at(-1)?.[1]).toMatchObject({ version: 7 });
+  });
+
+  it("goes on from the newest version when a draft of an old one is discarded", async () => {
+    const { state } = site();
+    await leaveWith("Mine");
+    state.versions[7] = state.raw;
+    state.document = 9;
+    state.raw = withData({ creator_notes: "Theirs" });
+    renderApp("/posts/5/edit");
+    await offered();
+    await userEvent.click(button("Keep editing"));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Discard changes" }),
+    );
+    await waitFor(async () =>
+      expect(await field("Creator notes")).toHaveValue("Theirs"),
+    );
+    expect(localStorage.getItem(DRAFT)).toBeNull();
+  });
+
+  it("says when the version it was made on is gone", async () => {
+    const { sent, state } = site();
+    await leaveWith("Mine");
+    state.document = 9;
+    state.raw = withData({ description: "Theirs" });
+    renderApp("/posts/5/edit");
+    await offered();
+    await userEvent.click(button("Keep editing"));
+    expect(
+      await screen.findByText(/^The version these changes were made on is gone\./),
+    ).toBeInTheDocument();
+    await userEvent.click(button("Save"));
+    await screen.findByText("Saved as version 10.");
+    expect(puts(sent)[0]?.[1]).toEqual({
+      version: 9,
+      card: withData({ description: "Theirs", creator_notes: "Mine" }),
+    });
+  });
+
+  it("shows nothing of a hidden NSFW card", async () => {
+    site({ post: { nsfw: true }, info: { nsfwHidesNames: true } });
+    const view = renderApp("/posts/5/edit");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Show this post" }),
+    );
+    type(await field("Creator notes"), "Mine");
+    view.unmount();
+    sessionStorage.removeItem("sardonyx.revealedNsfw");
+    renderApp("/posts/5/edit");
+    await offered();
+    expect(document.body).not.toHaveTextContent(/Mira Vell|Ann Marie|Mine/);
   });
 });
 
