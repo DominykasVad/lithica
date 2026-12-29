@@ -45,6 +45,12 @@ interface Setting<T> {
   fromStored(stored: string): T | undefined;
 }
 
+/** The longest text a setting may be: the server refuses a longer one. */
+const MAX_TEXT = 256;
+
+/** Whether the server takes this text as a setting's value; it counts code points. */
+export const fitsSetting = (text: string): boolean => [...text].length <= MAX_TEXT;
+
 function oneOf<T>(values: readonly T[]): (value: unknown) => T | undefined {
   return (value) => values.find((one) => one === value);
 }
@@ -62,6 +68,8 @@ export interface Settings {
   tileSize: TileSize;
   cardText: TextMode;
   tagField: TagFieldMode;
+  /** the macros added to the large editor, a name per line (src/editor/macros.ts) */
+  macros: string;
 }
 export type SettingName = keyof Settings;
 
@@ -103,6 +111,13 @@ export const SETTINGS: { [K in SettingName]: Setting<Settings[K]> } = {
     check: oneOf(TAG_FIELD_MODES),
     fromStored: oneOf(TAG_FIELD_MODES),
   },
+  macros: {
+    name: "sardonyx.macros",
+    default: "",
+    check: (value) =>
+      typeof value === "string" && fitsSetting(value) ? value : undefined,
+    fromStored: (stored) => (fitsSetting(stored) ? stored : undefined),
+  },
 };
 
 const NAMES = Object.keys(SETTINGS) as SettingName[];
@@ -138,6 +153,7 @@ const DEFAULTS: Settings = {
   tileSize: SETTINGS.tileSize.default,
   cardText: SETTINGS.cardText.default,
   tagField: SETTINGS.tagField.default,
+  macros: SETTINGS.macros.default,
 };
 
 function withValue<K extends SettingName>(

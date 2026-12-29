@@ -3,13 +3,14 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { api, basicAuthorization } from "@/api/client";
 import { ApiError, unwrap } from "@/api/errors";
-import { infoQuery } from "@/app/info";
+import { infoQuery, useHasCards } from "@/app/info";
 import { useAuth } from "@/auth/AuthProvider";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MacroDialog } from "@/editor/MacroDialog";
 import { AppTokens } from "./AppTokens";
 import { AccountShareLinks } from "./ShareLinks";
 
@@ -30,7 +31,7 @@ export function passwordRule(regex: string | undefined): RegExp | null {
 }
 
 /**
- * `/account`: changing one's password, and the app tokens. The
+ * `/account`: changing one's password, the macros and the app tokens. The
  * current password is checked first (a request with it, which changes
  * nothing); the new one goes with the account's version, so that a change
  * made meanwhile elsewhere is not overwritten.
@@ -38,6 +39,7 @@ export function passwordRule(regex: string | undefined): RegExp | null {
 export function AccountPage() {
   const auth = useAuth();
   const info = useQuery(infoQuery);
+  const hasCards = useHasCards();
   const [state, setState] = useState<"form" | "busy" | "done">("form");
   const [error, setError] = useState<unknown>(null);
 
@@ -157,6 +159,20 @@ export function AccountPage() {
           </form>
         </CardContent>
       </Card>
+      {hasCards ? (
+        <Card className="mt-6">
+          <CardContent className="flex flex-col items-start gap-3">
+            <h2 className="font-semibold">Macros</h2>
+            <p className="text-muted-foreground text-sm">
+              Your own macros for the large editor of card texts.
+            </p>
+            <MacroDialog
+              label="Edit your macros"
+              className="h-10 border-control-border md:h-8"
+            />
+          </CardContent>
+        </Card>
+      ) : null}
       <Card className="mt-6">
         <CardContent>
           <AppTokens user={user} />
