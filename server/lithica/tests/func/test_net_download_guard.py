@@ -6,10 +6,12 @@ on the loopback interface.
 
 import http.server
 import socket
+import ssl
 import subprocess
 import threading
 import time
 from collections.abc import Callable
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -840,3 +842,188 @@ def test_quiet_download_preserves_generic_failure(network, caplog, error) -> Non
     assert str(quiet.value) == str(default.value) == net.GENERIC_DOWNLOAD_ERROR
     assert quiet.value.extra_fields == default.value.extra_fields
     assert "card-host.example" in caplog.text
+
+
+# the steps a caller may ask for
+
+
+def _steps(url: str, **options: Any) -> list[tuple[str, str, int | None]]:
+    """The steps of a download, however it ends; times are checked here."""
+    steps = net.DownloadSteps()
+    failed = False
+    try:
+        net.download(url, steps=steps, **options)
+    except (net.DownloadError, net.InvalidDownloadUrlError):
+        failed = True
+    found = steps.get()
+    assert all(step.result == "ok" for step in found[:-1])
+    if found:
+        assert failed == (found[-1].result != "ok")
+    times = [step.milliseconds for step in found]
+    if found and found[-1].name == "address":
+        # how long a lookup took would tell whether the name exists
+        assert times.pop() is None
+    known = [time for time in times if time is not None]
+    assert known == sorted(times, key=lambda time: time or 0)
+    return [(step.name, step.result, step.http_status) for step in found]
+
+
+HOP = [("address", "ok", None), ("connection", "ok", None)]
+REFUSED = ("address", "not-allowed", None)
+
+
+def test_steps_of_a_download_with_a_redirect(web, network) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    web.routes["/start"] = (302, {"Location": "/file.png"}, b"moved")
+    web.routes["/file.png"] = (200, {}, b"content")
+    done = [*HOP, ("response", "ok", 200), ("download", "ok", None)]
+    assert _steps("http://public.example/file.png") == done
+    assert _steps("http://public.example/start") == [
+        *HOP,
+        ("response", "ok", 302),
+        *done,
+    ]
+
+
+@pytest.mark.parametrize("after_redirect", [False, True])
+def test_steps_do_not_tell_an_unknown_name_from_a_private_address(
+    web, network, after_redirect
+) -> None:
+    network.hosts.update(
+        {
+            "public.example": [PUBLIC_IP],
+            "internal.example": ["10.0.0.5"],
+            "mixed.example": [PUBLIC_IP, "10.0.0.5"],
+        }
+    )
+    outcomes = []
+    for host in ("nowhere.example", "internal.example", "mixed.example", "10.0.0.5"):
+        url = f"http://{host}/secret"
+        if after_redirect:
+            web.routes["/start"] = (302, {"Location": url}, b"")
+            url = "http://public.example/start"
+        outcomes.append(_steps(url))
+    before = [*HOP, ("response", "ok", 302)] if after_redirect else []
+    assert outcomes == [[*before, REFUSED]] * 4
+
+
+@pytest.mark.parametrize(
+    ("error", "result"),
+    [
+        (TimeoutError("10.0.0.5"), "timed-out"),
+        (ConnectionRefusedError("10.0.0.5"), "no-answer"),
+        (OSError("10.0.0.5"), "no-answer"),
+        (ssl.SSLCertVerificationError("10.0.0.5"), "failed"),
+    ],
+)
+def test_steps_of_a_failed_connection(network, error, result) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    with patch("lithica.func.net.socket.create_connection", side_effect=error):
+        assert _steps("http://public.example/x") == [
+            HOP[0],
+            ("connection", result, None),
+        ]
+
+
+def test_steps_of_a_failed_response(web, network, monkeypatch) -> None:
+    monkeypatch.setattr(net, "DOWNLOAD_TIMEOUT", 0.3)
+    network.hosts["public.example"] = [PUBLIC_IP]
+
+    def slow() -> Reply:
+        time.sleep(0.8)
+        return 200, {}, b""
+
+    def garbage(handler: _Handler) -> None:
+        handler.wfile.write(b"HTTP/1.1 200 OK\r\n" + b"X: y\r\n" * 200 + b"\r\n")
+
+    web.routes.update(
+        {
+            "/slow": slow,
+            "/no-target": (302, {}, b""),
+            "/file": (302, {"Location": "file:///etc/passwd"}, b""),
+            "/ftp": (302, {"Location": "ftp://public.example/x"}, b""),
+        }
+    )
+    web.raw_routes["/silent"] = lambda handler: None
+    web.raw_routes["/garbage"] = garbage
+    base = "http://public.example"
+    for path, last in {
+        "/slow": ("response", "timed-out", None),
+        "/silent": ("response", "no-answer", None),
+        "/garbage": ("response", "failed", None),
+        "/missing": ("response", "http-error", 404),
+        "/no-target": ("response", "http-error", 302),
+        "/file": ("response", "http-error", 302),
+    }.items():
+        assert _steps(base + path) == [*HOP, last], path
+    assert _steps(base + "/ftp") == [*HOP, ("response", "ok", 302), REFUSED]
+
+
+@pytest.mark.parametrize("pages", [1, 2])
+def test_steps_of_too_many_redirects(web, network, pages) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    for page in range(pages):
+        target = f"http://public.example/{(page + 1) % pages}"
+        web.routes[f"/{page}"] = (301, {"Location": target}, b"")
+    steps = _steps("http://public.example/0")
+    assert steps[-1] == ("response", "too-many-redirects", 301)
+    followed = net.MAX_REDIRECTS if pages > 1 else 4
+    assert steps[:-1] == [*HOP, ("response", "ok", 301)] * followed + HOP
+
+
+def test_steps_of_a_failed_transfer(web, network, total_timeout) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    web.routes["/big"] = (200, {}, b"x" * 9)
+    before = [*HOP, ("response", "ok", 200)]
+    assert _steps("http://public.example/big", max_size=8) == [
+        *before,
+        ("download", "too-large", None),
+    ]
+    web.raw_routes["/trickle"] = _trickle(0.05, 600, [])
+    total_timeout(0.5)
+    assert _steps("http://public.example/trickle") == [
+        *before,
+        ("download", "timed-out", None),
+    ]
+
+
+@pytest.mark.parametrize("url", ["http://public.example:x/", "http://10.0.0.5/\xe9"])
+def test_steps_of_a_url_that_cannot_be_requested(network, url) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    assert _steps(url) == [("address", "failed", None)]
+    assert network.connections == []
+
+
+@pytest.mark.parametrize("path", ["/file", "/missing", "/big", "/away"])
+def test_no_steps_once_a_private_address_was_touched(
+    web, network, allow_private, path
+) -> None:
+    network.hosts.update(
+        {"public.example": [PUBLIC_IP], "internal.example": ["10.0.0.5"]}
+    )
+    web.routes.update(
+        {
+            "/file": (200, {}, b"content"),
+            "/big": (200, {}, b"x" * 20),
+            "/in": (302, {"Location": "http://internal.example" + path}, b""),
+            "/away": (302, {"Location": "http://nowhere.example/"}, b""),
+        }
+    )
+    assert _steps("http://internal.example" + path, max_size=10) == []
+    assert _steps("http://public.example/in", max_size=10) == []
+    public = _steps("http://public.example" + path, max_size=10)
+    assert public[:2] == HOP
+
+
+def test_collecting_steps_changes_nothing_else(web, network, caplog) -> None:
+    network.hosts.update(
+        {"public.example": [PUBLIC_IP], "internal.example": ["10.0.0.5"]}
+    )
+    for url in ("http://internal.example/x", "http://public.example/missing"):
+        seen = []
+        for steps in (None, net.DownloadSteps()):
+            caplog.clear()
+            with pytest.raises(net.DownloadError) as excinfo:
+                net.download(url, steps=steps)
+            seen.append((str(excinfo.value), excinfo.value.extra_fields, caplog.text))
+        assert seen[0] == seen[1]
