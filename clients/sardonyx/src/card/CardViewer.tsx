@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   type Card,
   type CardVersion,
+  type ImageLinksAnswer,
   type TypedRelation,
   typedRelationsQuery,
 } from "@/post/queries";
@@ -82,7 +83,7 @@ function normalizeContentUrl(contentUrl: string): string {
  * Version views get an empty map.
  */
 export function buildCardImageMap(
-  card: Card | CardVersion,
+  card: Card | CardVersion | ImageLinksAnswer,
   isVersion = false,
 ): CardImageMap {
   if (isVersion) {

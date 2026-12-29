@@ -6,6 +6,7 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -142,6 +143,16 @@ function useEditor(
   useEffect(() => {
     latest.current = { text, macros, onChange };
   });
+  // the text as the editor has it: any other one was changed outside, and
+  // would be overwritten by the next key. In step with each drawing of the
+  // page, so that what was just typed is never taken for an older text.
+  const own = useRef(text);
+  useLayoutEffect(() => {
+    if (editor && text !== own.current) {
+      own.current = text;
+      editor.setText(text);
+    }
+  }, [editor, text]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: made once, and again only when asked
   useEffect(() => {
     let gone = false;
@@ -152,6 +163,7 @@ function useEditor(
           return;
         }
         const end = latest.current.text.length;
+        own.current = latest.current.text;
         made = createEditor({
           parent: parent.current,
           label: name,
@@ -159,7 +171,10 @@ function useEditor(
           kind,
           selection: selection.current ?? { from: end, to: end },
           macros: () => latest.current.macros,
-          onChange: (typed) => latest.current.onChange(typed),
+          onChange: (typed) => {
+            own.current = typed;
+            latest.current.onChange(typed);
+          },
           onStatus: setStatus,
         });
         setEditor(made);

@@ -322,6 +322,12 @@ export function withAssetsOf(card: Json, newest: Json): Json {
   );
 }
 
+/** The addresses of the card's assets. */
+export const assetUris = (card: Json): string[] =>
+  asList(fieldsOf(card).assets).flatMap((asset) =>
+    isObject(asset) && typeof asset.uri === "string" ? [asset.uri.trim()] : [],
+  );
+
 /** The fields of a card that have a place of their own in the editor, or none. */
 const SHOWN_ELSEWHERE: ReadonlySet<string> = new Set([
   ...TEXT_FIELDS,

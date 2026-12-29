@@ -9,6 +9,7 @@ export type CardAvatar = components["schemas"]["CardAvatar"];
 export type CardImagePost = components["schemas"]["CardImagePost"];
 export type ArchivedLink = components["schemas"]["ArchivedLink"];
 export type ImageReference = components["schemas"]["ImageReference"];
+export type ImageLinksAnswer = components["schemas"]["ImageLinksAnswer"];
 export type DownloadAttempt = components["schemas"]["DownloadAttempt"];
 export type DownloadStep = components["schemas"]["DownloadAttemptStep"];
 export type CardVersion = components["schemas"]["CardVersion"];

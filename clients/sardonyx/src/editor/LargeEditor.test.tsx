@@ -38,6 +38,7 @@ function fakeEditor() {
       redo: note("redo"),
       find,
       insertMacro: note("insertMacro"),
+      setText: note("setText"),
       escape: () => {
         const was = open;
         if (was) {
@@ -63,6 +64,9 @@ function Field({ start = "One two" }: { start?: string }) {
         onBlur={onBlur}
         onChange={(event) => setText(event.target.value)}
       />
+      <button type="button" onClick={() => setText((now) => now.replace("two", "2"))}>
+        Change outside
+      </button>
       <LargeEditor
         {...large}
         name="Scenario"
@@ -108,6 +112,17 @@ describe("opening and closing", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Plain" })).toHaveValue("One two three");
     await waitFor(() => expect(opener()).toHaveFocus());
+  });
+
+  it("takes a text that is changed outside, and never gives back what was typed", async () => {
+    await open();
+    await screen.findByRole("textbox", { name: "Scenario" });
+    act(() => fake.made[0]?.onChange("One two three"));
+    expect(fake.calls.filter(([name]) => name === "setText")).toEqual([]);
+    act(() => screen.getByText("Change outside").click());
+    expect(fake.calls.filter(([name]) => name === "setText")).toEqual([
+      ["setText", "One 2 three"],
+    ]);
   });
 
   it("starts where the cursor was in the field", async () => {
