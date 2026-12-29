@@ -9,6 +9,16 @@ export const FIXED_MACROS: readonly string[] = ["char", "user"];
 /** A macro as it stands in a text. */
 export const macroText = (name: string): string => `{{${name}}}`;
 
+/** What stands before the cursor when a macro is being typed. */
+export const MACRO_START = /\{\{[^{}\n]*$/;
+
+/**
+ * How many characters after the cursor belong to the macro being typed, as
+ * the `}}` that closed itself: a macro put in there takes their place.
+ */
+export const macroRest = (after: string): number =>
+  (/^\w*\}\}|^\}/.exec(after)?.[0] ?? "").length;
+
 /**
  * The name in what was typed. Braces around it are dropped, those inside
  * (`random:{{char}},b`) stay; what can't be stored becomes a space.
