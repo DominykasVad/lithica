@@ -61,6 +61,7 @@ import {
 } from "./drafts";
 import { EditDetails, FIELD } from "./EditDetails";
 import { EditGreetings } from "./EditGreetings";
+import { EditOther } from "./EditOther";
 import {
   type CardDraft,
   cardProblem,
@@ -69,6 +70,7 @@ import {
   NOTE_ROLES,
   type NoteDraft,
   needsV3,
+  otherEdit,
   parseExact,
   type TextField,
   withAssetsOf,
@@ -512,9 +514,27 @@ function Editor({
           </div>
         ),
       },
+      {
+        id: "other",
+        label: "Other data",
+        content: raw ? (
+          <EditOther
+            card={raw}
+            edits={draft.card.other}
+            onChange={(name, value) =>
+              setCard(({ other }) => ({
+                other: new Map(other).set(name, otherEdit(raw, name, value)),
+              }))
+            }
+          />
+        ) : null,
+      },
     );
   }
   const current = tabs.find((one) => one.id === search.tab) ?? tabs[0];
+
+  // the tabs of fields, not of texts beside their preview
+  const plain = current?.id === "details" || current?.id === "other";
 
   const partly = savedPart
     ? `Saved: ${savedPart}. Not saved: the card. What you typed is still here.`
@@ -655,18 +675,14 @@ function Editor({
                           </TabsTrigger>
                         ))}
                       </TabsList>
-                      {current?.id === "details" ? null : (
-                        <TextViewSwitch {...textView} />
-                      )}
+                      {plain ? null : <TextViewSwitch {...textView} />}
                     </div>
                     {raw && isV1Card(raw) && newCard ? (
                       <p role="status" className="pt-2 text-muted-foreground text-xs">
                         This card is saved as V3.
                       </p>
                     ) : null}
-                    {hosts.length > 0 &&
-                    current?.id !== "details" &&
-                    textView.view !== "write" ? (
+                    {hosts.length > 0 && !plain && textView.view !== "write" ? (
                       <div className="border-border border-b py-2.5">
                         <ImagesBar
                           hosts={hosts}

@@ -13,6 +13,7 @@ import {
   cardDraftOf,
   type Greeting,
   type NoteDraft,
+  otherEdit,
   TEXT_FIELDS,
   type TextField,
 } from "./editing";
@@ -48,6 +49,8 @@ interface StoredCard {
   greetings?: StoredGreeting[];
   groupGreetings?: StoredGreeting[];
   note: Partial<NoteDraft>;
+  /** Other data: the names of the fields, and what was typed */
+  other: [string, string][];
 }
 
 export interface StoredDraft {
@@ -86,8 +89,15 @@ function storedCard(card: RawCard, now: CardDraft): StoredCard | null {
   const groupGreetings = storedGreetings(before.groupGreetings, now.groupGreetings);
   const texts = differing(before.texts, now.texts);
   const note = differing(before.note, now.note);
-  return greetings || groupGreetings || !isEmpty(texts) || !isEmpty(note)
-    ? { texts, greetings, groupGreetings, note }
+  const other = [...now.other]
+    .filter(([, { changed }]) => changed)
+    .map(([name, { text }]): [string, string] => [name, text]);
+  return greetings ||
+    groupGreetings ||
+    !isEmpty(texts) ||
+    !isEmpty(note) ||
+    other.length > 0
+    ? { texts, greetings, groupGreetings, note, other }
     : null;
 }
 
@@ -129,6 +139,9 @@ function restoredCard(card: RawCard, stored: StoredCard, sameCard: boolean): Car
     greetings: greetings(read.greetings, stored.greetings),
     groupGreetings: greetings(read.groupGreetings, stored.groupGreetings),
     note: { ...read.note, ...stored.note },
+    other: new Map(
+      stored.other.map(([name, text]) => [name, otherEdit(card, name, text)]),
+    ),
   };
 }
 
@@ -272,6 +285,7 @@ const isStoredDraft = shape({
           depth: optional(isText),
           role: optional(isText),
         }),
+        other: listOf(shape({ 0: isText, 1: isText })),
       }),
     }),
   ),

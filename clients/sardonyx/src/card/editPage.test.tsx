@@ -188,6 +188,7 @@ describe("getting there", () => {
       "Greetings (3)",
       "Examples",
       "Prompts",
+      "Other data",
     ]);
     await user.click(screen.getByRole("link", { name: "Back to card" }));
     await waitFor(() =>
@@ -672,6 +673,64 @@ describe("while editing", () => {
         },
       },
     });
+  });
+});
+
+describe("other data", () => {
+  const section = (name: string) => screen.findByRole("region", { name });
+  const unlock = async (name: string) => {
+    await userEvent.click(
+      within(await section(name)).getByRole("button", { name: "Unlock editing" }),
+    );
+    return within(await section(name)).getByRole("textbox", { name });
+  };
+
+  it("is locked until asked, and again once the tab was left", async () => {
+    const { sent } = site();
+    renderApp("/posts/5/edit?tab=other");
+    const extensions = await section("extensions");
+    expect(extensions).toHaveTextContent('{ "fav": true }');
+    expect(extensions).toHaveTextContent("The Character’s Note is under Prompts.");
+    expect(extensions).toHaveTextContent(
+      "Other programs read this. A wrong value can break the card there.",
+    );
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Text and preview" })).toBeNull();
+    // the pictures' list can't be unlocked
+    expect(within(await section("assets")).queryByRole("button")).toBeNull();
+
+    const input = await unlock("extensions");
+    expect(input).toHaveFocus();
+    type(input, '{"fav": false}');
+    await userEvent.click(screen.getByRole("tab", { name: "Prompts" }));
+    expect(screen.getByRole("group", { name: "Text and preview" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Other data" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(await section("extensions")).toHaveTextContent('{"fav": false}');
+    await userEvent.click(button("Save"));
+    await screen.findByText("Saved as version 8.");
+    expect(puts(sent)[0]?.[1]).toEqual({
+      version: 7,
+      card: withData({ extensions: { fav: false } }),
+    });
+  });
+
+  it("can't be saved while it isn't JSON, and any tab says why", async () => {
+    site();
+    renderApp("/posts/5/edit?tab=other");
+    const input = await unlock("extensions");
+    type(input, '{\n  "fav": yes\n}');
+    const problem = "Line 2, column 10: a value is expected.";
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(problem));
+    expect(input).toBeInvalid();
+    expect(button("Save")).toBeDisabled();
+    await userEvent.click(screen.getByRole("tab", { name: "Details" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(`extensions: ${problem}`);
+    expect(await screen.findByText("Draft kept in this browser")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Other data" }));
+    type(await unlock("extensions"), '{"fav":true}');
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("No changes")).toBeInTheDocument();
   });
 });
 

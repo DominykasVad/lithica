@@ -17,6 +17,7 @@ import {
   type CardDraft,
   editedCard,
   moveGreeting,
+  otherEdit,
   parseExact,
 } from "./editing";
 
@@ -37,6 +38,7 @@ const FIELDS = {
   first_mes: "One",
   alternate_greetings: ["Two", 3, { odd: true }, "Five\r\nlines"],
   group_only_greetings: ["All", null],
+  big: [1],
   extensions: { fav: true, depth_prompt: { prompt: "Calm.", depth: 2, extra: 1 } },
 };
 // as the page reads it: the number stays a JSON.rawJSON object
@@ -119,6 +121,16 @@ describe.each(CARDS)("a draft of a %s card", (_spec, card) => {
       }),
     ],
     ["group-only ones removed", () => ({ groupGreetings: [] })],
+    [
+      "other data, the note with it",
+      ({ note }) => ({
+        note: { ...note, depth: "9" },
+        other: new Map([
+          ["big", otherEdit(card, "big", "[12345678901234567891]")],
+          ["extensions", otherEdit(card, "extensions", '{"fav": false}')],
+        ]),
+      }),
+    ],
     ["the note", ({ note }) => ({ note: { ...note, depth: "9", role: "user" } })],
   ])("sends the same card with %s", async (_name, change) => {
     const base = baseOf(card);
@@ -145,7 +157,7 @@ it("stores what changed and not the card", () => {
     format: 1,
     time: 1000,
     post: null,
-    document: { version: 7, card: { texts: { scenario: "s" }, note: {} } },
+    document: { version: 7, card: { texts: { scenario: "s" }, note: {}, other: [] } },
   });
 });
 
@@ -159,6 +171,17 @@ it("gives every restored greeting a key of its own", async () => {
     (one) => one.key,
   );
   expect(new Set(keys).size).toBe(keys.length);
+});
+
+it("keeps what is typed though it isn't JSON, and not what changes nothing", async () => {
+  const base = baseOf(data);
+  const typed = (name: string, text: string) =>
+    [name, otherEdit(data, name, text)] as const;
+  const draft = edited(base, () => ({
+    other: new Map([typed("extensions", '{"fav": '), typed("big", "[ 1 ]")]),
+  }));
+  const { card } = (await kept(base, draft)).draft;
+  expect([...(card?.other ?? [])]).toEqual([typed("extensions", '{"fav": ')]);
 });
 
 describe("when the card has moved on", () => {
@@ -242,14 +265,24 @@ describe("the storage", () => {
       "a text that is none",
       JSON.stringify({
         ...draft,
-        document: { version: 7, card: { texts: { name: 1 }, note: {} } },
+        document: { version: 7, card: { texts: { name: 1 }, note: {}, other: [] } },
       }),
     ],
     [
       "a greeting that is none",
       JSON.stringify({
         ...draft,
-        document: { version: 7, card: { texts: {}, note: {}, greetings: [null] } },
+        document: {
+          version: 7,
+          card: { texts: {}, note: {}, other: [], greetings: [null] },
+        },
+      }),
+    ],
+    [
+      "other data that is none",
+      JSON.stringify({
+        ...draft,
+        document: { version: 7, card: { texts: {}, note: {}, other: [["a", 1]] } },
       }),
     ],
     ["half a post", JSON.stringify({ ...draft, post: { version: 1, read: {} } })],

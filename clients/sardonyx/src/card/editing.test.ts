@@ -8,7 +8,10 @@ import {
   editedCard,
   moveGreeting,
   needsV3,
+  otherEdit,
+  otherField,
   otherFields,
+  otherNames,
   parseExact,
   TEXT_FIELDS,
   type TextField,
@@ -380,5 +383,142 @@ describe("for the comparison", () => {
       ["avatar", DATA.avatar],
     ]);
     expect(otherFields(V1)).toEqual([["metadata", { tool: "x" }]]);
+  });
+});
+
+describe("other data", () => {
+  const typed = (card: Json, texts: Record<string, string>) => () => ({
+    other: new Map(
+      Object.entries(texts).map(([name, text]) => [name, otherEdit(card, name, text)]),
+    ),
+  });
+  const editOther = (card: Json, texts: Record<string, string>) =>
+    edit(card, typed(card, texts));
+
+  it("lists what has no other place, and a V3 card's source always", () => {
+    expect(otherNames(V2, new Map())).toEqual(["extensions", "x-unknown", "avatar"]);
+    expect(otherNames(V3, new Map())).toEqual([
+      "extensions",
+      "x-unknown",
+      "avatar",
+      "assets",
+      "source",
+    ]);
+  });
+
+  it("changes a field alone, and nothing when only written another way", () => {
+    expect(editOther(V2, { avatar: '{"a": [1, null]}' })).toEqual(
+      withData({ avatar: { a: [1, null] } }),
+    );
+    expect(editOther(V2, { avatar: JSON.stringify(DATA.avatar) })).toBeNull();
+    expect(otherField(V2, "avatar").text).toBe(JSON.stringify(DATA.avatar, null, 2));
+  });
+
+  it("keeps large whole numbers, in what is edited and beside it", () => {
+    const card = parseExact(
+      '{"spec":"chara_card_v2","data":{"name":"x","a":{"id":12345678901234567890}}}',
+    ) as Json;
+    const { text } = otherField(card, "a");
+    expect(text).toContain("12345678901234567890");
+    expect(JSON.stringify(editOther(card, { a: text.replace("}", ',"b":2}') }))).toBe(
+      '{"spec":"chara_card_v2","data":{"name":"x","a":{"id":12345678901234567890,"b":2}}}',
+    );
+  });
+
+  it("takes any name for a field's", () => {
+    const card = JSON.parse(
+      '{"spec":"chara_card_v2","data":{"name":"x","__proto__":1,"constructor":2}}',
+    );
+    const other = new Map(
+      ["__proto__", "constructor"].map((name) => [name, otherEdit(card, name, "3")]),
+    );
+    expect(JSON.stringify(edit(card, () => ({ other })))).toBe(
+      '{"spec":"chara_card_v2","data":{"name":"x","__proto__":3,"constructor":3}}',
+    );
+  });
+
+  it("writes source as a list, one link per line", () => {
+    const v3 = (source?: unknown) => ({
+      ...V3,
+      data: { ...V3.data, ...(source === undefined ? {} : { source }) },
+    });
+    expect(otherField(v3(), "source")).toEqual({ text: "", links: true });
+    expect(editOther(v3(), { source: "\n" })).toBeNull();
+    expect(editOther(v3(), { source: "https://a\n\n https://b\n" })).toEqual(
+      v3(["https://a", " https://b"]),
+    );
+    expect(editOther(v3(["https://a", ""]), { source: "https://a\n" })).toBeNull();
+    expect(editOther(v3(["https://a"]), { source: "" })).toEqual(v3([]));
+    // anything else is JSON like the rest
+    for (const odd of [null, "https://a", ["https://a", 1], ["a\nb"]]) {
+      expect(otherField(v3(odd), "source")).toEqual({
+        text: JSON.stringify(odd, null, 2),
+        links: false,
+      });
+    }
+  });
+
+  it("isn't saved while it isn't JSON, and says why with the field's name", () => {
+    const draft = { ...cardDraftOf(V2), ...typed(V2, { avatar: "{\n  x" })() };
+    expect(editedCard(V2, draft)).not.toBeNull();
+    expect(cardProblem(V2, draft)).toBe(
+      "avatar: Line 2, column 3: a name in double quotes is expected.",
+    );
+  });
+
+  describe("the extensions and the Character's Note", () => {
+    const NOTE = { prompt: "Calm.", depth: 2, extra: 1 };
+    const card = withData({ extensions: { a: 1, depth_prompt: NOTE, b: 2 } });
+    const changes: Record<string, Partial<CardDraft>> = {
+      note: { note: { prompt: "Calm.", depth: "7", role: "system" } },
+      extensions: {
+        other: new Map([["extensions", otherEdit(card, "extensions", '{"a": 5}')]]),
+      },
+    };
+
+    it("are shown apart", () => {
+      expect(JSON.parse(otherField(card, "extensions").text)).toEqual({ a: 1, b: 2 });
+    });
+
+    it.each([
+      ["neither", {}, null],
+      [
+        "the note",
+        { ...changes.note },
+        { a: 1, depth_prompt: { ...NOTE, depth: 7 }, b: 2 },
+      ],
+      ["the extensions", { ...changes.extensions }, { a: 5, depth_prompt: NOTE }],
+      [
+        "both",
+        { ...changes.note, ...changes.extensions },
+        { a: 5, depth_prompt: { ...NOTE, depth: 7 } },
+      ],
+    ])("save %s changed", (_name, change, extensions) => {
+      // as text: the order counts too
+      expect(JSON.stringify(edit(card, () => change))).toBe(
+        JSON.stringify(extensions && withData({ extensions })),
+      );
+    });
+
+    it("put a new note into edited extensions, and none where there is none", () => {
+      expect(editOther(V2, { extensions: "{}" })).toEqual(withData({ extensions: {} }));
+      expect(
+        edit(V2, () => ({
+          ...changes.note,
+          other: new Map([["extensions", otherEdit(V2, "extensions", "{}")]]),
+        })),
+      ).toEqual(
+        withData({ extensions: { depth_prompt: { prompt: "Calm.", depth: 7 } } }),
+      );
+    });
+
+    it("refuse a depth_prompt typed there, and what is no object", () => {
+      expect(otherEdit(card, "extensions", '{"depth_prompt": {}}').problem).toBe(
+        "depth_prompt can\u2019t be set here. The Character\u2019s Note is under Prompts.",
+      );
+      expect(otherEdit(card, "extensions", "[]").problem).toBe(
+        "This has to be an object: { \u2026 }.",
+      );
+    });
   });
 });
