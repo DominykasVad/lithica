@@ -9,134 +9,18 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { type changes, tagNames } from "@/post/edit";
-import { SAFETY_LABELS } from "@/post/PostFields";
 import type { Post } from "@/post/queries";
-import { cardDiffSections, ListDiff, Section } from "@/versions/CardCompare";
 import { CardPicturesKnown } from "@/versions/LinePictures";
-import { TextDiff } from "@/versions/TextDiff";
-import type { Base, RawCard } from "./drafts";
-import { asJson, comparedCard, otherFields, ownTags, withAssetsOf } from "./editing";
-
-type PostChanges = ReturnType<typeof changes>;
-
-/** What a list of tags lost and gained; the site's names ignore case. */
-function TagsSection({
-  title,
-  before,
-  after,
-}: {
-  title: string;
-  before: string[];
-  after: string[];
-}) {
-  const without = (names: string[], others: string[]) => {
-    const known = new Set(others.map((name) => name.toLowerCase()));
-    return names.filter((name) => !known.has(name.toLowerCase()));
-  };
-  return (
-    <Section title={title}>
-      <ListDiff added={without(after, before)} removed={without(before, after)} />
-    </Section>
-  );
-}
-
-const sameNames = (left: string[], right: string[]) => {
-  const key = (names: string[]) =>
-    names
-      .map((name) => name.toLowerCase())
-      .sort()
-      .join("\n");
-  return key(left) === key(right);
-};
-
-/** The post's fields that the edit changes, where the newest has others. */
-function postSections(newest: Post, mine: PostChanges): ReactNode[] {
-  const sections: ReactNode[] = [];
-  const tags = tagNames(newest);
-  if (mine.tags && !sameNames(tags, mine.tags)) {
-    sections.push(
-      <TagsSection key="tags" title="Tags" before={tags} after={mine.tags} />,
-    );
-  }
-  const listed = (value: boolean) => (value ? "Listed" : "Not listed");
-  const safety = newest.safety ?? "safe";
-  const texts: [string, string, string | undefined][] = [
-    [
-      "Safety",
-      SAFETY_LABELS[safety as keyof typeof SAFETY_LABELS] ?? safety,
-      mine.safety && SAFETY_LABELS[mine.safety],
-    ],
-    ["Source", newest.source ?? "", mine.source],
-    [
-      "Listed",
-      listed(newest.listed ?? true),
-      mine.listed === undefined ? undefined : listed(mine.listed),
-    ],
-  ];
-  for (const [title, before, after] of texts) {
-    if (after !== undefined && after !== before) {
-      sections.push(
-        <Section key={`post-${title}`} title={title}>
-          <TextDiff oldText={before} newText={after} />
-        </Section>,
-      );
-    }
-  }
-  return sections;
-}
-
-/** The fields no comparison of versions shows, as JSON. */
-function otherSections(newest: RawCard, mine: RawCard): ReactNode[] {
-  const before = new Map(otherFields(newest));
-  const after = new Map(otherFields(mine));
-  const json = (fields: Map<string, unknown>, name: string) =>
-    fields.has(name) ? asJson(fields.get(name)) : "";
-  return [...new Set([...before.keys(), ...after.keys()])]
-    .map((name) => [name, json(before, name), json(after, name)] as const)
-    .filter(([, old, now]) => old !== now)
-    .map(([name, old, now]) => (
-      <Section key={`other-${name}`} title={name}>
-        <TextDiff oldText={old} newText={now} />
-      </Section>
-    ));
-}
-
-/** What saving mine would change of the newest version. */
-function differences(
-  newest: Base,
-  mine: { card: RawCard | null; post: PostChanges },
-): ReactNode[] {
-  const sections = postSections(newest.post, mine.post);
-  if (mine.card && newest.document) {
-    const theirs = newest.document.card;
-    // as it would be saved
-    const card = withAssetsOf(mine.card, theirs);
-    sections.push(...cardDiffSections(comparedCard(theirs), comparedCard(card)));
-    const [before, after] = [ownTags(theirs), ownTags(card)];
-    if (!sameNames(before, after)) {
-      sections.push(
-        <TagsSection
-          key="own-tags"
-          title="Tags in the original file"
-          before={before}
-          after={after}
-        />,
-      );
-    }
-    sections.push(...otherSections(theirs, card));
-  }
-  return sections;
-}
 
 const BUTTON = "h-auto min-h-10 whitespace-normal md:min-h-8";
 
 /** The site has a newer version than the one edited: how it differs from mine. */
-export function ConflictDialog({
+export function ConflictDialog<Base extends { post: Post }>({
   id,
   attempt,
+  what,
   readNewest,
-  mine,
+  differences,
   saved,
   busy,
   canSave,
@@ -149,9 +33,11 @@ export function ConflictDialog({
   id: number;
   /** counts the conflicts: the newest version is read anew for each */
   attempt: number;
+  /** what is edited: "card" */
+  what: string;
   readNewest(signal: AbortSignal): Promise<Base>;
-  /** what is left to save */
-  mine: { card: RawCard | null; post: PostChanges };
+  /** what saving mine would change of the newest version */
+  differences(newest: Base): ReactNode[];
   /** what of it was saved, and what wasn't */
   saved: string;
   busy: boolean;
@@ -164,7 +50,7 @@ export function ConflictDialog({
   returnFocus(): void;
 }) {
   const newest = useQuery({
-    queryKey: ["edit-card-newest", id, attempt],
+    queryKey: ["edit-newest", id, attempt],
     queryFn: ({ signal }) => readNewest(signal),
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
@@ -179,7 +65,7 @@ export function ConflictDialog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the attempt is what it follows
   useEffect(() => keep.current?.focus(), [attempt]);
 
-  const sections = newest.data && !hidden ? differences(newest.data, mine) : [];
+  const sections = newest.data && !hidden ? differences(newest.data) : [];
   return (
     <Dialog open onOpenChange={() => busy || onKeep()}>
       <DialogContent
@@ -196,7 +82,7 @@ export function ConflictDialog({
       >
         <DialogTitle>Changed meanwhile by someone else</DialogTitle>
         <DialogDescription>
-          {saved} The other version stays in the card&rsquo;s history.
+          {saved} The other version stays in the {what}&rsquo;s history.
         </DialogDescription>
         <section
           aria-label="Differences"

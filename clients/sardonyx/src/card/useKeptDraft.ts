@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Base, type Drafts, dropDraft, keepDraft, storedDraft } from "./drafts";
+import { dropDraft, keepDraft } from "./drafts";
 
 /** A draft is stored once typing rests this long. */
 const REST_MS = 500;
 
-interface State {
+interface State<Base, Drafts> {
   base: Base;
   draft: Drafts;
 }
@@ -14,22 +14,24 @@ interface State {
  * at once when the page is hidden or left (iOS closes tabs without asking).
  * Back at the base, the stored draft goes.
  */
-export function useKeptDraft(
+export function useKeptDraft<Base, Drafts>(
   key: string,
-  { base, draft }: State,
+  { base, draft }: State<Base, Drafts>,
   dirty: boolean,
   /** the editor starts with the draft that is stored */
   restored: boolean,
+  /** the draft to store; the same function each time */
+  storedDraft: (base: Base, draft: Drafts, time: number) => object,
 ): {
   state: "kept" | "refused" | "waiting";
   /** Store it now, if it isn't; false when the browser doesn't take it. */
   store(): boolean;
   /** Store this in place of what the editor holds. */
-  replace(state: State): void;
+  replace(state: State<Base, Drafts>): void;
   /** The edit is saved: forget the draft, and store none any more. */
   finish(): void;
 } {
-  const [last, setLast] = useState<(State & { ok: boolean }) | null>(
+  const [last, setLast] = useState<(State<Base, Drafts> & { ok: boolean }) | null>(
     restored ? { base, draft, ok: true } : null,
   );
   const latest = useRef({ base, draft, dirty, last });
@@ -50,7 +52,7 @@ export function useKeptDraft(
     now.last = { base: now.base, draft: now.draft, ok };
     setLast(now.last);
     return ok;
-  }, [key]);
+  }, [key, storedDraft]);
 
   useEffect(() => {
     latest.current = { base, draft, dirty, last: latest.current.last };

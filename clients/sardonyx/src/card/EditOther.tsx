@@ -1,13 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LargeEditor, useLargeEditor } from "@/editor/LargeEditor";
-import {
-  NOTE_ELSEWHERE,
-  type OtherEdit,
-  otherField,
-  otherNames,
-  READ_ONLY_FIELD,
-} from "./editing";
+import { NOTE_ELSEWHERE, otherField, otherNames, READ_ONLY_FIELD } from "./editing";
+import type { OtherEdit } from "./rawJson";
 
 const BOX =
   "max-h-[60vh] w-full min-w-0 overflow-auto whitespace-pre rounded-md border px-2.5 py-2 font-mono text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -15,14 +10,21 @@ const BOX =
 type OnChange = (name: string, text: string) => void;
 
 /** One field: shown as it is, and edited once unlocked, until the tab is left. */
-function OtherSection({
-  card,
+export function OtherSection({
   name,
+  own,
+  notes,
+  fixed = false,
   edit,
   onChange,
 }: {
-  card: Record<string, unknown>;
   name: string;
+  /** the field as the document fills it; links: one to a line, not JSON */
+  own: { text: string; links: boolean };
+  /** said above the field */
+  notes: string;
+  /** can't be unlocked */
+  fixed?: boolean;
   /** what was typed, if anything */
   edit: OtherEdit | undefined;
   onChange: OnChange;
@@ -35,16 +37,7 @@ function OtherSection({
       area.current?.focus();
     }
   }, [unlocked]);
-  const own = useMemo(() => otherField(card, name), [card, name]);
   const { shown, onBlur, large } = useLargeEditor(edit?.text ?? own.text);
-  const fixed = name === READ_ONLY_FIELD;
-  const notes = [
-    fixed
-      ? "Export finds the file\u2019s pictures by their place in this list."
-      : "Other programs read this. A wrong value can break the card there.",
-    ...(name === "extensions" ? [NOTE_ELSEWHERE] : []),
-    ...(own.links ? ["One link per line."] : []),
-  ];
   const problem = edit?.problem;
   const change = (text: string) => onChange(name, text);
   return (
@@ -77,7 +70,7 @@ function OtherSection({
         )}
       </div>
       <p id={`${id}-notes`} className="text-muted-foreground text-xs">
-        {notes.join(" ")}
+        {notes}
       </p>
       {unlocked ? (
         <textarea
@@ -112,6 +105,39 @@ function OtherSection({
   );
 }
 
+/** A field of the card's own: what is said of it, and how it is written. */
+function CardField({
+  card,
+  name,
+  edit,
+  onChange,
+}: {
+  card: Record<string, unknown>;
+  name: string;
+  edit: OtherEdit | undefined;
+  onChange: OnChange;
+}) {
+  const own = useMemo(() => otherField(card, name), [card, name]);
+  const fixed = name === READ_ONLY_FIELD;
+  const notes = [
+    fixed
+      ? "Export finds the file\u2019s pictures by their place in this list."
+      : "Other programs read this. A wrong value can break the card there.",
+    ...(name === "extensions" ? [NOTE_ELSEWHERE] : []),
+    ...(own.links ? ["One link per line."] : []),
+  ];
+  return (
+    <OtherSection
+      name={name}
+      own={own}
+      notes={notes.join(" ")}
+      fixed={fixed}
+      edit={edit}
+      onChange={onChange}
+    />
+  );
+}
+
 /** The fields of the raw card that no other tab shows, each locked at first. */
 export function EditOther({
   card,
@@ -128,7 +154,7 @@ export function EditOther({
   ) : (
     <div className="flex flex-col gap-6">
       {names.map((name) => (
-        <OtherSection
+        <CardField
           key={name}
           card={card}
           name={name}

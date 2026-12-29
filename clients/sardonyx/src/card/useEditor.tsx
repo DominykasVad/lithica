@@ -1,0 +1,559 @@
+/**
+ * What the editors of `/posts/$id/edit` have in common: a card's and a
+ * lorebook's document, edited together with the post's fields.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Link,
+  Navigate,
+  useBlocker,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
+import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
+import { api } from "@/api/client";
+import { unwrap } from "@/api/errors";
+import { infoQuery, useHasCards } from "@/app/info";
+import { usePrivileges } from "@/app/privileges";
+import { useDocumentTitle } from "@/app/title";
+import { useAuth } from "@/auth/AuthProvider";
+import { ApiErrorMessage } from "@/components/ApiErrorMessage";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  changes,
+  type Draft,
+  draftOf,
+  type EditField,
+  editableFields,
+  listed,
+  savedPost,
+} from "@/post/edit";
+import { isConflict } from "@/post/PostActions";
+import { type Post, postFields } from "@/post/queries";
+import type { EditSearch } from "@/post/search";
+import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
+import { ConflictDialog } from "./ConflictDialog";
+import { draftKey, dropDraft } from "./drafts";
+import { EditorBar, KeptDraft, SaveErrors } from "./EditorBar";
+import type { PostChanges } from "./postDifferences";
+import { editQuery } from "./rawDocument";
+import { useKeptDraft } from "./useKeptDraft";
+
+/** What an edit is made on, and what the fields then hold. */
+export interface EditStart<Base, Drafts> {
+  base: Base;
+  draft: Drafts;
+  /** the base is older than what the site has now */
+  behind: boolean;
+  /** the version the document was edited in is gone: the base is the newest one */
+  gone: boolean;
+}
+
+/** What an editor is opened with. */
+export interface OpenedEditor<Start> {
+  id: number;
+  initial: Start;
+  /** `initial` is a draft that was kept */
+  kept: boolean;
+  /** where the draft is kept */
+  draftKey: string;
+  fields: readonly EditField[];
+  postFieldNames: string;
+  canCreateTags: boolean;
+}
+
+type AnyBase = { post: Post; document: { version: number } | null };
+type DocumentOf<Base extends AnyBase> = NonNullable<Base["document"]>;
+
+/** The edit of a post and its document: its state, keeping it, saving it. */
+export function useEditor<
+  Base extends AnyBase,
+  Drafts extends { post: Draft },
+  Changed extends object,
+>({
+  opened: { id, initial, kept, draftKey: key, fields, postFieldNames },
+  back,
+  read,
+  draftsOf,
+  storedDraft,
+  changedOf,
+  ontoNewest,
+  put,
+  refresh,
+}: {
+  opened: OpenedEditor<EditStart<Base, Drafts>>;
+  /** the search of the post's page, to go back to */
+  back: EditSearch;
+  read(signal?: AbortSignal): Promise<Base>;
+  draftsOf(base: Base): Drafts;
+  /** the same function each time, as `changedOf` */
+  storedDraft: (base: Base, draft: Drafts, time: number) => object;
+  /** the document to save; null when nothing of it changed */
+  changedOf: (base: Base, draft: Drafts) => Changed | null;
+  /** what of the newest version a save over it has to take along */
+  ontoNewest?(changed: Changed, newest: DocumentOf<Base>): Changed;
+  put(changed: Changed, version: number): Promise<{ post?: Post; version?: number }>;
+  /** what else shows the document */
+  refresh(): Promise<unknown>[];
+}) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [base, setBase] = useState(initial.base);
+  const [draft, setDraft] = useState(initial.draft);
+  // what a restored draft was made on, against what the site has
+  const [{ behind, gone }, setPlace] =
+    useState<Pick<EditStart<Base, Drafts>, "behind" | "gone">>(initial);
+  // the post's fields that were saved when the document then was not
+  const [savedPart, setSavedPart] = useState<string | null>(null);
+
+  const postChanges: PostChanges = useMemo(
+    () => changes(base.post, draft.post, fields),
+    [base.post, draft.post, fields],
+  );
+  const changed = useMemo(() => changedOf(base, draft), [changedOf, base, draft]);
+  const postChanged = Object.keys(postChanges).length > 0;
+  const dirty = postChanged || changed !== null;
+
+  const keeping = useKeptDraft(key, { base, draft }, dirty, kept, storedDraft);
+  // the changes are kept in this browser: leaving asks (in the app, and the
+  // tab) only when they can't be; another tab of the editor is not leaving
+  useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      current.pathname !== next.pathname &&
+      !keeping.store() &&
+      !window.confirm("Your changes are not saved. Leave and lose them?"),
+    enableBeforeUnload: () => dirty && !keeping.store(),
+    disabled: !dirty,
+  });
+
+  const save = useMutation({
+    /** `onNewest`: over what the site has now, not over what was read. */
+    mutationFn: async ({ onNewest }: { onNewest: boolean }) => {
+      let on = base;
+      let sent = changed;
+      if (onNewest) {
+        on = await read();
+        if (sent && on.document && ontoNewest) {
+          sent = ontoNewest(sent, on.document as DocumentOf<Base>);
+        }
+      }
+      if (postChanged) {
+        setSavedPart(null);
+        const post = await unwrap(
+          api.PUT("/post/{post_id}", {
+            params: {
+              path: { post_id: String(id) },
+              query: { fields: postFieldNames },
+            },
+            body: { version: on.post.version ?? 0, ...postChanges },
+          }),
+        );
+        savedPost(client, post, postChanges);
+        // saved: if the document now fails, only that is left to send
+        const left = {
+          base: { ...base, post },
+          draft: { ...draft, post: draftOf(post) },
+        };
+        setBase(left.base);
+        setDraft(left.draft);
+        if (sent) {
+          // at once: the page may have been left meanwhile
+          keeping.replace(left);
+        }
+        setSavedPart(listed(Object.keys(postChanges)));
+      }
+      if (!sent || !on.document) {
+        return "Saved.";
+      }
+      const saved = await put(sent, on.document.version);
+      if (saved.post) {
+        savedPost(client, saved.post);
+      }
+      return `Saved as version ${saved.version}.`;
+    },
+    onSuccess: () => {
+      keeping.finish();
+      return Promise.all([
+        client.invalidateQueries({ queryKey: ["post", id] }),
+        client.invalidateQueries({ queryKey: ["posts"] }),
+        ...refresh(),
+      ]);
+    },
+  });
+
+  // the saves that met a newer version, counted while the dialog is open
+  const [conflict, setConflict] = useState<number | null>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const submit = (onNewest: boolean) =>
+    save.mutate(
+      { onNewest },
+      {
+        onError: (error) =>
+          setConflict((now) => (isConflict(error) ? (now ?? 0) + 1 : null)),
+        // not called when the page was left meanwhile
+        onSuccess: (saved) =>
+          navigate({
+            to: "/posts/$id",
+            params: { id: String(id) },
+            search: back,
+            replace: true,
+            ignoreBlocker: true,
+            state: { saved },
+          }),
+      },
+    );
+
+  const discardMine = useMutation({
+    mutationFn: () => read(),
+    onSuccess: (newest) => {
+      setBase(newest);
+      setDraft(draftsOf(newest));
+      setSavedPart(null);
+      setPlace({ behind: false, gone: false });
+      save.reset();
+      setConflict(null);
+    },
+  });
+
+  return {
+    id,
+    back,
+    base,
+    draft,
+    setDraft,
+    gone,
+    changed,
+    postChanges,
+    dirty,
+    busy: save.isPending || discardMine.isPending,
+    savedPart,
+    /** where the unsaved changes are */
+    state: keeping.state,
+    saving: save.isPending,
+    saveError: save.error,
+    discardError: discardMine.error,
+    saveButton: saveButton as RefObject<HTMLButtonElement | null>,
+    submit,
+    discard: () => {
+      if (behind) {
+        // the base is an old version: go on from the newest
+        discardMine.mutate();
+      } else {
+        setDraft(draftsOf(base));
+        setSavedPart(null);
+        save.reset();
+      }
+    },
+    discardMine: () => discardMine.mutate(),
+    conflict,
+    keepEditing: () => {
+      setConflict(null);
+      save.reset();
+      discardMine.reset();
+    },
+    read,
+  };
+}
+
+/** The bar over the editor, and what it says; a conflict opens its dialog. */
+export function EditorTop<Base extends AnyBase>({
+  editor,
+  title,
+  what,
+  problem,
+  differences,
+  children,
+}: {
+  editor: Pick<
+    ReturnType<typeof useEditor<Base, { post: Draft }, object>>,
+    | "id"
+    | "back"
+    | "read"
+    | "gone"
+    | "dirty"
+    | "busy"
+    | "savedPart"
+    | "state"
+    | "saving"
+    | "saveError"
+    | "discardError"
+    | "saveButton"
+    | "submit"
+    | "discard"
+    | "discardMine"
+    | "conflict"
+    | "keepEditing"
+  >;
+  title: string;
+  /** what is edited: "card" */
+  what: string;
+  /** why it can't be saved */
+  problem: ReactNode;
+  /** what saving mine would change of the newest version */
+  differences(newest: Base): ReactNode[];
+  /** what else there is to say in the bar */
+  children?: ReactNode;
+}) {
+  const { id, conflict, dirty, busy, gone } = editor;
+  const canSave = problem === null;
+  const partly = editor.savedPart
+    ? `Saved: ${editor.savedPart}. Not saved: the ${what}. What you typed is still here.`
+    : null;
+  return (
+    <>
+      <EditorBar
+        title={title}
+        state={dirty ? editor.state : null}
+        back={
+          <Link to="/posts/$id" params={{ id: String(id) }} search={editor.back}>
+            Back to {what}
+          </Link>
+        }
+        canDiscard={dirty && !busy}
+        onDiscard={editor.discard}
+        saveButton={editor.saveButton}
+        canSave={dirty && !busy && canSave}
+        saving={editor.saving}
+        onSave={() => editor.submit(false)}
+      >
+        {gone ? (
+          <p role="status" className="w-full text-xs">
+            The version these changes were made on is gone. Saving replaces the same
+            fields of the newest version.
+          </p>
+        ) : null}
+        {problem ? (
+          <div role="alert" className="w-full text-destructive text-xs">
+            {problem}
+          </div>
+        ) : null}
+        {children}
+        {conflict === null ? (
+          <SaveErrors
+            save={editor.saveError}
+            partly={partly}
+            discard={editor.discardError}
+          />
+        ) : null}
+      </EditorBar>
+      {conflict !== null ? (
+        <ConflictDialog
+          id={id}
+          attempt={conflict}
+          what={what}
+          readNewest={editor.read}
+          differences={differences}
+          saved={partly ?? "Nothing was saved. Everything you typed is still here."}
+          busy={busy}
+          canSave={canSave}
+          error={editor.discardError}
+          onSave={() => editor.submit(true)}
+          onKeep={editor.keepEditing}
+          onDiscard={editor.discardMine}
+          returnFocus={() => editor.saveButton.current?.focus()}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export interface EditorTab {
+  id: string;
+  label: string;
+  content: ReactNode;
+}
+
+/** The parts of the document; the open one is in the URL. */
+export function EditorTabs({
+  id,
+  search,
+  what,
+  tabs,
+  current,
+  aside,
+  children,
+}: {
+  id: number;
+  search: EditSearch;
+  what: string;
+  tabs: readonly EditorTab[];
+  current: EditorTab | undefined;
+  /** beside the names of the tabs */
+  aside: ReactNode;
+  /** between the names and the open tab */
+  children?: ReactNode;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Tabs
+      value={current?.id}
+      onValueChange={(tab) =>
+        navigate({
+          to: "/posts/$id/edit",
+          params: { id: String(id) },
+          search: { ...search, tab },
+          replace: true,
+          resetScroll: false,
+        })
+      }
+      className="min-w-0"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b pb-1.5">
+        <TabsList
+          aria-label={`Parts of the ${what}`}
+          className="gap-0.5 border-b-0 p-0"
+        >
+          {tabs.map((one) => (
+            <TabsTrigger
+              key={one.id}
+              value={one.id}
+              className="mb-0 min-h-10 rounded-md border-b-0 px-2.5 font-normal text-foreground text-sm hover:bg-muted data-[state=active]:border-transparent data-[state=active]:bg-accent data-[state=active]:font-semibold data-[state=active]:text-accent-foreground md:h-7 md:min-h-0 md:text-xs"
+            >
+              {one.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {aside}
+      </div>
+      {children}
+      {tabs.map((one) => (
+        <TabsContent key={one.id} value={one.id} className="pt-3 pb-6">
+          {one.content}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+/** The editor once its document is read and a kept draft was offered, or why there is none. */
+export function OpenEditor<
+  Base extends AnyBase,
+  Drafts,
+  Stored extends { time: number },
+>({
+  param,
+  id,
+  what,
+  nameOf,
+  hiddenName,
+  back,
+  read,
+  draftsOf,
+  keptDraft,
+  restored,
+  children,
+}: {
+  param: string;
+  id: number;
+  what: "card" | "lorebook";
+  /** the name of the post's document; undefined when the post has none */
+  nameOf(post: Post): string | null | undefined;
+  hiddenName: string;
+  back: EditSearch;
+  read(fields: string, withDocument: boolean, signal?: AbortSignal): Promise<Base>;
+  draftsOf(base: Base): Drafts;
+  keptDraft(key: string): Stored | null;
+  restored(stored: Stored, now: Base): Promise<EditStart<Base, Drafts>>;
+  children(opened: OpenedEditor<EditStart<Base, Drafts>>): ReactNode;
+}) {
+  const valid = Number.isSafeInteger(id) && id > 0;
+  const info = useQuery(infoQuery);
+  const hasCards = useHasCards();
+  const can = usePrivileges();
+  const fields = editableFields(can);
+  const canEditDocument = can?.(DOCUMENT_EDIT_PRIVILEGE) ?? false;
+  const canEdit = canEditDocument || fields.length > 0;
+  const names = postFields(hasCards);
+  // Once open, the editor stays as it is: a login that ends meanwhile must
+  // not take what was typed with it.
+  const [open, setOpen] = useState<OpenedEditor<EditStart<Base, Drafts>> | null>(null);
+  // the draft kept from before, until it is chosen or discarded
+  const [offer, setOffer] = useState<Stored | null>(null);
+  const { user } = useAuth();
+  const base = useQuery({
+    ...editQuery([what, id, names, canEditDocument], (signal) =>
+      read(names, canEditDocument, signal),
+    ),
+    enabled: valid && hasCards && canEdit && open === null,
+  });
+  useDocumentTitle(valid ? `Edit post ${id}` : null);
+
+  const backLink = (
+    <Link
+      to="/posts/$id"
+      params={{ id: param }}
+      search={back}
+      className="inline-flex min-h-10 items-center self-start text-link underline-offset-4 hover:underline md:min-h-0"
+    >
+      Back to {what}
+    </Link>
+  );
+
+  if (open && offer) {
+    const now = open.initial.base;
+    return (
+      <>
+        <KeptDraft
+          id={id}
+          name={nameOf(now.post)}
+          hiddenName={hiddenName}
+          post={now.post}
+          time={offer.time}
+          onKeep={async () => {
+            setOpen({ ...open, initial: await restored(offer, now), kept: true });
+            setOffer(null);
+          }}
+          onDiscard={() => {
+            dropDraft(open.draftKey);
+            setOffer(null);
+          }}
+        />
+        {backLink}
+      </>
+    );
+  }
+  if (open) {
+    return children(open);
+  }
+  if (
+    !valid ||
+    (info.data && !hasCards) ||
+    (base.data && nameOf(base.data.post) === undefined)
+  ) {
+    return <Navigate to="/posts/$id" params={{ id: param }} search={back} replace />;
+  }
+  if (can && base.data) {
+    // the account it is opened as, also when the login ends meanwhile
+    const key = draftKey(id, user);
+    setOffer(keptDraft(key));
+    setOpen({
+      id,
+      initial: {
+        base: base.data,
+        draft: draftsOf(base.data),
+        behind: false,
+        gone: false,
+      },
+      kept: false,
+      draftKey: key,
+      fields,
+      postFieldNames: names,
+      canCreateTags: can("tags:create"),
+    });
+  }
+  return (
+    <>
+      {info.isError || base.isError ? (
+        <ApiErrorMessage error={info.error ?? base.error} />
+      ) : can && !canEdit ? (
+        <p>Your rank can&rsquo;t change anything on this {what}.</p>
+      ) : (
+        <p className="text-muted-foreground">Loading the {what}…</p>
+      )}
+      {backLink}
+    </>
+  );
+}
+
+/** Where the editor is: the list and the place in it, and the tab. */
+export const useEditSearch = () => useSearch({ from: "/posts/$id/edit" });

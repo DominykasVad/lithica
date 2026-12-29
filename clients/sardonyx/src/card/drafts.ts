@@ -210,7 +210,7 @@ export const draftKey = (id: number, user: string | null) =>
   user === null ? `sardonyx.draft.${id}` : `sardonyx.draft.${id}.${user}`;
 
 /** Store the draft; false when the browser refuses or has no room for it. */
-export function keepDraft(key: string, draft: StoredDraft): boolean {
+export function keepDraft(key: string, draft: object): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(draft));
     return true;
