@@ -40,7 +40,8 @@ function AvatarBox({
   );
 }
 
-function ListDiff({ added, removed }: { added: string[]; removed: string[] }) {
+/** What was added to and removed from a list of names. */
+export function ListDiff({ added, removed }: { added: string[]; removed: string[] }) {
   return (
     <ul className="flex flex-col gap-1 rounded-xl border bg-background p-2 font-mono text-sm">
       {removed.map((item) => (
@@ -74,7 +75,14 @@ function ListDiff({ added, removed }: { added: string[]; removed: string[] }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** One part of a comparison under its name. */
+export function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="font-semibold text-xl">{title}</h2>
@@ -108,11 +116,12 @@ function greetingSections(
   return sections;
 }
 
-function cardDiffSections(
+/** What differs between two cards, a section for each field; the versions name their pictures. */
+export function cardDiffSections(
   oldCard: CardVersion,
   newCard: CardVersion,
-  left: number,
-  right: number,
+  left = 0,
+  right = 0,
 ): React.ReactNode[] {
   const sections: React.ReactNode[] = [];
 

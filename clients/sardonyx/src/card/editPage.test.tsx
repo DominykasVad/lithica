@@ -58,6 +58,8 @@ function site({
   tagField = "text" as "text" | "clouds",
   user = "ada",
   answer = (_sent: Sent): { status?: number; body: unknown } | null => null,
+  /** in place of the document */
+  documentAnswer = (): { status?: number; body: unknown } | null => null,
 } = {}) {
   if (tagField === "text") {
     localStorage.setItem("sardonyx.tagField", "text");
@@ -99,13 +101,14 @@ function site({
         body: { values: tagField === "text" ? { "sardonyx.tagField": "text" } : {} },
       },
       "GET /post/5": () => ({ body: postBody() }),
-      "GET /post/5/document": () => ({
-        body: {
-          kind: "card",
-          version: state.document,
-          data: { spec: "v2", card: state.raw, lorebooks: [], avatar: null },
+      "GET /post/5/document": () =>
+        documentAnswer() ?? {
+          body: {
+            kind: "card",
+            version: state.document,
+            data: { spec: "v2", card: state.raw, lorebooks: [], avatar: null },
+          },
         },
-      }),
       "GET /post/5/document-version/7": version(7),
       "GET /tags": { body: { total: 0, results: [] } },
       "PUT /post/5": (one: Sent) => {
@@ -372,32 +375,67 @@ describe("saving", () => {
 });
 
 describe("a conflict", () => {
-  it("in the post: saves mine on top, only the fields I changed", async () => {
+  const dialog = () =>
+    screen.findByRole("dialog", { name: "Changed meanwhile by someone else" });
+  const difference = async (title: string) => {
+    const heading = await within(await dialog()).findByRole("heading", { name: title });
+    return heading.closest("section");
+  };
+  const differences = async () =>
+    within(await dialog())
+      .getAllByRole("heading", { level: 2 })
+      .map((one) => one.textContent)
+      .slice(1);
+
+  it("in the post: shows what differs, saves only the fields I changed", async () => {
     const { sent, state } = site();
     renderApp("/posts/5/edit?tab=details");
     type(await field(/^Source/), "mine");
-    state.post = { ...state.post, version: 4, safety: "safe" };
+    type(await field(/^Tags/), "Coastal lighthouse");
+    state.post = { ...state.post, version: 4, safety: "safe", source: "theirs" };
     await userEvent.click(button("Save"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Everything you typed is still here.",
+    expect(await dialog()).toHaveTextContent(
+      "Nothing was saved. Everything you typed is still here.",
     );
-    expect(await field(/^Source/)).toHaveValue("mine");
+    expect(await difference("Source")).toHaveTextContent("removed theirs+added mine");
+    expect(await difference("Tags")).toHaveTextContent(
+      "removed mira_vell\u2212removed a:b+added lighthouse",
+    );
+    // the safety is theirs, and stays so
+    expect(await differences()).toEqual(["Tags", "Source"]);
+    expect(button("Keep editing")).toHaveFocus();
     await userEvent.click(button("Save mine as the newest version"));
     await screen.findByText("Saved.");
-    expect(puts(sent).at(-1)).toEqual(["/post/5", { version: 4, source: "mine" }]);
+    expect(puts(sent).at(-1)).toEqual([
+      "/post/5",
+      { version: 4, source: "mine", tags: ["Coastal", "lighthouse"] },
+    ]);
   });
 
-  it("in the card: saves my whole card with the newest assets", async () => {
+  it("in the card: shows what differs, saves mine with the newest assets", async () => {
     const { sent, state } = site();
     renderApp("/posts/5/edit?tab=details");
     type(await field("Name"), "Mine");
     type(await field(/^Source/), "mine");
     state.document = 9;
-    state.raw = withData({ description: "Theirs", assets: [{ type: "new" }] });
+    state.raw = withData({
+      description: "Theirs",
+      alternate_greetings: ["Two"],
+      extensions: { fav: false },
+      assets: [{ type: "new" }],
+    });
     await userEvent.click(button("Save"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Saved: source. Not saved: the card.",
+    expect(await dialog()).toHaveTextContent("Saved: source. Not saved: the card.");
+    expect(await difference("Description")).toHaveTextContent(
+      "removed Theirs+added Keeper.",
     );
+    expect(await differences()).toEqual([
+      "Name",
+      "Description",
+      "Greeting #3 (added)",
+      "extensions",
+    ]);
+    expect(await difference("extensions")).toHaveTextContent('added "fav": true');
     await userEvent.click(button("Save mine as the newest version"));
     await screen.findByText("Saved as version 10.");
     expect(puts(sent).slice(2)).toEqual([
@@ -408,6 +446,73 @@ describe("a conflict", () => {
     ]);
   });
 
+  it("goes back to editing, and is there again at the next save", async () => {
+    const { sent, state } = site();
+    renderApp("/posts/5/edit");
+    type(await field("Creator notes"), "Mine");
+    state.document = 9;
+    state.raw = withData({ creator_notes: "Theirs" });
+    await userEvent.click(button("Save"));
+    await difference("Creator notes");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await field("Creator notes")).toHaveValue("Mine");
+    expect(button("Save")).toHaveFocus();
+    expect(puts(sent)).toHaveLength(1);
+    await userEvent.click(button("Save"));
+    await difference("Creator notes");
+    await userEvent.click(button("Keep editing"));
+    expect(await field("Creator notes")).toHaveValue("Mine");
+  });
+
+  it("is shown anew when the site changed once more", async () => {
+    const { state } = site({
+      answer: (one) => {
+        if ((one.body as { version: number }).version === 9) {
+          state.document = 10;
+          state.raw = withData({ creator_notes: "Theirs again" });
+        }
+        return null;
+      },
+    });
+    renderApp("/posts/5/edit");
+    type(await field("Creator notes"), "Mine");
+    state.document = 9;
+    state.raw = withData({ creator_notes: "Theirs" });
+    await userEvent.click(button("Save"));
+    await difference("Creator notes");
+    await userEvent.click(button("Save mine as the newest version"));
+    await waitFor(async () =>
+      expect(await difference("Creator notes")).toHaveTextContent(
+        "removed Theirs again+added Mine",
+      ),
+    );
+    expect(button("Keep editing")).toHaveFocus();
+    await userEvent.click(button("Save mine as the newest version"));
+    expect(await screen.findByText("Saved as version 11.")).toBeInTheDocument();
+  });
+
+  it("offers only to go on editing when the newest can't be read", async () => {
+    let broken = false;
+    const { state } = site({
+      answer: () => {
+        broken = true;
+        return null;
+      },
+      documentAnswer: () => (broken ? refusal : null),
+    });
+    renderApp("/posts/5/edit");
+    type(await field("Creator notes"), "Mine");
+    state.document = 9;
+    await userEvent.click(button("Save"));
+    expect(await within(await dialog()).findByRole("alert")).toHaveTextContent("No.");
+    expect(
+      within(await dialog())
+        .getAllByRole("button")
+        .map((one) => one.textContent),
+    ).toEqual(["Keep editing"]);
+  });
+
   it("discards mine for the newest", async () => {
     const { sent, state } = site();
     renderApp("/posts/5/edit");
@@ -415,13 +520,15 @@ describe("a conflict", () => {
     state.document = 9;
     state.raw = withData({ creator_notes: "Theirs" });
     await userEvent.click(button("Save"));
-    await userEvent.click(await screen.findByRole("button", { name: "Discard mine" }));
+    await difference("Creator notes");
+    await userEvent.click(button("Discard mine"));
     await waitFor(async () =>
       expect(await field("Creator notes")).toHaveValue("Theirs"),
     );
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("No changes")).toBeInTheDocument();
     expect(puts(sent)).toHaveLength(1);
+    expect(localStorage.getItem(DRAFT)).toBeNull();
   });
 });
 

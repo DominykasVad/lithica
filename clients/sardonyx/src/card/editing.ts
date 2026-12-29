@@ -6,6 +6,8 @@
  * whatever it holds (or left missing).
  */
 
+import type { CardVersion } from "@/post/queries";
+
 type Json = Record<string, unknown>;
 
 /** The texts of a card edited as they are, by their names in the card. */
@@ -280,6 +282,83 @@ export function withAssetsOf(card: Json, newest: Json): Json {
     false,
   );
 }
+
+/** The fields of a card that have a place of their own in the editor, or none. */
+const SHOWN_ELSEWHERE: ReadonlySet<string> = new Set([
+  ...TEXT_FIELDS,
+  "first_mes",
+  "alternate_greetings",
+  "group_only_greetings",
+  // the card's own tags: read-only, beside the post's
+  "tags",
+  // linked, never in the card: the server refuses it
+  "character_book",
+]);
+
+/** The card's fields that no other part of the editor shows, in the card's order. */
+export function otherFields(card: Json): [string, unknown][] {
+  return Object.entries(fieldsOf(card))
+    .filter(([name]) => !SHOWN_ELSEWHERE.has(name))
+    .map(([name, value]) => [name, name === "extensions" ? withoutNote(value) : value]);
+}
+
+/** The extensions without the Character's Note, which has its own fields. */
+function withoutNote(extensions: unknown): unknown {
+  if (!isObject(extensions)) {
+    return extensions;
+  }
+  const { depth_prompt: _note, ...others } = extensions;
+  return others;
+}
+
+/** A value as it is shown and edited: JSON, two spaces. */
+export const asJson = (value: unknown): string => JSON.stringify(value, null, 2) ?? "";
+
+/**
+ * A raw card in the shape the comparison reads. Both sides of a comparison
+ * go through here, so nothing but the cards can differ.
+ */
+export function comparedCard(card: Json): CardVersion {
+  const fields = fieldsOf(card);
+  const text = (name: string) => shown(fields[name]);
+  const texts = (name: string) => asList(fields[name]).map((one) => shown(one));
+  const extensions = isObject(fields.extensions) ? fields.extensions : {};
+  const note = noteDraftOf(fields);
+  return {
+    spec: isV1Card(card)
+      ? "v1"
+      : String(card.spec).replace(/^chara_card_(?=v\d+$)/, ""),
+    name: text("name"),
+    nickname: text("nickname"),
+    creator: text("creator"),
+    characterVersion: text("character_version"),
+    creatorNotes: text("creator_notes"),
+    description: text("description"),
+    personality: text("personality"),
+    scenario: text("scenario"),
+    firstMessage: text("first_mes"),
+    alternateGreetings: texts("alternate_greetings"),
+    groupOnlyGreetings: texts("group_only_greetings"),
+    exampleMessages: text("mes_example"),
+    systemPrompt: text("system_prompt"),
+    postHistoryInstructions: text("post_history_instructions"),
+    characterNote:
+      extensions.depth_prompt === undefined
+        ? null
+        : {
+            prompt: note.prompt,
+            depth: Number(note.depth),
+            // any text: it is only shown
+            role: (note.role || "unknown") as (typeof NOTE_ROLES)[number],
+          },
+  };
+}
+
+/** The tags in the card itself, as texts. */
+export const ownTags = (card: Json): string[] =>
+  asList(fieldsOf(card).tags).map((tag) =>
+    typeof tag === "string" ? tag : asJson(tag),
+  );
 
 /** Why an edited card can't be saved, or null. */
 export function cardProblem(card: Json, draft: CardDraft): string | null {

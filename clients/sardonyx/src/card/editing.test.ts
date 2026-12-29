@@ -4,9 +4,11 @@ import {
   type CardDraft,
   cardDraftOf,
   cardProblem,
+  comparedCard,
   editedCard,
   moveGreeting,
   needsV3,
+  otherFields,
   parseExact,
   TEXT_FIELDS,
   type TextField,
@@ -349,4 +351,34 @@ it("takes the newest assets, or their absence", () => {
 it("keeps whole numbers JavaScript can't hold to the digit", () => {
   const source = '{"id":12345678901234567890,"small":4,"part":0.5}';
   expect(JSON.stringify(parseExact(source))).toBe(source);
+});
+
+describe("for the comparison", () => {
+  it("reads what the fields show, and the note", () => {
+    const card = withData({
+      description: "a\r\nb",
+      scenario: 1,
+      extensions: { depth_prompt: { prompt: "Calm.", depth: 2 } },
+    });
+    expect(comparedCard(card)).toMatchObject({
+      spec: "v2",
+      description: "a\nb",
+      scenario: "",
+      firstMessage: "One",
+      alternateGreetings: ["Two", "Three"],
+      groupOnlyGreetings: [],
+      characterNote: { prompt: "Calm.", depth: 2, role: "system" },
+    });
+    expect(comparedCard(V1)).toMatchObject({ spec: "v1", characterNote: null });
+  });
+
+  it("leaves the fields that have no place in it to the others, in order", () => {
+    const extensions = { depth_prompt: { prompt: "x" }, fav: true };
+    expect(otherFields(withData({ extensions, character_book: {} }))).toEqual([
+      ["extensions", { fav: true }],
+      ["x-unknown", DATA["x-unknown"]],
+      ["avatar", DATA.avatar],
+    ]);
+    expect(otherFields(V1)).toEqual([["metadata", { tool: "x" }]]);
+  });
 });

@@ -14,7 +14,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useId, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { asApiError, unwrap } from "@/api/errors";
 import { infoQuery, useHasCards } from "@/app/info";
@@ -29,7 +29,6 @@ import { useDocumentTitle } from "@/app/title";
 import { useAuth } from "@/auth/AuthProvider";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Select } from "@/components/Select";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -48,6 +47,7 @@ import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
 import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
 import { buildCardImageMap } from "./CardViewer";
+import { ConflictDialog } from "./ConflictDialog";
 import {
   type Base,
   draftKey,
@@ -369,10 +369,15 @@ function Editor({
     },
   });
 
+  // the saves that met a newer version, counted while the dialog is open
+  const [conflict, setConflict] = useState<number | null>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const submit = (onNewest: boolean) =>
     save.mutate(
       { onNewest },
       {
+        onError: (error) =>
+          setConflict((now) => (isConflict(error) ? (now ?? 0) + 1 : null)),
         // not called when the page was left meanwhile
         onSuccess: (saved) =>
           navigate({
@@ -391,6 +396,7 @@ function Editor({
     onSuccess: (newest) => {
       start(newest);
       save.reset();
+      setConflict(null);
     },
   });
 
@@ -555,6 +561,7 @@ function Editor({
             Discard changes
           </Button>
           <Button
+            ref={saveButton}
             type="button"
             className={BAR_BUTTON}
             disabled={!dirty || busy || problem !== null}
@@ -575,51 +582,41 @@ function Editor({
           </p>
         ) : null}
         {/* in the bar, so that it is seen wherever the page is scrolled to */}
-        {save.isError || discardMine.isError ? (
+        {conflict === null && (save.isError || discardMine.isError) ? (
           <div className="flex max-h-[50vh] w-full flex-col gap-2 overflow-auto">
             {save.isError ? (
-              isConflict(save.error) ? (
-                <Alert variant="destructive">
-                  <AlertTitle>Changed meanwhile by someone else</AlertTitle>
-                  <AlertDescription className="flex flex-col items-start gap-2">
-                    <span>
-                      {partly ??
-                        "Nothing was saved. Everything you typed is still here."}{" "}
-                      The other version stays in the card&rsquo;s history.
-                    </span>
-                    <span className="flex flex-wrap gap-1.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className={`${BAR_BUTTON} h-auto min-h-10 whitespace-normal md:min-h-7`}
-                        disabled={busy || problem !== null}
-                        onClick={() => submit(true)}
-                      >
-                        Save mine as the newest version
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className={BAR_BUTTON}
-                        disabled={busy}
-                        onClick={() => discardMine.mutate()}
-                      >
-                        Discard mine
-                      </Button>
-                    </span>
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <>
-                  <ApiErrorMessage error={save.error} />
-                  {partly ? <p>{partly}</p> : null}
-                </>
-              )
+              <>
+                <ApiErrorMessage error={save.error} />
+                {partly ? <p>{partly}</p> : null}
+              </>
             ) : null}
             {discardMine.isError ? <ApiErrorMessage error={discardMine.error} /> : null}
           </div>
         ) : null}
       </div>
+
+      {conflict !== null ? (
+        <ConflictDialog
+          id={id}
+          attempt={conflict}
+          readNewest={(signal) =>
+            readBase(client, id, postFieldNames, raw !== null, signal)
+          }
+          mine={{ card: newCard, post: postChanges }}
+          saved={partly ?? "Nothing was saved. Everything you typed is still here."}
+          busy={busy}
+          canSave={problem === null}
+          error={discardMine.error}
+          onSave={() => submit(true)}
+          onKeep={() => {
+            setConflict(null);
+            save.reset();
+            discardMine.reset();
+          }}
+          onDiscard={() => discardMine.mutate()}
+          returnFocus={() => saveButton.current?.focus()}
+        />
+      ) : null}
 
       {hidden ? (
         <HiddenText onReveal={reveal} />
