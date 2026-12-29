@@ -295,7 +295,7 @@ describe("the Character's Note", () => {
 
 describe("when V2 becomes V3", () => {
   const groupGreeting = (value: string) => () => ({
-    groupGreetings: [{ key: 9, text: value, raw: undefined, added: true }],
+    groupGreetings: [{ key: 9, text: value, raw: undefined, place: null, added: true }],
   });
 
   it("does with a nickname or a group-only greeting that wasn't there", () => {

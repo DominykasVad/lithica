@@ -40,6 +40,8 @@ export interface Greeting {
   text: string;
   /** the card's own value; undefined for one added here, or not in the card */
   raw: unknown;
+  /** its place in the card's own list; null for one that isn't in it */
+  place: number | null;
   /** added here: left empty, it isn't saved */
   added: boolean;
 }
@@ -165,10 +167,11 @@ function noteDraftOf(fields: Json): NoteDraft {
 export function cardDraftOf(card: Json): CardDraft {
   const fields = fieldsOf(card);
   let key = 0;
-  const greeting = (raw: unknown): Greeting => ({
+  const greeting = (raw: unknown, place: number): Greeting => ({
     key: key++,
     text: shown(raw),
     raw,
+    place,
     added: false,
   });
   return {
@@ -294,7 +297,7 @@ export function cardProblem(card: Json, draft: CardDraft): string | null {
 
 /** The greetings with a new, empty one at the end. */
 export function addGreeting(greetings: readonly Greeting[], key: number): Greeting[] {
-  return [...greetings, { key, text: "", raw: undefined, added: true }];
+  return [...greetings, { key, text: "", raw: undefined, place: null, added: true }];
 }
 
 /** The greetings with the one at `from` a place up (-1) or down (1). */
