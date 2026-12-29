@@ -987,7 +987,7 @@ def test_steps_of_a_failed_transfer(web, network, total_timeout) -> None:
     ]
 
 
-@pytest.mark.parametrize("url", ["http://public.example:x/", "http://10.0.0.5/\xe9"])
+@pytest.mark.parametrize("url", ["http://public.example:x/", "http://10.0.0.5/a\nb"])
 def test_steps_of_a_url_that_cannot_be_requested(network, url) -> None:
     network.hosts["public.example"] = [PUBLIC_IP]
     assert _steps(url) == [("address", "failed", None)]
@@ -1027,3 +1027,161 @@ def test_collecting_steps_changes_nothing_else(web, network, caplog) -> None:
                 net.download(url, steps=steps)
             seen.append((str(excinfo.value), excinfo.value.extra_fields, caplog.text))
         assert seen[0] == seen[1]
+
+
+# encoding of spaces and non-ASCII characters in path and query
+
+
+@pytest.mark.parametrize(
+    ("url", "expected_path"),
+    [
+        pytest.param(
+            "http://public.example/a b.png",
+            "/a%20b.png",
+            id="space",
+        ),
+        pytest.param(
+            "http://public.example/ą.png",
+            "/%C4%85.png",
+            id="non-ascii",
+        ),
+        pytest.param(
+            "http://public.example/file.png?q=a b&letter=ą",
+            "/file.png?q=a%20b&letter=%C4%85",
+            id="query",
+        ),
+        pytest.param(
+            "http://public.example/a%20b/%C4%85/ą%2Fc d.png",
+            "/a%20b/%C4%85/%C4%85%2Fc%20d.png",
+            id="mixed-encoded-and-unencoded",
+        ),
+        pytest.param(
+            "http://public.example/100% ą.png",
+            "/100%%20%C4%85.png",
+            id="stray-percent",
+        ),
+        pytest.param(
+            "http://public.example/[a b]/ą[1].png",
+            "/[a%20b]/%C4%85[1].png",
+            id="brackets",
+        ),
+        pytest.param(
+            "http://public.example/plain/file.png?a=1&b=2",
+            "/plain/file.png?a=1&b=2",
+            id="plain",
+        ),
+    ],
+)
+def test_path_and_query_encoding(
+    web: _WebServer, network: Any, url: str, expected_path: str
+) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    referers: list[str | None] = []
+
+    def respond(handler: _Handler) -> None:
+        referers.append(handler.headers.get("Referer"))
+        handler.send_response(200)
+        handler.send_header("Content-Length", "7")
+        handler.end_headers()
+        handler.wfile.write(b"content")
+
+    web.raw_routes[expected_path] = respond
+    content = net.download(url)
+    try:
+        assert content == b"content"
+    finally:
+        content.delete()
+    assert web.requests == [("public.example", expected_path)]
+    assert referers == [f"http://public.example{expected_path}"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://public.example/a\nb.png",
+        "http://public.example/a\rb.png",
+        "http://public.example/a\tb.png",
+        "http://public.example/a\x00b.png",
+        "http://public.example/a b\ną.png",
+        "http://public.example/file.png?q=ą\tb",
+    ],
+)
+def test_control_characters_stay_refused(network: Any, url: str) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    assert _steps(url) == [("address", "failed", None)]
+    assert network.connections == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/",
+        "http://127.0.0.1/ą.png",
+        "http://internal.example/",
+        "http://internal.example/ą.png",
+        "http://127\u30020\u30020\u30021/",
+        "http://127\u30020\u30020\u30021/ą.png",
+        "http://\uff11\uff12\uff17.\uff10.\uff10.\uff11/",
+        "http://\uff11\uff12\uff17.\uff10.\uff10.\uff11/ą.png",
+    ],
+)
+def test_private_and_fullwidth_hosts_stay_refused(network: Any, url: str) -> None:
+    network.hosts["internal.example"] = ["10.0.0.5"]
+    with pytest.raises(net.DownloadError) as excinfo:
+        net.download(url)
+    _assert_generic_error(excinfo)
+    assert excinfo.value.extra_fields == {"URL": url}
+    assert network.connections == []
+
+
+@pytest.mark.parametrize(
+    ("location", "expected_path"),
+    [
+        (b"/a b.png", "/a%20b.png"),
+        (b"/\xc4\x85.png", "/%C4%85.png"),
+    ],
+)
+def test_redirect_to_space_or_non_ascii_path(
+    web: _WebServer, network: Any, location: bytes, expected_path: str
+) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+
+    def redirect(handler: _Handler) -> None:
+        handler.wfile.write(
+            b"HTTP/1.1 302 Found\r\n"
+            b"Location: " + location + b"\r\n"
+            b"Content-Length: 0\r\n\r\n"
+        )
+
+    web.raw_routes["/start"] = redirect
+    web.routes[expected_path] = (200, {}, b"content")
+    content = net.download("http://public.example/start")
+    try:
+        assert content == b"content"
+    finally:
+        content.delete()
+    assert web.requests == [
+        ("public.example", "/start"),
+        ("public.example", expected_path),
+    ]
+
+
+def test_errors_and_video_downloader_keep_original_url(
+    web: _WebServer, network: Any
+) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    url = "http://public.example/a ą.png"
+    with pytest.raises(net.DownloadError) as excinfo:
+        net.download(url)
+    assert excinfo.value.extra_fields == {"URL": url}
+    assert web.requests == [("public.example", "/a%20%C4%85.png")]
+
+    web.routes["/a%20%C4%85.png"] = (200, {}, b"video")
+    with patch("subprocess.run") as run:
+        run.return_value = _yt_dlp_result(url + "\n")
+        content = net.download(url, True)
+    try:
+        assert content == b"video"
+    finally:
+        content.delete()
+    assert run.call_args[0][0][-1] == url

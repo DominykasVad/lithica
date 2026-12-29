@@ -686,3 +686,61 @@ def test_identical_document_file_replace_can_trigger_automatic_archiving(
     assert _answer(client, user, post_id)["archiveQueued"]
     assert jobs.work_once()
     assert len(web.requests) == 1
+
+
+def test_archive_and_swap_unencoded_address_in_card(client, user, web, network) -> None:
+    network.hosts["public.example"] = [PUBLIC_IP]
+    non_ascii_url = "http://public.example/ą.png"
+    space_url = "http://public.example/a b.png"
+    web.routes["/%C4%85.png"] = (200, {}, cards.picture(71))
+    web.routes["/a%20b.png"] = (200, {}, cards.picture(72))
+
+    raw = cards.v3_card(first_mes=f'![one]({non_ascii_url}) <img src="{space_url}">')
+    post_id = ok(create(client, user, raw))["post"]["id"]
+    assert [link["url"] for link in _answer(client, user, post_id)["links"]] == [
+        non_ascii_url,
+        space_url,
+    ]
+    assert _queue(client, user, post_id) and jobs.work_once()
+    assert web.requests == [
+        ("public.example", "/%C4%85.png"),
+        ("public.example", "/a%20b.png"),
+    ]
+
+    answer = _answer(client, user, post_id)
+    assert [(link["url"], link["status"]) for link in answer["links"]] == [
+        (non_ascii_url, "archived"),
+        (space_url, "archived"),
+    ]
+    first_media = posts.get_post_by_id(answer["links"][0]["post"]["id"])
+    second_media = posts.get_post_by_id(answer["links"][1]["post"]["id"])
+    assert first_media.source == non_ascii_url
+    assert second_media.source == space_url
+    stored_urls = {
+        row.url
+        for row in db.session.query(ArchivedLink).filter_by(card_post_id=post_id)
+    }
+    assert stored_urls == {non_ascii_url, space_url}
+
+    log = ok(client.get(f"{_path(post_id)}/archived-links/log", user=user))
+    assert [entry["url"] for entry in log["links"]] == sorted(
+        [non_ascii_url, space_url]
+    )
+
+    swapped = ok(
+        client.post(
+            f"{_path(post_id)}/archived-links/replace",
+            user=user,
+            body={"version": 0},
+        )
+    )
+    assert swapped["replaced"] == 2
+    after = _answer(client, user, post_id)
+    assert after["firstMessage"] == (
+        f"![one](lithica:post/{first_media.post_id}) "
+        f'<img src="lithica:post/{second_media.post_id}">'
+    )
+    assert [(ref["id"], ref["originalUrls"]) for ref in after["references"]] == [
+        (first_media.post_id, [non_ascii_url]),
+        (second_media.post_id, [space_url]),
+    ]

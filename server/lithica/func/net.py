@@ -456,6 +456,41 @@ def _verify_url(url: str, *, log_failures: bool = True) -> None:
         raise _generic_download_error(url, ex, log_failures=log_failures) from None
 
 
+def _encode_request_url(url: str) -> str:
+    """
+    Percent-encode spaces and non-ASCII characters in the path and query as
+    UTF-8, leaving everything else (scheme, host, port, existing escapes,
+    stray '%', control characters and fragment) byte for byte as written.
+    """
+    scheme_end = url.find("://")
+    if scheme_end == -1:
+        return url
+    authority_start = scheme_end + 3
+    tail_start = len(url)
+    for delimiter in ("/", "?", "#"):
+        index = url.find(delimiter, authority_start)
+        if index != -1 and index < tail_start:
+            tail_start = index
+    if tail_start == len(url) or url[tail_start] == "#":
+        return url
+    fragment_start = url.find("#", tail_start)
+    if fragment_start == -1:
+        path_and_query = url[tail_start:]
+        fragment = ""
+    else:
+        path_and_query = url[tail_start:fragment_start]
+        fragment = url[fragment_start:]
+    encoded = "".join(
+        "".join(f"%{byte:02X}" for byte in ch.encode("utf-8"))
+        if ch == " " or (ord(ch) > 0x7F and not (0xD800 <= ord(ch) <= 0xDFFF))
+        else ch
+        for ch in path_and_query
+    )
+    if encoded == path_and_query:
+        return url
+    return url[:tail_start] + encoded + fragment
+
+
 def _download_user_agent() -> str:
     return config.config.get("user_agent") or (
         f"Mozilla/5.0 (compatible; Lithica/{get_version()}; "
@@ -496,9 +531,10 @@ def download(
     size_limit: int = config.config["max_dl_filesize"]
     if max_size is not None:
         size_limit = min(size_limit, max_size)
-    request = urllib.request.Request(url)
+    request_url = _encode_request_url(url)
+    request = urllib.request.Request(request_url)
     request.add_header("User-Agent", _download_user_agent())
-    request.add_header("Referer", url)
+    request.add_header("Referer", request_url)
 
     downloaded = Content.create_temporary()
     deadline = _Deadline(DOWNLOAD_TOTAL_TIMEOUT)
