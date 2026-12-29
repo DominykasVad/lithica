@@ -2,33 +2,17 @@ import {
   createContext,
   memo,
   type ReactNode,
-  startTransition,
   useContext,
   useEffect,
   useId,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
+import { useRested } from "@/lib/rested";
 import { cn } from "@/lib/utils";
+import { useWide } from "@/lib/wide";
 import { CardText } from "@/text/CardText";
 import { Dialogues } from "./CardViewer";
-
-/** The preview follows once typing rests this long. */
-export const PREVIEW_MS = 300;
-
-/** The value once it has rested, taken without holding up the typing. */
-export function useRested<T>(value: T): T {
-  const [rested, setRested] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(
-      () => startTransition(() => setRested(() => value)),
-      PREVIEW_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [value]);
-  return rested;
-}
 
 export type TextView = "write" | "both" | "preview";
 
@@ -37,24 +21,6 @@ const VIEWS: readonly { id: TextView; label: string }[] = [
   { id: "both", label: "Side by side" },
   { id: "preview", label: "Preview" },
 ];
-
-// Tailwind's lg: from here on there is room for the two side by side
-const WIDE = "(min-width: 64rem)";
-const hasMedia = typeof matchMedia === "function";
-
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      if (!hasMedia) {
-        return () => {};
-      }
-      const media = matchMedia(WIDE);
-      media.addEventListener("change", changed);
-      return () => media.removeEventListener("change", changed);
-    },
-    () => !hasMedia || matchMedia(WIDE).matches,
-  );
-}
 
 /** How texts are shown: as chosen, but not side by side where there is no room. */
 export function useTextView(): {
