@@ -10,6 +10,7 @@ import {
   cardDocumentVersionQuery,
 } from "@/post/queries";
 import { CompareBar } from "./CompareBar";
+import { CardPicturesKnown } from "./LinePictures";
 import { TextDiff } from "./TextDiff";
 
 const SITE = new URL(import.meta.env.BASE_URL, document.baseURI);
@@ -319,7 +320,9 @@ export function CardCompare({
         {sections.length === 0 ? (
           <p className="text-muted-foreground">No differences.</p>
         ) : (
-          <div className="flex flex-col gap-7">{sections}</div>
+          <CardPicturesKnown postId={postId}>
+            <div className="flex flex-col gap-7">{sections}</div>
+          </CardPicturesKnown>
         )}
       </div>
     </div>

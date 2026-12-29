@@ -13,6 +13,7 @@ import { type changes, tagNames } from "@/post/edit";
 import { SAFETY_LABELS } from "@/post/PostFields";
 import type { Post } from "@/post/queries";
 import { cardDiffSections, ListDiff, Section } from "@/versions/CardCompare";
+import { CardPicturesKnown } from "@/versions/LinePictures";
 import { TextDiff } from "@/versions/TextDiff";
 import type { Base, RawCard } from "./drafts";
 import { asJson, comparedCard, otherFields, ownTags, withAssetsOf } from "./editing";
@@ -217,7 +218,7 @@ export function ConflictDialog({
               <p className="text-muted-foreground text-sm">
                 From the newest version (removed) to mine (added).
               </p>
-              {sections}
+              <CardPicturesKnown postId={id}>{sections}</CardPicturesKnown>
             </>
           )}
         </section>
