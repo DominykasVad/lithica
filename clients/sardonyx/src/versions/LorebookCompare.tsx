@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { lorebookDocumentVersionQuery } from "@/post/queries";
 import { CompareBar } from "./CompareBar";
-import { diffLorebooks, type EntryDiff } from "./lorebookDiff";
+import {
+  diffLorebooks,
+  type EntryDiff,
+  hasDifferences,
+  type LorebookDiffResult,
+} from "./lorebookDiff";
 import { TextDiff } from "./TextDiff";
 
 const ENTRIES_PER_PAGE = 50;
@@ -158,9 +163,106 @@ function EntryDiffCard({ diff }: { diff: EntryDiff }) {
               />
             </div>
           ) : null}
+          {diff.other.map(({ label, oldText, newText }) => (
+            <div key={label}>
+              <h4 className="mb-1 text-muted-foreground text-xs">{label}</h4>
+              <TextDiff oldText={oldText} newText={newText} />
+            </div>
+          ))}
         </div>
       ) : null}
     </article>
+  );
+}
+
+/** What differs between two lorebooks: the book's fields, then its entries by pages. */
+export function LorebookDiff({
+  diff,
+  page,
+  onPage,
+}: {
+  diff: LorebookDiffResult;
+  page: number;
+  onPage(page: number): void;
+}) {
+  const pageCount = Math.max(1, Math.ceil(diff.entries.length / ENTRIES_PER_PAGE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const start = currentPage * ENTRIES_PER_PAGE;
+  const visibleEntries = diff.entries.slice(start, start + ENTRIES_PER_PAGE);
+  if (!hasDifferences(diff)) {
+    return (
+      <div className="rounded-2xl border bg-card p-6">
+        <p className="text-muted-foreground">No differences.</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      {diff.bookFields.length > 0 ? (
+        <div className="flex flex-col gap-5 rounded-2xl border bg-card p-5">
+          {diff.bookFields.map((field) => (
+            <section key={field.label} className="flex flex-col gap-2">
+              <h2 className="font-semibold text-xl">{field.label}</h2>
+              <TextDiff oldText={field.oldText} newText={field.newText} />
+            </section>
+          ))}
+        </div>
+      ) : null}
+
+      {diff.reordered ? (
+        <p className="text-muted-foreground text-sm">
+          The entries are in another order.
+        </p>
+      ) : null}
+
+      {diff.entries.length > 0 ? (
+        <section aria-label="Changed entries" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold text-2xl">
+              Entries ({formatNumber(diff.entries.length)} changed)
+            </h2>
+            <p className="text-muted-foreground text-sm">Matched by {diff.matchedBy}</p>
+          </div>
+          <div className="flex flex-col gap-3">
+            {visibleEntries.map((entry) => (
+              <EntryDiffCard key={entry.key} diff={entry} />
+            ))}
+          </div>
+          {pageCount > 1 ? (
+            <nav
+              aria-label="Changed entries pages"
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <p className="text-muted-foreground text-sm">
+                Showing {formatNumber(start + 1)}–
+                {formatNumber(start + visibleEntries.length)} of{" "}
+                {formatNumber(diff.entries.length)}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={currentPage === 0}
+                  onClick={() => onPage(currentPage - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={currentPage >= pageCount - 1}
+                  onClick={() => onPage(currentPage + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </nav>
+          ) : null}
+        </section>
+      ) : null}
+    </>
   );
 }
 
@@ -208,12 +310,6 @@ export function LorebookCompare({
     );
   }
 
-  const pageCount = Math.max(1, Math.ceil(diff.entries.length / ENTRIES_PER_PAGE));
-  const currentPage = Math.min(page, pageCount - 1);
-  const start = currentPage * ENTRIES_PER_PAGE;
-  const visibleEntries = diff.entries.slice(start, start + ENTRIES_PER_PAGE);
-  const noDifferences = diff.bookFields.length === 0 && diff.entries.length === 0;
-
   return (
     <div className="flex flex-col gap-5">
       <CompareBar
@@ -225,74 +321,7 @@ export function LorebookCompare({
         }}
         onBack={onBack}
       />
-      {noDifferences ? (
-        <div className="rounded-2xl border bg-card p-6">
-          <p className="text-muted-foreground">No differences.</p>
-        </div>
-      ) : (
-        <>
-          {diff.bookFields.length > 0 ? (
-            <div className="flex flex-col gap-5 rounded-2xl border bg-card p-5">
-              {diff.bookFields.map((field) => (
-                <section key={field.label} className="flex flex-col gap-2">
-                  <h2 className="font-semibold text-xl">{field.label}</h2>
-                  <TextDiff oldText={field.oldText} newText={field.newText} />
-                </section>
-              ))}
-            </div>
-          ) : null}
-
-          {diff.entries.length > 0 ? (
-            <section aria-label="Changed entries" className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-semibold text-2xl">
-                  Entries ({formatNumber(diff.entries.length)} changed)
-                </h2>
-                <p className="text-muted-foreground text-sm">
-                  Matched by {diff.matchedBy}
-                </p>
-              </div>
-              <div className="flex flex-col gap-3">
-                {visibleEntries.map((entry) => (
-                  <EntryDiffCard key={entry.key} diff={entry} />
-                ))}
-              </div>
-              {pageCount > 1 ? (
-                <nav
-                  aria-label="Changed entries pages"
-                  className="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <p className="text-muted-foreground text-sm">
-                    Showing {formatNumber(start + 1)}–
-                    {formatNumber(start + visibleEntries.length)} of{" "}
-                    {formatNumber(diff.entries.length)}
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={currentPage === 0}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={currentPage >= pageCount - 1}
-                      onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </nav>
-              ) : null}
-            </section>
-          ) : null}
-        </>
-      )}
+      <LorebookDiff diff={diff} page={page} onPage={setPage} />
     </div>
   );
 }
