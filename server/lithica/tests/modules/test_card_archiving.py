@@ -137,6 +137,52 @@ def test_archive_downloads_inherits_and_reuses(client, user, web, monkeypatch) -
     } == {(first, "archived-from"), (second, "archived-from")}
 
 
+def _relation_types(post_id: int) -> set[tuple[int, str]]:
+    return {
+        (relation.from_post_id, relation.type)
+        for relation in db.session.query(model.PostTypedRelation).filter_by(
+            to_post_id=post_id
+        )
+    }
+
+
+def test_picture_named_only_in_the_character_note(
+    client, user, web, monkeypatch
+) -> None:
+    monkeypatch.setitem(config.config, "allow_private_downloads", True)
+    web.routes["/note"] = (200, {}, cards.picture(74))
+    url = f"http://127.0.0.1:{web.port}/note"
+    raw = cards.v3_card(
+        extensions={"depth_prompt": {"prompt": f"See ![it]({url})", "depth": 2}}
+    )
+    post_id = ok(create(client, user, raw))["post"]["id"]
+    assert [link["url"] for link in _answer(client, user, post_id)["links"]] == [url]
+    assert _queue(client, user, post_id) and jobs.work_once()
+    picture = _answer(client, user, post_id)["links"][0]["post"]["id"]
+
+    export = {"format": "json", "spec": "v3"}
+    exported = client.post(f"{_path(post_id)}/export", user=user, body=export).json()
+    note = exported["data"]["extensions"]["depth_prompt"]
+    assert note["prompt"].startswith("See ![it](data:image/") and note["depth"] == 2
+
+    path = f"{_path(post_id)}/archived-links/replace"
+    assert ok(client.post(path, user=user, body={"version": 0}))["replaced"] == 1
+    answer = _answer(client, user, post_id)
+    assert answer["characterNote"]["prompt"] == f"See ![it](lithica:post/{picture})"
+    assert [item["id"] for item in answer["references"]] == [picture]
+
+    other = cards.v3_card(
+        name="Other",
+        extensions={"depth_prompt": {"prompt": f"![it](lithica:post/{picture})"}},
+    )
+    other["data"].pop("character_book", None)
+    other_id = ok(create(client, user, other))["post"]["id"]
+    assert _relation_types(other_id) == {(picture, "embedded-in")}
+    other["data"]["extensions"]["depth_prompt"]["prompt"] = "Nothing"
+    ok(client.put(_path(other_id), user=user, body={"version": 0, "card": other}))
+    assert _relation_types(other_id) == set()
+
+
 def test_job_failure_diagnostics_do_not_expose_card_text(
     client, user, web, network, monkeypatch, caplog
 ) -> None:

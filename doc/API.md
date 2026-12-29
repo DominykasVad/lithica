@@ -667,8 +667,10 @@ writes a separate per-card map and does not change its version or duplicate hash
   absolute HTTP(S) URLs at most 2048 characters long from Markdown images
   and their reference definitions, HTML `img src`, `img` and `source`
   `srcset`, CSS `url()` in style attributes and blocks, and HTTPS asset
-  URIs. Extensions, linked lorebooks, ordinary links and bare URLs are
-  excluded. `untrackedLinks` counts the remaining distinct URLs.
+  URIs. Of the extensions, only the text of the Character's Note
+  (`extensions.depth_prompt.prompt`) is read. Linked lorebooks, ordinary
+  links and bare URLs are excluded. `untrackedLinks` counts the remaining
+  distinct URLs.
 - Each link gives `url`, `status` (`new`, `archived` or `failed`),
   nullable `reason`, `attempts`, nullable `lastAttemptTime` (UTC), and
   nullable `post` (`id`, `mimeType`, `contentUrl`, `thumbnailUrl`).

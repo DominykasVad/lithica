@@ -379,6 +379,15 @@ def in_text(text: str) -> Iterator[Link]:
     yield from sorted(matches, key=lambda link: link.start)
 
 
+def _character_note(fields: registry.Payload) -> registry.Payload | None:
+    """The holder of the one text in `extensions` that the card page shows."""
+    extensions = fields.get("extensions")
+    if not isinstance(extensions, dict):
+        return None
+    note = cast(registry.Payload, extensions).get("depth_prompt")
+    return cast(registry.Payload, note) if isinstance(note, dict) else None
+
+
 def _fields(data: registry.Payload) -> Iterator[tuple[object, str | int, str, bool]]:
     fields = card.fields_of(data["spec"], data["card"])
     pending: list[tuple[object, str | int, object]] = [
@@ -402,6 +411,9 @@ def _fields(data: registry.Payload) -> Iterator[tuple[object, str | int, str, bo
                 for name in reversed(mapping)
                 if name != "extensions"
             )
+    note = _character_note(fields)
+    if note is not None and isinstance(prompt := note.get("prompt"), str):
+        yield note, "prompt", prompt, False
     assets = fields.get("assets")
     if isinstance(assets, list):
         for asset in cast(list[object], assets):
