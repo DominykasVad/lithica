@@ -1,7 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { setCredentials } from "./api/client";
+
+// Lazy-loaded pages compile their module graph on the first test of a file,
+// which can exceed Testing Library's 1000 ms default on a busy CI runner.
+configure({ asyncUtilTimeout: 4000 });
 
 afterEach(() => {
   // what one test rendered, stored or logged in to is gone before the next

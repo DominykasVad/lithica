@@ -26,5 +26,8 @@ export default defineConfig({
     setupFiles: ["./src/test-setup.ts"],
     // the tests say what they want from fetch; nothing goes out
     restoreMocks: true,
+    // high enough above asyncUtilTimeout (4000 ms) that a test with more than
+    // one wait reports the wait that failed, not Vitest's own test limit
+    testTimeout: 15000,
   },
 });
