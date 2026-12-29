@@ -199,3 +199,82 @@ test("fits a phone at 390 px", async ({ page, request }) => {
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await expect(page.getByRole("button", { name: "Save" })).toBeInViewport();
 });
+
+test("writes a text in the large editor", async ({ page, request }) => {
+  const { id } = await makeCard(request);
+  // what the page's policy refuses, as the page itself is told
+  const refused: string[] = [];
+  await page.exposeFunction("policyRefused", (what: string) => refused.push(what));
+  await page.addInitScript(() =>
+    document.addEventListener("securitypolicyviolation", (event) =>
+      Reflect.get(
+        window,
+        "policyRefused",
+      )(`${event.violatedDirective} ${event.blockedURI}`),
+    ),
+  );
+  page.on("console", (message) => {
+    if (/content.security.policy/i.test(message.text())) {
+      refused.push(message.text());
+    }
+  });
+  await logIn(page);
+  await page.goto(`/posts/${id}/edit?tab=description`);
+  const plain = page.getByRole("textbox", { name: "Description" });
+  await plain.fill("Keeper of the light.");
+  const opener = page.getByRole("button", {
+    name: "Open Description in the large editor",
+  });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Description" });
+  const text = dialog.getByRole("textbox", { name: "Description" });
+  await expect(text).toBeFocused();
+  // where the cursor was, and the bracket closes itself
+  await page.keyboard.type(" She waves (twice");
+  await expect(text).toHaveText("Keeper of the light. She waves (twice)");
+  await dialog.getByRole("button", { name: "Insert macro" }).click();
+  await dialog.getByRole("button", { name: "{{user}}", exact: true }).click();
+  await expect(text).toHaveText("Keeper of the light. She waves (twice{{user}})");
+  await dialog.getByRole("button", { name: "Undo" }).click();
+  await expect(text).toHaveText("Keeper of the light. She waves (twice)");
+  // the macros first, then the dialog
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("group", { name: "Macros" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(plain).toHaveValue("Keeper of the light. She waves (twice)");
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved as version 1.")).toBeVisible();
+  await page.getByRole("button", { name: /^Description/ }).click();
+  await expect(page.getByText("She waves (twice)")).toBeVisible();
+  expect(refused).toEqual([]);
+});
+
+test("marks a JSON error in the large editor at 390 px", async ({ page, request }) => {
+  const { id } = await makeCard(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await logIn(page);
+  await page.goto(`/posts/${id}/edit?tab=other`);
+  const extensions = page.getByRole("region", { name: "extensions" });
+  await extensions.getByRole("button", { name: "Unlock editing" }).click();
+  await extensions.getByRole("textbox").fill('{\n  "a": 1\n  "b": 2\n}');
+  await extensions
+    .getByRole("button", { name: "Open extensions in the large editor" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "extensions" });
+  await expect(
+    dialog.locator(".cm-line", { has: page.locator(".cm-lintRange-error") }),
+  ).toHaveText('  "b": 2');
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Line 3, column 3: a comma or } is expected.",
+  );
+  await expect(dialog).toHaveCSS("width", "390px");
+  await expect(dialog).toHaveCSS("height", "844px");
+  await expect(dialog.getByRole("textbox")).toHaveCSS("font-size", "16px");
+  expect(await dialog.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+  for (const button of await dialog.getByRole("button").all()) {
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+  }
+});
