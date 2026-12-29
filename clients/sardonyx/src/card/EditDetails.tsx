@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import type { Draft, EditField } from "@/post/edit";
 import { PostFields } from "@/post/PostFields";
+import type { KnownTag } from "@/tags/TagField";
 import type { CardDraft, TextField } from "./editing";
 
 export const FIELD =
@@ -30,6 +31,7 @@ export function EditDetails({
   onPost,
   fields,
   canCreateTags,
+  knownTags,
   originalTags,
   focusTags,
 }: {
@@ -43,6 +45,7 @@ export function EditDetails({
   onPost(part: Partial<Draft>): void;
   fields: readonly EditField[];
   canCreateTags: boolean;
+  knownTags?: readonly KnownTag[];
   originalTags: readonly string[];
   focusTags: boolean;
 }) {
@@ -51,7 +54,9 @@ export function EditDetails({
   useEffect(() => {
     if (focusTags) {
       // the tags are the first of the post's fields
-      postFields.current?.querySelector("textarea")?.focus();
+      postFields.current
+        ?.querySelector<HTMLElement>("input[type=text], textarea")
+        ?.focus();
     }
   }, [focusTags]);
   return (
@@ -98,6 +103,7 @@ export function EditDetails({
             onChange={onPost}
             fields={fields}
             canCreateTags={canCreateTags}
+            knownTags={knownTags}
             tagsNote={
               <>
                 <p className={NOTE}>

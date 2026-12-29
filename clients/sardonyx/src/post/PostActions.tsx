@@ -172,7 +172,7 @@ function Editor({
   useEffect(() => {
     form.current
       ?.querySelector<HTMLElement>(
-        "textarea, [role=radio][aria-checked=true], [role=switch]",
+        "input[type=text], textarea, [role=radio][aria-checked=true], [role=switch]",
       )
       ?.focus();
   }, []);
@@ -229,6 +229,7 @@ function Editor({
         onChange={(part) => setDraft((now) => ({ ...now, ...part }))}
         fields={fields}
         canCreateTags={canCreateTags}
+        knownTags={base.tags}
       />
       {save.isError ? (
         isConflict(save.error) ? (

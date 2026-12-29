@@ -2,7 +2,7 @@ import { type ReactNode, useId } from "react";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
-import { CompletionInput } from "@/search/CompletionInput";
+import { type KnownTag, TagField } from "@/tags/TagField";
 import type { Draft, EditField, Safety } from "./edit";
 
 const SAFETIES = ["safe", "sketchy", "unsafe"] as const;
@@ -18,6 +18,7 @@ export function PostFields({
   onChange,
   fields,
   canCreateTags,
+  knownTags,
   tagsNote,
   sourceNote,
 }: {
@@ -25,6 +26,8 @@ export function PostFields({
   onChange(part: Partial<Draft>): void;
   fields: readonly EditField[];
   canCreateTags: boolean;
+  /** tags whose category is already known (e.g. the post's own tags) */
+  knownTags?: readonly KnownTag[];
   /** shown below the tags */
   tagsNote?: ReactNode;
   /** shown below the source */
@@ -35,19 +38,11 @@ export function PostFields({
     <>
       {fields.includes("tags") ? (
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-tags`} className="font-semibold text-sm">
-            Tags{" "}
-            <span className="font-normal text-muted-foreground">
-              (separated by spaces)
-            </span>
-          </label>
-          <CompletionInput
+          <TagField
             id={`${id}-tags`}
-            mode="names"
-            multiline
             value={draft.tags}
             onChange={(tags) => onChange({ tags })}
-            inputClassName="rounded-md px-2.5 py-2 text-base md:text-xs"
+            knownTags={knownTags}
           />
           {canCreateTags ? null : (
             <p className="text-muted-foreground text-xs">

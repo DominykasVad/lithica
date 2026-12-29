@@ -31,6 +31,10 @@ export type TileSize = (typeof TILE_SIZES)[number];
 export const TEXT_MODE_IDS = ["readable", "styled", "source"] as const;
 export type TextMode = (typeof TEXT_MODE_IDS)[number];
 
+/** How the tag edit field shows tags: as clouds with remove buttons, or as plain text. */
+export const TAG_FIELD_MODES = ["clouds", "text"] as const;
+export type TagFieldMode = (typeof TAG_FIELD_MODES)[number];
+
 interface Setting<T> {
   /** the localStorage key */
   name: string;
@@ -57,6 +61,7 @@ export interface Settings {
   perPage: PerPage;
   tileSize: TileSize;
   cardText: TextMode;
+  tagField: TagFieldMode;
 }
 export type SettingName = keyof Settings;
 
@@ -92,6 +97,12 @@ export const SETTINGS: { [K in SettingName]: Setting<Settings[K]> } = {
     check: oneOf(TEXT_MODE_IDS),
     fromStored: (stored) => oneOf(TEXT_MODE_IDS)(stored) ?? RENAMED_TEXT_MODES[stored],
   },
+  tagField: {
+    name: "sardonyx.tagField",
+    default: "clouds",
+    check: oneOf(TAG_FIELD_MODES),
+    fromStored: oneOf(TAG_FIELD_MODES),
+  },
 };
 
 const NAMES = Object.keys(SETTINGS) as SettingName[];
@@ -126,6 +137,7 @@ const DEFAULTS: Settings = {
   perPage: SETTINGS.perPage.default,
   tileSize: SETTINGS.tileSize.default,
   cardText: SETTINGS.cardText.default,
+  tagField: SETTINGS.tagField.default,
 };
 
 function withValue<K extends SettingName>(

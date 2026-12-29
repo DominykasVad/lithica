@@ -586,4 +586,194 @@ test.describe("media picture fit, full size and mobile fields", () => {
       }
     }
   });
+
+  test("tag field clouds and text switch: edits tags, meets mobile sizes, and 99 tags do not scroll sideways at 390 px", async ({
+    page,
+    request,
+    browser,
+    baseURL,
+  }) => {
+    const manyTags = Array.from(
+      { length: 99 },
+      (_, i) => `e2e_tf_${String(i).padStart(2, "0")}`,
+    );
+    const made = await api(request, "POST", "/posts", {
+      user: ADMIN,
+      multipart: {
+        metadata: JSON.stringify({ safety: "safe", tags: manyTags }),
+        content: {
+          name: "e2e-tag-field-99.png",
+          mimeType: "image/png",
+          buffer: picture(9508, 800, 600),
+        },
+      },
+    });
+    const mediaId =
+      made.status === 200
+        ? (made.body.id as number)
+        : await postId(request, "e2e_tf_00");
+
+    await logIn(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/posts/${mediaId}`);
+    await page.getByRole("button", { name: /^Edit/ }).click();
+    const form = page.getByRole("form", { name: `Edit post ${mediaId}` });
+    await expect(form).toBeVisible();
+
+    const list = form.getByRole("list", { name: "Selected tags" });
+    await expect(list.getByRole("listitem")).toHaveCount(99);
+    expect(await scrollsSideways(page), "99 tags at 390px no sideways scroll").toBe(
+      false,
+    );
+
+    const input = form.getByRole("combobox", { name: "Tags" });
+    const fontSize = await input.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(fontSize).toBeGreaterThanOrEqual(16);
+
+    const removeBtn = form.getByRole("button", { name: "Remove e2e_tf_00" });
+    const removeBox = await removeBtn.boundingBox();
+    expect(removeBox).toBeTruthy();
+    if (removeBox) {
+      expect(removeBox.height).toBeGreaterThanOrEqual(40);
+    }
+
+    // Remove one tag, half-type another, switch to Text and back keeping everything
+    await removeBtn.click();
+    await input.fill("e2e_tf_added");
+    await form.getByRole("button", { name: "Text" }).click();
+    const textarea = form.getByRole("textbox", { name: /^Tags/ });
+    await expect(textarea).toHaveValue(/e2e_tf_added/);
+    await form.getByRole("button", { name: "Tags" }).click();
+    await expect(
+      form.getByRole("button", { name: "Remove e2e_tf_added" }),
+    ).toBeVisible();
+
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByRole("link", { name: /^e2e_tf_added \d+$/ })).toBeVisible();
+
+    // Long half-typed tag + pointer press/release on Save must not lose the click
+    const longHalfTyped = "e2e_tf_long_half_typed_tag_that_wraps_to_a_new_line";
+    await page.getByRole("button", { name: /^Edit/ }).click();
+    await expect(form).toBeVisible();
+    await form.getByRole("combobox", { name: "Tags" }).fill(longHalfTyped);
+    const saveBtn = form.getByRole("button", { name: "Save" });
+    await saveBtn.scrollIntoViewIfNeeded();
+    const saveBox = await saveBtn.boundingBox();
+    expect(saveBox).toBeTruthy();
+    if (saveBox) {
+      await page.mouse.move(
+        saveBox.x + saveBox.width / 2,
+        saveBox.y + saveBox.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.up();
+    }
+    await expect(form).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^${longHalfTyped} \\d+$`) }),
+    ).toBeVisible();
+
+    // Same with a touch tap (hasTouch without isMobile works in Chromium and Firefox)
+    const longTouchTag = "e2e_tf_long_touch_half_typed_tag_that_wraps_to_a_line";
+    const touchContext = await browser.newContext({
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+      baseURL,
+    });
+    try {
+      const touchPage = await touchContext.newPage();
+      await logIn(touchPage);
+      await touchPage.goto(`/posts/${mediaId}`);
+      await touchPage.getByRole("button", { name: /^Edit/ }).click();
+      const touchForm = touchPage.getByRole("form", {
+        name: `Edit post ${mediaId}`,
+      });
+      await expect(touchForm).toBeVisible();
+      await touchForm.getByRole("combobox", { name: "Tags" }).fill(longTouchTag);
+      const touchSave = touchForm.getByRole("button", { name: "Save" });
+      await touchSave.scrollIntoViewIfNeeded();
+      const touchSaveBox = await touchSave.boundingBox();
+      expect(touchSaveBox).toBeTruthy();
+      if (touchSaveBox) {
+        await touchPage.touchscreen.tap(
+          touchSaveBox.x + touchSaveBox.width / 2,
+          touchSaveBox.y + touchSaveBox.height / 2,
+        );
+      }
+      await expect(touchForm).toBeHidden();
+      await expect(
+        touchPage.getByRole("link", { name: new RegExp(`^${longTouchTag} \\d+$`) }),
+      ).toBeVisible();
+    } finally {
+      await touchContext.close();
+    }
+
+    // Restore original tags so re-runs stay idempotent
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/posts/${mediaId}`);
+    await page.getByRole("button", { name: /^Edit/ }).click();
+    await expect(form).toBeVisible();
+    const desktopRemove = form
+      .getByRole("button", { name: "Remove e2e_tf_added" })
+      .first();
+    const desktopBox = await desktopRemove.boundingBox();
+    expect(desktopBox).toBeTruthy();
+    if (desktopBox) {
+      expect(desktopBox.height).toBeLessThanOrEqual(28);
+    }
+    await desktopRemove.click();
+    await form.getByRole("button", { name: `Remove ${longHalfTyped}` }).click();
+    await form.getByRole("button", { name: `Remove ${longTouchTag}` }).click();
+    await form.getByRole("combobox", { name: "Tags" }).fill("e2e_tf_00");
+    await form.getByRole("combobox", { name: "Tags" }).press("Enter");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+
+    // Same long half-typed tag saved by mouse.down()/mouse.up() in the card editor
+    const cardBuf = pngCard(
+      v3Card({
+        name: "Tag Field Half-Typed Card",
+        creator: "e2e_tf_card",
+        tags: ["e2e_tf_card_tag"],
+      }),
+      9509,
+    );
+    const cardUpload = await api(request, "POST", "/posts", {
+      user: ADMIN,
+      multipart: {
+        metadata: JSON.stringify({ safety: "safe", tags: ["e2e_tf_card_tag"] }),
+        content: {
+          name: "e2e-tag-field-card.png",
+          mimeType: "image/png",
+          buffer: cardBuf,
+        },
+      },
+    });
+    const cardId =
+      cardUpload.status === 200
+        ? (cardUpload.body.id as number)
+        : await postId(request, "e2e_tf_card_tag kind:card");
+    const cardHalfTyped = `e2e_tf_card_long_half_typed_${Date.now()}`;
+    await page.goto(`/posts/${cardId}/edit?tab=details`);
+    await page.getByRole("combobox", { name: "Tags" }).fill(cardHalfTyped);
+    const cardSave = page.getByRole("button", { name: "Save" });
+    await cardSave.scrollIntoViewIfNeeded();
+    const cardSaveBox = await cardSave.boundingBox();
+    expect(cardSaveBox).toBeTruthy();
+    if (cardSaveBox) {
+      await page.mouse.move(
+        cardSaveBox.x + cardSaveBox.width / 2,
+        cardSaveBox.y + cardSaveBox.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.up();
+    }
+    await expect(page).toHaveURL(new RegExp(`/posts/${cardId}$`));
+    await expect(
+      page.getByRole("link", { name: new RegExp(`^${cardHalfTyped} \\d+$`) }),
+    ).toBeVisible();
+  });
 });

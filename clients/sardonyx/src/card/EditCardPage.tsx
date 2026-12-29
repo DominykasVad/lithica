@@ -410,6 +410,7 @@ function Editor({
         }
         fields={fields}
         canCreateTags={canCreateTags}
+        knownTags={base.post.tags}
         originalTags={card?.tags ?? []}
         focusTags={focusTags}
       />

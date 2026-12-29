@@ -53,8 +53,14 @@ function site({
   raw = RAW as Record<string, unknown>,
   post = {},
   info = {},
+  tagField = "text" as "text" | "clouds",
   answer = (_sent: Sent): { status?: number; body: unknown } | null => null,
 } = {}) {
+  if (tagField === "text") {
+    localStorage.setItem("sardonyx.tagField", "text");
+  } else {
+    localStorage.removeItem("sardonyx.tagField");
+  }
   sessionStorage.setItem(
     "sardonyx.session",
     JSON.stringify({ user: "ada", token: "f5a2c0de" }),
@@ -75,6 +81,9 @@ function site({
     info: { config: { ...INFO.config, privileges }, ...info },
     routes: {
       "GET /user/ada": { body: { name: "ada", rank: "regular" } },
+      "GET /user/ada/settings": {
+        body: { values: tagField === "text" ? { "sardonyx.tagField": "text" } : {} },
+      },
       "GET /post/5": () => ({ body: postBody() }),
       "GET /post/5/document": () => ({
         body: {
@@ -537,4 +546,25 @@ it("hides a hidden NSFW card, its name too, until it is revealed", async () => {
   await userEvent.click(button("Show this post"));
   expect(await field("Creator notes")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Edit Mira Vell" })).toBeInTheDocument();
+});
+
+it("edits tags as clouds in the default mode and focuses the input from Edit tags", async () => {
+  const { sent } = site({ tagField: "clouds" });
+  renderApp("/posts/5");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("link", { name: "Edit tags" }));
+  const input = await screen.findByRole("combobox", { name: "Tags" });
+  await waitFor(() => expect(input).toHaveFocus());
+
+  await user.click(screen.getByRole("button", { name: "Remove mira_vell" }));
+  await user.click(screen.getByRole("button", { name: "Remove a:b" }));
+  await user.type(input, "lighthouse{Enter}");
+  await user.click(button("Save"));
+
+  const list = await screen.findByRole("region", { name: "Tags" });
+  expect(within(list).getByRole("link", { name: /lighthouse/ })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /mira_vell/ })).toBeNull();
+  expect(puts(sent)).toEqual([
+    ["/post/5", { version: 3, tags: ["coastal", "lighthouse"] }],
+  ]);
 });
