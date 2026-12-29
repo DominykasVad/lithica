@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CARD, cardSite } from "@/card/fixtures";
 import { POST } from "@/post/fixtures";
 import { INFO, renderApp, type Sent } from "@/test-utils";
-import { ARCHIVE_POLL_MS, truncateMiddle } from "./CardImageLinksTab";
+import { truncateMiddle } from "./imageLinks";
+import { ARCHIVE_POLL_MS } from "./useImageLinks";
 
 const TOKEN = "f5a2c0de-0000-4000-8000-000000000002";
 
@@ -157,8 +158,13 @@ describe("Image links tab", () => {
           },
         ],
         references: [
-          { id: 42, post: REF_POST },
-          { id: 99, post: null },
+          {
+            id: 42,
+            post: REF_POST,
+            originalUrls: ["https://files.example.org/old.png"],
+          },
+          { id: 43, post: { ...REF_POST, id: 43 }, originalUrls: [] },
+          { id: 99, post: null, originalUrls: [] },
         ],
         untrackedLinks: 7,
       },
@@ -179,42 +185,51 @@ describe("Image links tab", () => {
 
     renderApp("/posts/5?q=sea&at=50&tab=image-links");
 
-    // Tab order: Image links (8) comes right after Images (1).
+    // Tab order: Image links (9) comes right after Images (1).
     await screen.findByRole("tab", { name: "Images (1)" });
     const tabs = screen.getAllByRole("tab");
     const labels = tabs.map((tab) => tab.textContent);
-    expect(labels.indexOf("Image links (8)")).toBe(labels.indexOf("Images (1)") + 1);
+    expect(labels.indexOf("Image links (9)")).toBe(labels.indexOf("Images (1)") + 1);
 
     // Long URL is plain text (not a link), truncated in the middle, full in title.
     const truncated = screen.getByTitle(longUrl);
     expect(truncated.closest("a")).toBeNull();
     expect(truncated.textContent).toBe(truncateMiddle(longUrl));
 
-    // All statuses and failure reasons in words.
-    expect(screen.getByText("Not archived yet")).toBeInTheDocument();
-    expect(screen.getByText("Archived")).toBeInTheDocument();
-    expect(screen.getByText("Failed: could not be downloaded")).toBeInTheDocument();
-    expect(screen.getByText("Failed: too large")).toBeInTheDocument();
-    expect(screen.getByText("Failed: not a picture or video")).toBeInTheDocument();
-    expect(screen.getByText("Failed: unavailable")).toBeInTheDocument();
+    // All states and failure reasons in words.
+    expect(screen.getByText("Not downloaded")).toBeInTheDocument();
+    expect(screen.getByText("Downloaded, not swapped")).toBeInTheDocument();
+    expect(screen.getAllByText("Download failed")).toHaveLength(4);
+    expect(screen.getByText("could not be downloaded")).toBeInTheDocument();
+    expect(screen.getByText("too large")).toBeInTheDocument();
+    expect(screen.getByText("not a picture or video")).toBeInTheDocument();
+    expect(screen.getByText("unavailable")).toBeInTheDocument();
 
-    // Attempts shown only when > 0.
-    expect(screen.getByText(/2 attempts/)).toBeInTheDocument();
-    expect(screen.getByText(/3 attempts/)).toBeInTheDocument();
+    // Tries shown only for failed ones.
+    expect(screen.getByText(/2 tries · /)).toBeInTheDocument();
+    expect(screen.getByText("3 tries")).toBeInTheDocument();
 
-    // Archived post and visible reference have thumbnail links; missing reference says Post not available.
-    const post41Link = screen.getByRole("link", { name: "Post 41" });
-    expect(post41Link).toHaveAttribute("href", "/posts/41");
-    expect(
-      within(post41Link).getByRole("presentation", { hidden: true }),
-    ).toHaveAttribute(
+    // Every visible post has a link in words and a thumbnail beside it.
+    const row = (name: string) => {
+      const link = screen.getByRole("link", { name });
+      return { link, item: link.closest("li") as HTMLElement };
+    };
+    const downloaded = row("Post 41");
+    expect(downloaded.link).toHaveAttribute("href", "/posts/41");
+    expect(downloaded.item.querySelector("img")).toHaveAttribute(
       "src",
       expect.stringContaining("/data/generated-thumbnails/41.jpg"),
     );
-    const post42Link = screen.getByRole("link", { name: "Post 42" });
-    expect(post42Link).toHaveAttribute("href", "/posts/42");
-    expect(screen.getAllByText("Lithica reference")).toHaveLength(2);
+    const swapped = row("Now post 42");
+    expect(swapped.link).toHaveAttribute("href", "/posts/42");
+    expect(swapped.item).toHaveTextContent("https://files.example.org/old.png");
+    expect(swapped.item).toHaveTextContent("Swapped");
+    expect(row("Post 43").item).toHaveTextContent("From the Library");
     expect(screen.getByText("Post not available")).toBeInTheDocument();
+    // no outside address is loaded
+    for (const image of document.querySelectorAll("img")) {
+      expect(image.getAttribute("src")).not.toContain("files.example.org");
+    }
 
     // Untracked links line.
     expect(
@@ -222,214 +237,60 @@ describe("Image links tab", () => {
     ).toBeInTheDocument();
   });
 
-  it("gates Archive images on both privileges and labels Retry failed when only failed links remain", async () => {
-    const failedLinks = [
-      {
-        url: "https://files.example.org/broken.png",
-        status: "failed",
-        reason: "failed",
-        attempts: 1,
-        lastAttemptTime: null,
-        post: null,
-      },
-    ];
-    // Missing uploads:create -> hidden.
-    cardSite({
-      card: { ...CARD, links: failedLinks, references: [], untrackedLinks: 0 },
-      info: {
-        config: {
-          ...INFO.config,
-          privileges: {
-            ...INFO.config.privileges,
-            "posts:edit:typedRelations": "regular",
-            "uploads:create": "power",
-          },
-        },
-      },
-      routes: logInAs("regular"),
-    });
-    const first = renderApp("/posts/5?tab=image-links");
-    await screen.findByText("Failed: could not be downloaded");
-    expect(screen.queryByRole("button", { name: /Archive|Retry/ })).toBeNull();
-    first.unmount();
-
-    // Both privileges -> shown as "Retry failed" (failed links, no new links).
-    cardSite({
-      card: { ...CARD, links: failedLinks, references: [], untrackedLinks: 0 },
-      info: {
-        config: {
-          ...INFO.config,
-          privileges: {
-            ...INFO.config.privileges,
-            "posts:edit:typedRelations": "regular",
-            "uploads:create": "regular",
-          },
-        },
-      },
-      routes: logInAs("regular"),
-    });
-    renderApp("/posts/5?q=sea&at=50&tab=image-links");
-    expect(await screen.findByRole("button", { name: "Retry failed" })).toBeEnabled();
+  const link = (name: string, more: Record<string, unknown> = {}) => ({
+    url: `https://files.example.org/${name}.png`,
+    status: "new",
+    reason: null,
+    attempts: 0,
+    lastAttemptTime: null,
+    post: null,
+    ...more,
   });
+  const archived = { status: "archived", attempts: 1, post: ARCHIVED_POST };
+  const failed = { status: "failed", reason: "failed", attempts: 1 };
+  const url = (name: string) => link(name).url;
 
-  it("sends archive_card_images, reports already running, and polls every 5 s while archiveQueued is true", async () => {
-    let queued = false;
-    let pollsWhileQueued = 0;
-    let archiveCalls = 0;
-    let cardFetches = 0;
-    let sentBody: unknown = null;
+  const DOWNLOAD = {
+    "posts:edit:typedRelations": "regular",
+    "uploads:create": "regular",
+  };
+  const SWAP = { "posts:edit:document": "regular" };
 
-    cardSite({
-      info: {
-        config: {
-          ...INFO.config,
-          privileges: {
-            ...INFO.config.privileges,
-            "posts:edit:typedRelations": "regular",
-            "uploads:create": "regular",
-          },
-        },
-      },
-      routes: {
-        ...logInAs("regular"),
-        "GET /modules/cards/post/5": () => {
-          cardFetches += 1;
-          if (queued) {
-            pollsWhileQueued += 1;
-            if (pollsWhileQueued >= 2) {
-              queued = false;
-            }
-          }
-          const stillQueued = queued;
-          return {
-            body: {
-              ...CARD,
-              archiveQueued: stillQueued,
-              links: [
-                {
-                  url: "https://files.example.org/pic.png",
-                  status: stillQueued ? "new" : "archived",
-                  reason: null,
-                  attempts: stillQueued ? 0 : 1,
-                  lastAttemptTime: null,
-                  post: stillQueued ? null : ARCHIVED_POST,
-                },
-              ],
-              references: [],
-              untrackedLinks: 0,
-            },
-          };
-        },
-        "POST /modules/cards/post/5/archive": (req: Sent) => {
-          sentBody = req.body;
-          archiveCalls += 1;
-          if (archiveCalls === 1) {
-            return { body: { queued: false } };
-          }
-          queued = true;
-          pollsWhileQueued = 0;
-          return { body: { queued: true } };
-        },
-      },
-    });
+  const conflict = {
+    status: 409,
+    body: {
+      name: "IntegrityError",
+      title: "Conflict",
+      description: "Someone else modified this document.",
+    },
+  };
 
-    const user = userEvent.setup();
-    renderApp("/posts/5?q=sea&at=50&tab=image-links");
-
-    const button = await screen.findByRole("button", { name: "Archive images" });
-    await user.click(button);
-    expect(sentBody).toEqual({ retryFailed: true });
-    expect(
-      await screen.findByText("Archiving is already running for this card."),
-    ).toBeInTheDocument();
-
-    // Second click starts archiving: button becomes disabled "Archiving…".
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    await user.click(screen.getByRole("button", { name: "Archive images" }));
-    const busy = await screen.findByRole("button", { name: "Archiving…" });
-    expect(busy).toBeDisabled();
-
-    const fetchesBeforePoll = cardFetches;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ARCHIVE_POLL_MS);
-    });
-    expect(cardFetches).toBeGreaterThan(fetchesBeforePoll);
-
-    // Once archiveQueued turns false, polling stops.
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Archive images" })).toBeEnabled(),
-    );
-    const fetchesAfterDone = cardFetches;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ARCHIVE_POLL_MS * 2);
-    });
-    expect(cardFetches).toBe(fetchesAfterDone);
-  });
-
-  it("stops polling when switching away from the Image links tab", async () => {
-    let cardFetches = 0;
-    cardSite({
-      info: {
-        config: {
-          ...INFO.config,
-          privileges: {
-            ...INFO.config.privileges,
-            "posts:edit:typedRelations": "regular",
-            "uploads:create": "regular",
-          },
-        },
-      },
-      routes: {
-        ...logInAs("regular"),
-        "GET /modules/cards/post/5": () => {
-          cardFetches += 1;
-          return {
-            body: {
-              ...CARD,
-              archiveQueued: true,
-              links: [
-                {
-                  url: "https://files.example.org/pic.png",
-                  status: "new",
-                  reason: null,
-                  attempts: 0,
-                  lastAttemptTime: null,
-                  post: null,
-                },
-              ],
-              references: [],
-              untrackedLinks: 0,
-            },
-          };
-        },
-      },
-    });
-
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderApp("/posts/5?q=sea&at=50&tab=image-links");
-
-    expect(await screen.findByRole("button", { name: "Archiving…" })).toBeDisabled();
-    await user.click(screen.getByRole("tab", { name: "Overview" }));
-    const fetchesOnLeave = cardFetches;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ARCHIVE_POLL_MS * 2);
-    });
-    expect(cardFetches).toBe(fetchesOnLeave);
-  });
-
-  it("confirms and replaces archived links, showing Replaced N links and Nothing to replace, and handles 409", async () => {
-    let replaced = false;
-    let mode: "replace" | "noop" | "conflict" = "replace";
-    let sentBody: unknown = null;
-    const v0 = makeVersion(0, "Original");
-    const v1 = makeVersion(1, "Archived links replaced with Lithica references.");
-
+  /** A site that downloads `outcomes` in `polls` readings of the card. */
+  function linkSite({
+    privileges = { ...DOWNLOAD, ...SWAP } as Record<string, string>,
+    links = [link("a")] as Record<string, unknown>[],
+    /** what becomes of a link once it is downloaded */
+    outcomes = {} as Record<string, Record<string, unknown>>,
+    polls = 1,
+    queued = false,
+    replace = (_body: { version: number }): { status?: number; body: unknown } | null =>
+      null,
+  } = {}) {
+    const state = { links, queued: queued ? Number.POSITIVE_INFINITY : 0, version: 0 };
+    let asked: string[] = [];
+    const settle = () => {
+      state.links = state.links.map((one) =>
+        asked.includes(String(one.url))
+          ? { ...one, ...archived, ...outcomes[String(one.url)] }
+          : one,
+      );
+      asked = [];
+    };
     const sent = cardSite({
       info: {
         config: {
           ...INFO.config,
-          privileges: { ...INFO.config.privileges, "posts:edit:document": "regular" },
+          privileges: { ...INFO.config.privileges, ...privileges },
         },
       },
       routes: {
@@ -439,148 +300,322 @@ describe("Image links tab", () => {
             query: "",
             offset: 0,
             limit: 100,
-            total: replaced ? 2 : 1,
-            results: replaced ? [v1, v0] : [v0],
+            total: state.version + 1,
+            results: Array.from({ length: state.version + 1 }, (_, i) =>
+              makeVersion(state.version - i),
+            ),
           },
         }),
-        "GET /modules/cards/post/5": () => ({
-          body: {
-            ...CARD,
-            links: replaced
-              ? []
-              : [
-                  {
-                    url: "https://files.example.org/a.png",
-                    status: "archived",
-                    reason: null,
-                    attempts: 1,
-                    lastAttemptTime: null,
-                    post: ARCHIVED_POST,
-                  },
-                ],
-            references: replaced ? [{ id: 41, post: ARCHIVED_POST }] : [],
-            untrackedLinks: 0,
-          },
-        }),
-        "POST /modules/cards/post/5/archived-links/replace": (req: Sent) => {
-          sentBody = req.body;
-          if (mode === "conflict") {
-            replaced = true;
-            return {
-              status: 409,
-              body: {
-                name: "IntegrityError",
-                title: "Conflict",
-                description: "Someone else modified this document.",
-              },
-            };
+        "GET /modules/cards/post/5": () => {
+          const waiting = state.queued > 0;
+          if (waiting) {
+            state.queued -= 1;
+          } else {
+            settle();
           }
-          if (mode === "noop") {
-            return { body: { post: POST, replaced: 0 } };
-          }
-          replaced = true;
-          return { body: { post: POST, replaced: 2 } };
-        },
-      },
-    });
-
-    const user = userEvent.setup();
-    renderApp("/posts/5?q=sea&at=50&tab=image-links");
-
-    // 1) Noop -> "Nothing to replace."
-    mode = "noop";
-    await user.click(
-      await screen.findByRole("button", { name: "Use Lithica references" }),
-    );
-    const dialog = screen.getByRole("alertdialog", {
-      name: "Confirm replacing archived links",
-    });
-    expect(dialog).toHaveTextContent(
-      "Replace the archived links in the card text with Lithica references? This makes a new version; the current text stays in Versions.",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Confirm replace" }));
-    expect(sentBody).toEqual({ version: 0 });
-    expect(await screen.findByText("Nothing to replace.")).toBeInTheDocument();
-
-    // 2) Replace -> "Replaced 2 links." and refetches post, card, versions.
-    mode = "replace";
-    await user.click(screen.getByRole("button", { name: "Use Lithica references" }));
-    await user.click(screen.getByRole("button", { name: "Confirm replace" }));
-    expect(await screen.findByText("Replaced 2 links.")).toBeInTheDocument();
-    expect(
-      sent.filter((r) => r.path.startsWith("/post/5?")).length,
-    ).toBeGreaterThanOrEqual(2);
-    expect(
-      sent.filter((r) => r.path === "/modules/cards/post/5").length,
-    ).toBeGreaterThanOrEqual(2);
-    expect(
-      sent.filter((r) => r.path.startsWith("/post/5/document-versions")).length,
-    ).toBeGreaterThanOrEqual(2);
-  });
-
-  it("shows This card changed meanwhile on 409 when replacing links and reloads versions", async () => {
-    let conflicted = false;
-    const v0 = makeVersion(0, "Original");
-    const v1 = makeVersion(1, "Edited meanwhile");
-
-    cardSite({
-      info: {
-        config: {
-          ...INFO.config,
-          privileges: { ...INFO.config.privileges, "posts:edit:document": "regular" },
-        },
-      },
-      routes: {
-        ...logInAs("regular"),
-        "GET /post/5/document-versions": () => ({
-          body: {
-            query: "",
-            offset: 0,
-            limit: 100,
-            total: conflicted ? 2 : 1,
-            results: conflicted ? [v1, v0] : [v0],
-          },
-        }),
-        "GET /modules/cards/post/5": {
-          body: {
-            ...CARD,
-            links: [
-              {
-                url: "https://files.example.org/a.png",
-                status: "archived",
-                reason: null,
-                attempts: 1,
-                lastAttemptTime: null,
-                post: ARCHIVED_POST,
-              },
-            ],
-            references: [],
-            untrackedLinks: 0,
-          },
-        },
-        "POST /modules/cards/post/5/archived-links/replace": () => {
-          conflicted = true;
           return {
-            status: 409,
             body: {
-              name: "IntegrityError",
-              title: "Conflict",
-              description: "Someone else modified this document.",
+              ...CARD,
+              description: `![a](${url("a")})`,
+              links: state.links,
+              references: [],
+              untrackedLinks: 0,
+              archiveQueued: waiting,
             },
           };
         },
+        "POST /modules/cards/post/5/archive": (one: Sent) => {
+          asked = (one.body as { urls: string[] }).urls;
+          state.queued = polls;
+          return { body: { queued: true } };
+        },
+        "POST /modules/cards/post/5/archived-links/replace": (one: Sent) => {
+          const other = replace(one.body as { version: number });
+          if (other) {
+            return other;
+          }
+          if ((one.body as { version: number }).version !== state.version) {
+            return conflict;
+          }
+          const ready = state.links.filter((each) => each.post);
+          state.links = state.links.filter((each) => !each.post);
+          state.version += 1;
+          return { body: { post: POST, replaced: ready.length } };
+        },
       },
     });
+    return { sent, state };
+  }
 
+  const posts = (sent: Sent[]) =>
+    sent
+      .filter((one) => one.method === "POST")
+      .map((one) => [one.path.split("/").at(-1), one.body]);
+  const button = (name: string | RegExp) => screen.queryByRole("button", { name });
+  const open = async () => {
+    const view = renderApp("/posts/5?q=sea&at=50&tab=image-links");
+    await screen.findByRole("list", { name: "Image links" });
+    return view;
+  };
+  const poll = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ARCHIVE_POLL_MS);
+    });
+
+  it("offers each action only to who may do it", async () => {
+    const links = [
+      link("a"),
+      link("b", archived),
+      link("c", failed),
+      // nothing to swap: the viewer can't see the post
+      link("d", { ...archived, post: null }),
+    ];
+    linkSite({ links });
+    const all = await open();
+    expect(
+      await screen.findByRole("button", { name: "Download and swap (2)" }),
+    ).toBeEnabled();
+    expect(button("Download only (1)")).toBeEnabled();
+    expect(button("Try failed ones again (1)")).toBeEnabled();
+    all.unmount();
+
+    linkSite({ links, privileges: SWAP });
+    const swapping = await open();
+    expect(await screen.findByRole("button", { name: "Swap links (1)" })).toBeEnabled();
+    expect(button(/^Download (and|only)|^Try/)).toBeNull();
+    swapping.unmount();
+
+    linkSite({ links, privileges: DOWNLOAD });
+    const downloading = await open();
+    expect(
+      await screen.findByRole("button", { name: "Download only (1)" }),
+    ).toBeEnabled();
+    expect(button("Try failed ones again (1)")).toBeEnabled();
+    expect(button(/swap/i)).toBeNull();
+    downloading.unmount();
+
+    for (const name of Object.keys(DOWNLOAD)) {
+      linkSite({ links, privileges: { ...DOWNLOAD, ...SWAP, [name]: "power" } });
+      const view = await open();
+      await screen.findByRole("button", { name: "Swap links (1)" });
+      expect(button(/^Download (and|only)|^Try/)).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("says in which text a link is", async () => {
+    linkSite({ links: [link("a"), link("b")] });
+    await open();
+    const [first, second] = within(
+      screen.getByRole("list", { name: "Image links" }),
+    ).getAllByRole("listitem");
+    expect(first).toHaveTextContent("In Description");
+    expect(second).not.toHaveTextContent("In ");
+  });
+
+  it("downloads only the missing ones, follows them every 5 s and says what came of it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { sent } = linkSite({
+      links: [link("a"), link("b"), link("c", failed)],
+      outcomes: { [url("b")]: { ...failed, post: null } },
+      polls: 2,
+    });
+    await open();
+    await user.click(await screen.findByRole("button", { name: "Download only (2)" }));
+    expect(await screen.findByRole("button", { name: "Downloading…" })).toBeDisabled();
+    expect(button("Try failed ones again (1)")).toBeDisabled();
+    expect(posts(sent)).toEqual([
+      ["archive", { urls: [url("a"), url("b")], retryFailed: true }],
+    ]);
+    await poll();
+    await poll();
+    expect(
+      await screen.findByText("Downloaded 1 picture. 1 could not be downloaded."),
+    ).toHaveAttribute("role", "status");
+    expect(button("Swap links (1)")).toBeEnabled();
+    expect(button("Try failed ones again (2)")).toBeEnabled();
+    expect(button(/^Download (and|only)/)).toBeNull();
+
+    // done: nothing is asked any more
+    const before = sent.length;
+    await poll();
+    await poll();
+    expect(sent).toHaveLength(before);
+  });
+
+  it("tries only the failed ones again, and doesn't swap", async () => {
+    const { sent } = linkSite({
+      links: [link("a", archived), link("c", failed)],
+      polls: 0,
+    });
+    await open();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try failed ones again (1)" }),
+    );
+    expect(await screen.findByText("Downloaded 1 picture.")).toBeInTheDocument();
+    expect(posts(sent)).toEqual([["archive", { urls: [url("c")], retryFailed: true }]]);
+    expect(button("Swap links (2)")).toBeEnabled();
+  });
+
+  it("follows a download begun elsewhere, until another tab is shown", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { sent } = linkSite({ queued: true });
+    const readings = () =>
+      sent.filter((one) => one.path === "/modules/cards/post/5").length;
+    await open();
+    expect(await screen.findByRole("button", { name: "Downloading…" })).toBeDisabled();
+    const before = readings();
+    await poll();
+    expect(readings()).toBeGreaterThan(before);
+    await user.click(screen.getByRole("tab", { name: "Overview" }));
+    const onLeave = readings();
+    await poll();
+    await poll();
+    expect(readings()).toBe(onLeave);
+  });
+
+  const QUESTION =
+    "Swap the links in the card’s text? This makes a new version; the current text stays in Versions.";
+
+  it("asks before it downloads and swaps, then makes a new version", async () => {
+    const { sent } = linkSite({
+      links: [link("a"), link("b"), link("c", archived)],
+      outcomes: { [url("b")]: { ...failed, post: null } },
+      polls: 0,
+    });
+    await open();
     const user = userEvent.setup();
-    renderApp("/posts/5?q=sea&at=50&tab=image-links");
     await user.click(
-      await screen.findByRole("button", { name: "Use Lithica references" }),
+      await screen.findByRole("button", { name: "Download and swap (3)" }),
     );
-    await user.click(screen.getByRole("button", { name: "Confirm replace" }));
-    expect(await screen.findByText("This card changed meanwhile.")).toBeInTheDocument();
+    const question = screen.getByRole("alertdialog", {
+      name: "Confirm swapping links",
+    });
+    expect(question).toHaveTextContent(QUESTION);
+    expect(button("Cancel")).toHaveFocus();
+    expect(posts(sent)).toEqual([]);
+
+    // taken back: nothing happens, and the focus returns
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(button("Download and swap (3)")).toHaveFocus();
+    expect(posts(sent)).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Download and swap (3)" }));
+    await user.click(screen.getByRole("button", { name: "Confirm swap" }));
+    expect(
+      await screen.findByText("Swapped 2 links. 1 could not be downloaded."),
+    ).toHaveAttribute("role", "status");
+    expect(posts(sent)).toEqual([
+      ["archive", { urls: [url("a"), url("b")], retryFailed: true }],
+      ["replace", { version: 0 }],
+    ]);
+    expect(
+      await screen.findByRole("tab", { name: "Versions (2)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("swaps without downloading when nothing is missing", async () => {
+    const { sent } = linkSite({ links: [link("a", archived)] });
+    await open();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Swap links (1)" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm swap" }));
+    expect(posts(sent)).toEqual([["replace", { version: 0 }]]);
+  });
+
+  it("makes no version when no picture could be downloaded", async () => {
+    const { sent } = linkSite({
+      outcomes: { [url("a")]: { ...failed, post: null } },
+      polls: 0,
+    });
+    await open();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Download and swap (1)" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm swap" }));
+    expect(
+      await screen.findByText("No links were swapped. 1 could not be downloaded."),
+    ).toBeInTheDocument();
+    expect(posts(sent).map(([name]) => name)).toEqual(["archive"]);
+  });
+
+  it("swaps nothing over a version that came meanwhile, and lets one ask again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { sent, state } = linkSite({ polls: 1 });
+    await open();
+    await user.click(
+      await screen.findByRole("button", { name: "Download and swap (1)" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm swap" }));
+    await screen.findByRole("button", { name: "Downloading…" });
+    // someone else saves the card
+    state.version = 1;
+    await poll();
+    expect(
+      await screen.findByText(
+        "This card changed meanwhile. The pictures are downloaded.",
+      ),
+    ).toHaveAttribute("role", "alert");
+    expect(
+      await screen.findByRole("tab", { name: "Versions (2)" }),
+    ).toBeInTheDocument();
+    expect(posts(sent).at(-1)).toEqual(["replace", { version: 0 }]);
+
+    await user.click(screen.getByRole("button", { name: "Swap links (1)" }));
+    await user.click(screen.getByRole("button", { name: "Confirm swap" }));
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Versions (2)" })).toBeInTheDocument(),
+      expect(posts(sent).at(-1)).toEqual(["replace", { version: 1 }]),
     );
+  });
+
+  it("goes on in another tab of the card, and ends when the page is left", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const begin = async () => {
+      await user.click(
+        await screen.findByRole("button", { name: "Download and swap (1)" }),
+      );
+      await user.click(screen.getByRole("button", { name: "Confirm swap" }));
+      await screen.findByRole("button", { name: "Downloading…" });
+    };
+    const names = (sent: Sent[]) => posts(sent).map(([name]) => name);
+
+    const first = linkSite({ polls: 1 });
+    const view = await open();
+    await begin();
+    await user.click(screen.getByRole("tab", { name: "Overview" }));
+    await poll();
+    await waitFor(() => expect(names(first.sent)).toEqual(["archive", "replace"]));
+    view.unmount();
+
+    const second = linkSite({ polls: 1 });
+    const { router } = await open();
+    await begin();
+    await act(() => router.navigate({ to: "/account" }));
+    await poll();
+    await poll();
+    expect(names(second.sent)).toEqual(["archive"]);
+  });
+
+  it("shows why a request was refused", async () => {
+    linkSite({
+      links: [link("a", archived)],
+      replace: () => ({
+        status: 403,
+        body: { name: "AuthError", title: "Not allowed", description: "No." },
+      }),
+    });
+    await open();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Swap links (1)" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm swap" }));
+    expect(await screen.findByText("Not allowed")).toBeInTheDocument();
+    expect(button("Swap links (1)")).toBeEnabled();
   });
 });

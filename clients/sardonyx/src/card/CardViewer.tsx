@@ -28,6 +28,7 @@ import { CardImagesTab, groupImages } from "./CardImagesTab";
 import { EntryRow } from "./EntryRow";
 import { greetingName, groupGreetingName } from "./greetings";
 import { cardTexts, countsOf, formatNumber, notePlacement } from "./lorebook";
+import { useImageLinksRun } from "./useImageLinks";
 
 // how many lorebook entries the tab shows before the lorebook page
 const PREVIEW_ENTRIES = 20;
@@ -532,6 +533,8 @@ export function CardViewer({
   const [images, setImages] = useState(false);
   // kept here, as a tab's content is gone while another tab is shown
   const [folds, setFolds] = useState<Folds>({});
+  // here too: a download goes on while another tab is shown
+  const linksRun = useImageLinksRun();
   const imageMap = useMemo(() => buildCardImageMap(card, isVersion), [card, isVersion]);
   const hosts = useMemo(() => imageHosts(cardTexts(card), imageMap), [card, imageMap]);
   const fetchedRelations = useQuery({
@@ -617,6 +620,7 @@ export function CardViewer({
                   <CardImageLinksTab
                     postId={card.postId ?? 0}
                     card={card as Card}
+                    run={linksRun}
                     currentVersionNumber={currentVersionNumber}
                     onReloadVersions={onReloadVersions ?? (() => {})}
                   />

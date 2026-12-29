@@ -7,7 +7,7 @@ import { unwrap } from "@/api/errors";
 import { infoQuery, useHasCards } from "@/app/info";
 import { uploadRank, useCanUpload, usePrivileges } from "@/app/privileges";
 import { useAuth } from "@/auth/AuthProvider";
-import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/CardImageLinksTab";
+import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/imageLinks";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
