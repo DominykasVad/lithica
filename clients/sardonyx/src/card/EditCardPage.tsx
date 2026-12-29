@@ -31,6 +31,7 @@ import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Select } from "@/components/Select";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useRested } from "@/lib/rested";
 import {
   changes,
   draftOf,
@@ -75,13 +76,7 @@ import {
   type TextField,
   withAssetsOf,
 } from "./editing";
-import {
-  TextEdit,
-  TextViewProvider,
-  TextViewSwitch,
-  useRested,
-  useTextView,
-} from "./TextEdit";
+import { TextEdit, TextViewProvider, TextViewSwitch, useTextView } from "./TextEdit";
 import { useKeptDraft } from "./useKeptDraft";
 
 /** The post and its document as they are now. */

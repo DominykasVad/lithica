@@ -10,7 +10,7 @@ import { useTagFieldMode } from "@/tags/TagField";
 import { fakeSite, INFO, renderApp, type Sent } from "@/test-utils";
 import { useTextMode } from "@/text/CardText";
 import { NsfwProvider, useShowNsfw } from "./nsfw";
-import { SettingsProvider } from "./settings";
+import { SettingsProvider, useSetting } from "./settings";
 import { ThemeProvider, useTheme } from "./theme";
 
 const SESSION = JSON.stringify({ user: "ada", token: "token-of-ada", tokenId: 7 });
@@ -67,6 +67,7 @@ interface Seen {
   tileSize: ReturnType<typeof useTileSize>;
   cardText: ReturnType<typeof useTextMode>;
   tagField: ReturnType<typeof useTagFieldMode>;
+  macros: ReturnType<typeof useSetting<"macros">>;
 }
 let seen: Seen;
 
@@ -79,6 +80,7 @@ function Probe() {
     tileSize: useTileSize(),
     cardText: useTextMode(),
     tagField: useTagFieldMode(),
+    macros: useSetting("macros"),
   };
   return null;
 }
@@ -155,6 +157,12 @@ const CASES = [
     choose: (value: unknown) => seen.tagField[1](value as never),
     chosen: "text",
     fallback: "clouds",
+  },
+  {
+    name: "sardonyx.macros",
+    choose: (value: unknown) => seen.macros[1](value as never),
+    chosen: "scenario\nrandom:a,b",
+    fallback: "",
   },
 ];
 

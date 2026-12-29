@@ -235,7 +235,7 @@ export function linksWithUrl() {
 }
 
 /** `{{char}}`, `{{user}}` or any other macro, as written. */
-const MACRO = /\{\{[^{}]*\}\}/;
+export const MACRO = /\{\{[^{}]*\}\}/;
 
 export const MACRO_CLASS =
   "rounded-md bg-macro px-1.5 py-px font-mono text-[0.875em] text-macro-foreground";

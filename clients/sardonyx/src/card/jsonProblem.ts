@@ -4,7 +4,8 @@
  * says nothing, so this looks for it once parsing has failed.
  */
 
-interface Problem {
+export interface Problem {
+  /** the place in the text; its length when the text ends too early */
   at: number;
   what: string;
 }
@@ -48,7 +49,8 @@ function endOfText(text: string, start: number): number | Problem {
   }
 }
 
-function findProblem(text: string): Problem | null {
+/** The first thing that keeps a text from being JSON; null when it is JSON. */
+export function findProblem(text: string): Problem | null {
   // what may come next; "first": the list or object may also end
   let next: "value" | "first value" | "name" | "first name" | "end" = "value";
   const open: ("{" | "[")[] = [];
