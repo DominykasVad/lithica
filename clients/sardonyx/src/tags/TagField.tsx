@@ -3,7 +3,6 @@ import { X } from "lucide-react";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -21,6 +20,8 @@ import {
 } from "@/search/CompletionInput";
 import { escapeValue } from "@/search/query";
 import { swatch } from "./categories";
+import { FieldModeSwitch } from "./FieldModeSwitch";
+import { useBlurCommit } from "./useBlurCommit";
 
 export type { TagFieldMode };
 
@@ -28,11 +29,6 @@ export type { TagFieldMode };
 export function useTagFieldMode(): [TagFieldMode, (next: TagFieldMode) => void] {
   return useSetting("tagField");
 }
-
-const MODES = [
-  { id: "clouds", label: "Tags" },
-  { id: "text", label: "Text" },
-] as const satisfies readonly { id: TagFieldMode; label: string }[];
 
 /** The tags list plus whatever is half-typed, as space-separated text. */
 function combineTags(committed: readonly string[], typed: string): string {
@@ -126,47 +122,8 @@ export function TagField({
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const pointerDownRef = useRef(false);
-  const pendingBlurCommitRef = useRef(false);
-  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const commitPendingRef = useRef<() => void>(() => {});
   // After removing a cloud, focus the next remove button, or the input if none left.
   const focusAfterRemove = useRef<{ nextTag: string | null } | null>(null);
-
-  useEffect(() => {
-    const onPointerDown = () => {
-      pointerDownRef.current = true;
-    };
-    const onPointerRelease = () => {
-      pointerDownRef.current = false;
-      if (!pendingBlurCommitRef.current) {
-        return;
-      }
-      pendingBlurCommitRef.current = false;
-      if (blurTimerRef.current !== null) {
-        clearTimeout(blurTimerRef.current);
-      }
-      // Wait until after the release's click event has dispatched so
-      // converting typed text to a cloud never shifts a button out from
-      // under the pointer between press and release (mouse click or tap).
-      blurTimerRef.current = setTimeout(() => {
-        blurTimerRef.current = null;
-        commitPendingRef.current();
-      }, 0);
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("pointerup", onPointerRelease, true);
-    window.addEventListener("pointercancel", onPointerRelease, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("pointerup", onPointerRelease, true);
-      window.removeEventListener("pointercancel", onPointerRelease, true);
-      if (blurTimerRef.current !== null) {
-        clearTimeout(blurTimerRef.current);
-        blurTimerRef.current = null;
-      }
-    };
-  }, []);
 
   useLayoutEffect(() => {
     if (!focusAfterRemove.current) {
@@ -316,11 +273,7 @@ export function TagField({
     if (nextMode === mode) {
       return;
     }
-    pendingBlurCommitRef.current = false;
-    if (blurTimerRef.current !== null) {
-      clearTimeout(blurTimerRef.current);
-      blurTimerRef.current = null;
-    }
+    blurCommit.cancel();
     if (nextMode === "clouds") {
       // Re-parse the current text value into clouds.
       const parsed = parseTags(value);
@@ -427,41 +380,16 @@ export function TagField({
     }
   };
 
-  commitPendingRef.current = () => {
+  const blurCommit = useBlurCommit(() => {
     if (document.activeElement !== inputRef.current && trimmedInput !== "") {
       addNames(splitNames(trimmedInput), "");
     }
-  };
-
-  const handleFocus = () => {
-    pendingBlurCommitRef.current = false;
-    if (blurTimerRef.current !== null) {
-      clearTimeout(blurTimerRef.current);
-      blurTimerRef.current = null;
-    }
-  };
+  });
 
   const handleBlur = () => {
     setDismissed(true);
     setActive(-1);
-    if (trimmedInput === "") {
-      return;
-    }
-    if (pointerDownRef.current) {
-      pendingBlurCommitRef.current = true;
-      return;
-    }
-    // Defer via a 0 ms timer even when no pointer is down: on a touch tap,
-    // pointerup fires before the synthetic mousedown/blur/mouseup/click burst,
-    // so pointerDownRef is already false at blur. Running after the burst keeps
-    // Save, Cancel and other controls from shifting before the tap's click.
-    if (blurTimerRef.current !== null) {
-      clearTimeout(blurTimerRef.current);
-    }
-    blurTimerRef.current = setTimeout(() => {
-      blurTimerRef.current = null;
-      commitPendingRef.current();
-    }, 0);
+    blurCommit.onBlur(trimmedInput !== "");
   };
 
   return (
@@ -478,30 +406,12 @@ export function TagField({
             </>
           ) : null}
         </label>
-        {/* biome-ignore lint/a11y/useSemanticElements: a small segmented switch, not a form fieldset */}
-        <div
-          role="group"
-          aria-label="Tag field mode"
-          className="inline-flex overflow-hidden rounded-md border border-control-border"
-        >
-          {MODES.map((one, i) => (
-            <button
-              key={one.id}
-              type="button"
-              aria-pressed={mode === one.id}
-              onClick={() => switchMode(one.id)}
-              className={cn(
-                "min-h-10 px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:h-6 md:min-h-0 md:px-2 md:text-xs",
-                i > 0 && "border-control-border border-l",
-                mode === one.id
-                  ? "bg-primary font-semibold text-primary-foreground"
-                  : "bg-card text-foreground hover:bg-muted",
-              )}
-            >
-              {one.label}
-            </button>
-          ))}
-        </div>
+        <FieldModeSwitch
+          mode={mode}
+          onMode={switchMode}
+          label="Tag field mode"
+          clouds="Tags"
+        />
       </div>
       {mode === "text" ? (
         <CompletionInput
@@ -592,7 +502,7 @@ export function TagField({
                   }
                   onPaste={handlePaste}
                   onKeyDown={handleKeyDown}
-                  onFocus={handleFocus}
+                  onFocus={blurCommit.onFocus}
                   onBlur={handleBlur}
                   placeholder={committed.length === 0 ? placeholder : undefined}
                   className="h-10 w-full min-w-0 bg-transparent font-mono text-base text-foreground outline-none md:h-6 md:text-xs"
