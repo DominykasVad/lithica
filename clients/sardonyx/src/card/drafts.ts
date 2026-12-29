@@ -53,17 +53,25 @@ interface StoredCard {
   other: [string, string][];
 }
 
+/** The fields also as they were read: old versions of a post can't be read. */
+export interface StoredPost {
+  version: number;
+  read: Draft;
+  edited: Draft;
+}
+
 export interface StoredDraft {
   format: typeof FORMAT;
+  /** a lorebook's draft has one; cards had none before there were two */
+  kind?: undefined;
   /** when it was stored, in milliseconds */
   time: number;
-  /** the fields also as they were read: old versions of a post can't be read */
-  post: { version: number; read: Draft; edited: Draft } | null;
+  post: StoredPost | null;
   document: { version: number; card: StoredCard } | null;
 }
 
 /** The entries of `now` that aren't the same in `before`. */
-function differing<T extends object>(before: T, now: T): Partial<T> {
+export function differing<T extends object>(before: T, now: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(now).filter(([key, value]) => before[key as keyof T] !== value),
   ) as Partial<T>;
@@ -101,17 +109,22 @@ function storedCard(card: RawCard, now: CardDraft): StoredCard | null {
     : null;
 }
 
+/** What to store of the post's fields; null when none is edited. */
+export function storedPost(post: Post, edited: Draft): StoredPost | null {
+  const read = draftOf(post);
+  return isEmpty(differing(read, edited))
+    ? null
+    : { version: post.version ?? 0, read, edited };
+}
+
 /** The draft to store: only what differs from the base. */
 export function storedDraft(base: Base, draft: Drafts, time: number): StoredDraft {
-  const read = draftOf(base.post);
   const card =
     base.document && draft.card ? storedCard(base.document.card, draft.card) : null;
   return {
     format: FORMAT,
     time,
-    post: isEmpty(differing(read, draft.post))
-      ? null
-      : { version: base.post.version ?? 0, read, edited: draft.post },
+    post: storedPost(base.post, draft.post),
     document: base.document && card ? { version: base.document.version, card } : null,
   };
 }
@@ -158,6 +171,28 @@ function postAsRead(now: Post, version: number, read: Draft): Post {
   };
 }
 
+/** The post the stored edit was made on. */
+export const postOf = (now: Post, stored: StoredPost | null): Post =>
+  stored && stored.version !== now.version
+    ? postAsRead(now, stored.version, stored.read)
+    : now;
+
+/**
+ * The version of the document an edit was made on (null: none is edited), or
+ * the newest when the site no longer has it: then it is `gone`.
+ */
+export async function versionOf<Document extends { version: number }>(
+  edited: number | null,
+  now: Document | null,
+  readVersion: (version: number) => Promise<Document | null>,
+): Promise<{ document: Document | null; gone: boolean }> {
+  if (!now || edited === null || edited === now.version) {
+    return { document: now, gone: false };
+  }
+  const own = await readVersion(edited);
+  return { document: own ?? now, gone: own === null };
+}
+
 export interface Restored {
   base: Base;
   draft: Drafts;
@@ -176,21 +211,16 @@ export async function restored(
   now: Base,
   readVersion: (version: number) => Promise<RawCard | null>,
 ): Promise<Restored> {
-  let { document } = now;
-  let gone = false;
-  const edit = document ? stored.document : null;
-  if (document && edit && edit.version !== document.version) {
-    const card = await readVersion(edit.version);
-    if (card) {
-      document = { version: edit.version, card };
-    } else {
-      gone = true;
-    }
-  }
-  const post =
-    stored.post && stored.post.version !== now.post.version
-      ? postAsRead(now.post, stored.post.version, stored.post.read)
-      : now.post;
+  const edit = now.document ? stored.document : null;
+  const { document, gone } = await versionOf(
+    edit?.version ?? null,
+    now.document,
+    async (version) => {
+      const card = await readVersion(version);
+      return card && { version, card };
+    },
+  );
+  const post = postOf(now.post, stored.post);
   const base = { post, document };
   const read = draftsOf(base);
   return {
@@ -229,26 +259,27 @@ export function dropDraft(key: string): void {
 
 type Check = (value: unknown) => boolean;
 
-const isText: Check = (value) => typeof value === "string";
-const isFlag: Check = (value) => typeof value === "boolean";
-const isCount: Check = (value) => Number.isSafeInteger(value) && Number(value) >= 0;
+export const isText: Check = (value) => typeof value === "string";
+export const isFlag: Check = (value) => typeof value === "boolean";
+export const isCount: Check = (value) =>
+  Number.isSafeInteger(value) && Number(value) >= 0;
 const isSafety: Check = (value) =>
   (["safe", "sketchy", "unsafe"] satisfies Safety[]).some((one) => one === value);
 
-const nullOr =
+export const nullOr =
   (check: Check): Check =>
   (value) =>
     value === null || check(value);
-const optional =
+export const optional =
   (check: Check): Check =>
   (value) =>
     value === undefined || check(value);
-const listOf =
+export const listOf =
   (check: Check): Check =>
   (value) =>
     Array.isArray(value) && value.every(check);
 
-const shape =
+export const shape =
   (checks: Record<string, Check>): Check =>
   (value) =>
     typeof value === "object" &&
@@ -263,14 +294,22 @@ const isPostDraft = shape({
   source: isText,
   listed: isFlag,
 });
+export const isStoredPost = shape({
+  version: isCount,
+  read: isPostDraft,
+  edited: isPostDraft,
+});
+/** Milliseconds a date can be made of. */
+export const isTime: Check = (value) =>
+  typeof value === "number" && !Number.isNaN(new Date(value).getTime());
 const isGreetings = optional(
   listOf(shape({ text: isText, place: nullOr(isCount), added: isFlag })),
 );
 const isStoredDraft = shape({
   format: (value) => value === FORMAT,
-  time: (value) =>
-    typeof value === "number" && !Number.isNaN(new Date(value).getTime()),
-  post: nullOr(shape({ version: isCount, read: isPostDraft, edited: isPostDraft })),
+  kind: (value) => value === undefined,
+  time: isTime,
+  post: nullOr(isStoredPost),
   document: nullOr(
     shape({
       version: isCount,
@@ -291,12 +330,15 @@ const isStoredDraft = shape({
   ),
 });
 
-/** The draft kept under the key, unless there is none that can be read. */
-export function keptDraft(key: string): StoredDraft | null {
+/** What is stored under the key, if it is what `check` takes. */
+export function keptAt<Stored>(key: string, check: Check): Stored | null {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    return isStoredDraft(stored) ? (stored as StoredDraft) : null;
+    return check(stored) ? (stored as Stored) : null;
   } catch {
     return null;
   }
 }
+
+/** The card draft kept under the key, unless there is none that can be read. */
+export const keptDraft = (key: string) => keptAt<StoredDraft>(key, isStoredDraft);
