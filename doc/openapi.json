@@ -8387,7 +8387,7 @@
           "cards"
         ],
         "summary": "Queue archiving for a card's image links",
-        "description": "Queue the current card's external images. retryFailed defaults to true.",
+        "description": "Queue the current card's external images. retryFailed defaults to true.\n\nWith `urls`, only these addresses are downloaded and recorded for the card,\nwhether or not its saved text has them; such a request is always queued.\nAddresses the saved card does not have also need `posts:edit:document`.",
         "operationId": "archive_card_images",
         "security": [
           {
@@ -8450,6 +8450,14 @@
                 "properties": {
                   "retryFailed": {
                     "type": "boolean"
+                  },
+                  "urls": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "type": "array"
                   }
                 },
                 "type": "object"

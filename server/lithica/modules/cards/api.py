@@ -436,7 +436,7 @@ def get_card(
     )
     result["images"] = file_images.list_images(post.post_id)
     result["imagesRead"] = row.images_read if row is not None else False
-    result["archiveQueued"] = row.archive_queued if row is not None else False
+    result["archiveQueued"] = archiving.is_queued(row) if row is not None else False
     result.update(archived_links.describe(post.post_id, image_links.collect(data)))
     result["lorebooks"] = _lorebook_links(books)
     return result
@@ -579,6 +579,7 @@ def get_card_document_version(
 
 class ArchiveImagesInput(RequestModel):
     retry_failed: Bool = True
+    urls: Annotated[list[str], Field(min_length=1, max_length=500)] = optional()
 
 
 class ArchiveImagesAnswer(resources.Resource):
@@ -598,8 +599,18 @@ def archive_card_images(
     _upload_user: Annotated[model.User, Depends(require("uploads:create"))],
     body: Annotated[ArchiveImagesInput, Depends(read_body(ArchiveImagesInput))],
 ) -> dict[str, bool]:
-    """Queue the current card's external images. retryFailed defaults to true."""
-    queued = archiving.queue(_post(post_id), body.retry_failed, auth_user)
+    """Queue the current card's external images. retryFailed defaults to true.
+
+    With `urls`, only these addresses are downloaded and recorded for the card,
+    whether or not its saved text has them; such a request is always queued.
+    Addresses the saved card does not have also need `posts:edit:document`.
+    """
+    queued = archiving.queue(
+        _post(post_id),
+        body.retry_failed,
+        auth_user,
+        body.urls if body.has("urls") else None,
+    )
     db.session.commit()
     return {"queued": queued}
 

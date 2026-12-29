@@ -434,7 +434,12 @@ def _find(text: str, asset: bool) -> Iterator[Link]:
         yield from in_text(text)
 
 
-def _collect(texts: Iterable[tuple[str, bool]]) -> tuple[list[str], list[int], int]:
+def is_external(url: str) -> bool:
+    """Whether this is an address as a card text's image link would give it."""
+    return _url(url) == url and _REFERENCE.fullmatch(url) is None
+
+
+def _split(texts: Iterable[tuple[str, bool]]) -> tuple[list[str], list[int]]:
     urls: dict[str, None] = {}
     references: dict[int, None] = {}
     for text, asset in texts:
@@ -443,7 +448,17 @@ def _collect(texts: Iterable[tuple[str, bool]]) -> tuple[list[str], list[int], i
                 references[post_id] = None
             else:
                 urls[link.url] = None
-    return list(urls)[:MAX_LINKS], list(references), max(0, len(urls) - MAX_LINKS)
+    return list(urls), list(references)
+
+
+def _collect(texts: Iterable[tuple[str, bool]]) -> tuple[list[str], list[int], int]:
+    urls, references = _split(texts)
+    return urls[:MAX_LINKS], references, max(0, len(urls) - MAX_LINKS)
+
+
+def all_urls(data: registry.Payload) -> list[str]:
+    """Every distinct address in the card, those over MAX_LINKS included."""
+    return _split((text, asset) for _, _, text, asset in _fields(data))[0]
 
 
 def collect(data: registry.Payload) -> tuple[list[str], list[int], int]:

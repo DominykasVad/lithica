@@ -1947,6 +1947,10 @@ export interface paths {
         /**
          * Queue archiving for a card's image links
          * @description Queue the current card's external images. retryFailed defaults to true.
+         *
+         *     With `urls`, only these addresses are downloaded and recorded for the card,
+         *     whether or not its saved text has them; such a request is always queued.
+         *     Addresses the saved card does not have also need `posts:edit:document`.
          */
         post: operations["archive_card_images"];
         delete?: never;
@@ -7549,6 +7553,7 @@ export interface operations {
             content: {
                 "application/json": {
                     retryFailed?: boolean;
+                    urls?: string[];
                 };
             };
         };

@@ -697,6 +697,15 @@ requires `posts:edit:typed_relations` and `uploads:create` (app token
 rights `write` and `upload`). The action needs a visible card with a
 document and returns false if its job is already queued or running.
 
+An optional `urls`, a list of 1 to 500 addresses, downloads only these and
+records them for the card, whether or not its saved text has them. One
+address alone is "try again". `retryFailed` keeps its meaning. Each must be
+one that `links` could list (an absolute HTTP(S) URL with a host, at most
+2048 characters, without surrounding whitespace). Addresses the saved card
+does not have also require `posts:edit:document`. Such a request is always
+queued, also while another run is going. A picture stays related to the card
+even if the draft that named it is thrown away.
+
 The `cards-archive` job resolves existing archives and media as the card
 uploader. It checks up to ten due URLs per run and queues a continuation
 when more are due. Each URL reuses an existing visible archive where
@@ -704,7 +713,8 @@ possible, or downloads through the guarded downloader with a 32 MiB
 limit or the site's download limit, whichever is smaller. It accepts
 engine images, animations and video. New media is unlisted, inherits the
 card's safety and NSFW tag, and records the URL as its source. Media is
-related `archived-from` the card. `archiveQueued` indicates pending work.
+related `archived-from` the card. `archiveQueued` stays true until none of
+the card's jobs is queued or running.
 
 The cards module declares three runtime site settings. `cards.archive_mode`
 starts at `manual`, and may be set to `automatic`. The other settings are

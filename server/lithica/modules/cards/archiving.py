@@ -1,7 +1,9 @@
 """Fetch and relate the current card's external images in bounded batches."""
 
+import json
 import logging
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
 from datetime import datetime
 
@@ -9,8 +11,9 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import lazyload
 
-from lithica import db, model, registry
+from lithica import db, errors, model, registry
 from lithica.func import (
+    auth,
     documents,
     jobs,
     mime,
@@ -62,19 +65,25 @@ def _locked_card(post_id: int) -> Card | None:
     )
 
 
-def _active(post_id: int) -> bool:
-    return (
-        db.session.scalar(
-            sa.select(model.Job.id)
-            .where(
-                model.Job.type == JOB,
-                model.Job.status.in_(("queued", "running")),
-                model.Job.payload["postId"].as_integer() == post_id,
-            )
-            .limit(1)
+def _active_jobs(post_id: int, *, whole_card: bool = False) -> int:
+    """The card's queued and running jobs, or only those for all of its links."""
+    query = (
+        sa.select(sa.func.count())
+        .select_from(model.Job)
+        .where(
+            model.Job.type == JOB,
+            model.Job.status.in_(("queued", "running")),
+            model.Job.payload["postId"].as_integer() == post_id,
         )
-        is not None
     )
+    if whole_card:
+        query = query.where(model.Job.payload["urls"].as_string().is_(None))
+    return db.session.scalar(query) or 0
+
+
+def is_queued(row: Card) -> bool:
+    # A job that failed for good leaves the mark behind.
+    return row.archive_queued and _active_jobs(row.post_id) > 0
 
 
 def _enqueue(
@@ -95,14 +104,63 @@ def _enqueue(
     )
 
 
-def queue(post: model.Post, retry_failed: bool, actor: model.User) -> bool:
+def _batches(payload: registry.Payload, urls: Iterable[str]) -> Iterator[list[str]]:
+    """Split the addresses so that each batch fits in the payload of one job."""
+    batch: list[str] = []
+    for url in urls:
+        encoded = json.dumps({**payload, "urls": [*batch, url]})
+        if batch and (len(batch) == BATCH_SIZE or len(encoded) > jobs.MAX_PAYLOAD_SIZE):
+            yield batch
+            batch = []
+        batch.append(url)
+    if batch:
+        yield batch
+
+
+def _enqueue_chosen(
+    post: model.Post,
+    row: Card,
+    data: registry.Payload,
+    urls: list[str],
+    retry_failed: bool,
+    actor: model.User,
+) -> None:
+    for url in urls:
+        if not image_links.is_external(url) or card.refused_characters(url):
+            raise errors.ValidationError(
+                "Only the http and https addresses of image links, of at most "
+                f"{image_links.MAX_URL_LENGTH} characters, can be downloaded."
+            )
+    # Without this, the route would fetch any address for someone who may
+    # not put it into the card.
+    if not set(urls).issubset(image_links.all_urls(data)):
+        auth.verify_privilege(actor, "posts:edit:document")
+    payload: registry.Payload = {
+        "postId": post.post_id,
+        "retryBefore": util.utcnow().isoformat() if retry_failed else None,
+    }
+    row.archive_queued = True
+    for batch in _batches(payload, dict.fromkeys(urls)):
+        jobs.enqueue(JOB, {**payload, "urls": batch}, actor)
+
+
+def queue(
+    post: model.Post,
+    retry_failed: bool,
+    actor: model.User,
+    urls: list[str] | None = None,
+) -> bool:
+    """Queue all links of the saved card, or only these addresses, saved or not."""
     document = documents.get(post, lock=True)
     row = _locked_card(post.post_id)
     db.session.refresh(post, ["kind", "checksum"])
     if post.kind != "card" or document.kind != "card" or row is None:
         raise documents.DocumentNotFoundError("Card document not found.")
+    if urls is not None:
+        _enqueue_chosen(post, row, document.data, urls, retry_failed, actor)
+        return True
     # Recover from an exhausted engine job retry when the user asks again.
-    if row.archive_queued and _active(post.post_id):
+    if row.archive_queued and _active_jobs(post.post_id, whole_card=True):
         return False
     _enqueue(post, row, retry_failed, actor)
     return True
@@ -125,7 +183,9 @@ def queue_automatic(post_id: int, data: registry.Payload) -> None:
     if post is None or post.kind != "card" or not _matches(post, data):
         return
     row = _locked_card(post_id)
-    if row is not None and not row.archive_queued:
+    if row is not None and not (
+        row.archive_queued and _active_jobs(post_id, whole_card=True)
+    ):
         _enqueue(post, row, False)
 
 
@@ -251,6 +311,27 @@ def _due(
     ]
 
 
+def _wanted(
+    payload: registry.Payload,
+    post: model.Post | None,
+    document: model.PostDocument | None,
+) -> tuple[list[str], int] | None:
+    """The job's addresses and how many more the card has; None if it is stale."""
+    if (
+        post is None
+        or post.kind != "card"
+        or document is None
+        or document.kind != "card"
+    ):
+        return None
+    if "urls" in payload:
+        return payload["urls"], 0
+    if post.checksum != payload.get("checksum"):
+        return None
+    urls, _, extra = image_links.collect(document.data)
+    return urls, extra
+
+
 def _finish_batch(
     payload: registry.Payload,
     post_id: int,
@@ -258,33 +339,42 @@ def _finish_batch(
     prepared: dict[str, Content | ArchiveReason | None],
 ) -> None:
     row = _locked_card(post_id)
-    if row is None or not row.archive_queued:
+    if row is None:
         return
     # The unlocked read may have loaded any of these rows before an edit.
     db.session.expire_all()
     post = posts.try_get_post_by_id(post_id)
     document = db.session.get(model.PostDocument, post_id)
-    if (
-        post is None
-        or post.kind != "card"
-        or document is None
-        or document.kind != "card"
-    ):
-        row.archive_queued = False
-        return
-    if post.checksum != payload.get("checksum"):
-        row.archive_queued = False
+    wanted = _wanted(payload, post, document)
+    if post is not None and wanted is not None:
+        _record_batch(payload, post, wanted, cutoff, prepared)
+    elif (
+        post is not None
+        and post.kind == "card"
+        and document is not None
+        and document.kind == "card"
         # Replacement could have occurred while the old job was queued.
-        if site_settings.get("cards.archive_mode") == "automatic" and _matches(
-            post, document.data
-        ):
-            _enqueue(post, row, False)
-        return
+        and site_settings.get("cards.archive_mode") == "automatic"
+        and _matches(post, document.data)
+    ):
+        _enqueue(post, row, False)
+    db.session.flush()
+    # This job counts as running until its transaction ends.
+    row.archive_queued = _active_jobs(post_id) > 1
 
+
+def _record_batch(
+    payload: registry.Payload,
+    post: model.Post,
+    wanted: tuple[list[str], int],
+    cutoff: datetime | None,
+    prepared: dict[str, Content | ArchiveReason | None],
+) -> None:
+    post_id = post.post_id
+    urls, extra = wanted
     with visibility.as_viewer(post.user):
         if visibility.hides_nsfw():
             visibility.hiding_tag_ids(refresh=True)
-        urls, _, extra = image_links.collect(document.data)
         rows = archived_links.current(post_id, urls)
         reused = 0
         archived = 0
@@ -303,8 +393,6 @@ def _finish_batch(
                 failures[reason] += 1
         if _due(urls, archived_links.current(post_id, urls), cutoff):
             jobs.enqueue(JOB, payload)
-        else:
-            row.archive_queued = False
         logger.info(
             "Card image archive: found=%d archived=%d reused=%d "
             "failed=%d too-large=%d not-media=%d unavailable=%d",
@@ -317,8 +405,7 @@ def _finish_batch(
 
 def _run(payload: registry.Payload) -> None:
     post_id = int(payload["postId"])
-    row = db.session.get(Card, post_id)
-    if row is None or not row.archive_queued:
+    if db.session.get(Card, post_id) is None:
         return
     post = posts.try_get_post_by_id(post_id)
     document = db.session.get(model.PostDocument, post_id)
@@ -326,14 +413,9 @@ def _run(payload: registry.Payload) -> None:
     cutoff = datetime.fromisoformat(retry_before) if retry_before else None
     with ExitStack() as cleanup:
         prepared: dict[str, Content | ArchiveReason | None] = {}
-        if (
-            post is not None
-            and post.kind == "card"
-            and post.checksum == payload.get("checksum")
-            and document is not None
-            and document.kind == "card"
-        ):
-            urls, _, _ = image_links.collect(document.data)
+        wanted = _wanted(payload, post, document)
+        if post is not None and wanted is not None:
+            urls, _ = wanted
             due = _due(urls, archived_links.current(post_id, urls), cutoff)
             with visibility.as_viewer(post.user):
                 for url in due[:BATCH_SIZE]:

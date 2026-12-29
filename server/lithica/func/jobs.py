@@ -20,6 +20,8 @@ from lithica.func import users, util
 
 logger = logging.getLogger(__name__)
 CLAIM_BATCH_SIZE = 20
+# bytes of the encoded payload
+MAX_PAYLOAD_SIZE = 64 * 1024
 STATUSES = ("queued", "running", "done", "failed")
 
 
@@ -47,7 +49,7 @@ def enqueue(
         encoded = json.dumps(payload, allow_nan=False).encode("utf-8")
     except (TypeError, ValueError) as ex:
         raise errors.ValidationError("Job payload must be JSON.") from ex
-    if len(encoded) > 64 * 1024:
+    if len(encoded) > MAX_PAYLOAD_SIZE:
         raise errors.ValidationError("Job payload exceeds 64 KiB.")
     now = util.utcnow()
     job = model.Job(
