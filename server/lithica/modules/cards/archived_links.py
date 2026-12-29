@@ -1,6 +1,6 @@
 """The persistent URL map and viewer-filtered image resources."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from copy import deepcopy
 from hashlib import sha256
 from itertools import batched
@@ -8,9 +8,9 @@ from itertools import batched
 import sqlalchemy as sa
 from sqlalchemy.orm import lazyload
 
-from lithica import db, model, registry
+from lithica import db, errors, model
 from lithica.func import documents, posts, versions
-from lithica.modules.cards import image_links
+from lithica.modules.cards import card, image_links
 from lithica.modules.cards.model import ArchivedLink
 
 
@@ -67,8 +67,11 @@ def _original_urls(post_id: int, targets: Iterable[int]) -> dict[int, list[str]]
     return found
 
 
-def describe(post_id: int, data: registry.Payload) -> dict[str, object]:
-    urls, references, untracked = image_links.collect(data)
+def describe(
+    post_id: int, found: tuple[list[str], list[int], int]
+) -> dict[str, object]:
+    """The card's record of the links that image_links collected."""
+    urls, references, untracked = found
     rows = current(post_id, urls)
     visible = visible_posts(
         [
@@ -107,6 +110,41 @@ def describe(post_id: int, data: registry.Payload) -> dict[str, object]:
     }
 
 
+def _visible_targets(post_id: int) -> dict[str, int]:
+    """Every downloaded address of the card whose post the user can see."""
+    archived = db.session.execute(
+        sa.select(ArchivedLink.url, ArchivedLink.post_id).where(
+            ArchivedLink.card_post_id == post_id,
+            ArchivedLink.status == "archived",
+            ArchivedLink.post_id.is_not(None),
+        )
+    ).all()
+    visible = visible_posts(row.post_id for row in archived)
+    return {row.url: row.post_id for row in archived if row.post_id in visible}
+
+
+def verify_card(post: model.Post) -> None:
+    if post.kind != "card" or documents.get(post).kind != "card":
+        raise documents.DocumentNotFoundError("Card document not found.")
+
+
+def read_texts(post: model.Post, texts: Sequence[str], swap: bool) -> dict[str, object]:
+    """The links in texts that are not saved, by the card's record. Saves nothing."""
+    verify_card(post)
+    for text in texts:
+        if (refused := card.refused_characters(text)) is not None:
+            raise errors.ValidationError(f"Texts cannot contain {refused}.")
+    targets = _visible_targets(post.post_id) if swap else {}
+    swapped, replaced = (
+        image_links.replace_texts(texts, targets) if targets else (list(texts), 0)
+    )
+    return {
+        **describe(post.post_id, image_links.collect_texts(texts)),
+        "texts": swapped,
+        "replaced": replaced,
+    }
+
+
 def replace_in_document(post: model.Post, version: int, user: model.User) -> int:
     document = documents.get(post, lock=True)
     db.session.refresh(post, ["kind"])
@@ -114,15 +152,7 @@ def replace_in_document(post: model.Post, version: int, user: model.User) -> int
         raise documents.DocumentNotFoundError("Card document not found.")
     versions.verify_version(document, version)
 
-    archived = db.session.execute(
-        sa.select(ArchivedLink.url, ArchivedLink.post_id).where(
-            ArchivedLink.card_post_id == post.post_id,
-            ArchivedLink.status == "archived",
-            ArchivedLink.post_id.is_not(None),
-        )
-    ).all()
-    visible = visible_posts(row.post_id for row in archived)
-    targets = {row.url: row.post_id for row in archived if row.post_id in visible}
+    targets = _visible_targets(post.post_id)
     if not targets:
         return 0
     data = deepcopy(document.data)

@@ -716,6 +716,18 @@ ignore case, and creator names are trimmed. With both lists empty, nothing
 matches. Changing a tag by itself does not queue a job. Automatic runs
 only try new URLs.
 
+`POST modules/cards/post/<id>/image-links` (`read_image_links`) reads the
+links in texts that aren't saved, such as an editor's draft, and saves
+nothing. It requires `posts:edit:document` and takes `{texts, swap}`: at
+most 1000 texts, each read as card text (Markdown, HTML and CSS, never as an
+asset URI), and `swap`, which defaults to false. The answer is `{links,
+references, untrackedLinks, texts, replaced}`. The first three are those of
+the card answer, but for the texts as they were sent, with the states this
+card has on record. `texts` has the same number of texts in the same order.
+With `swap`, each archived URL whose post the user can see is replaced in
+them by `lithica:post/<id>`, as the action below does it in the saved card,
+and `replaced` counts the occurrences; without it they come back unchanged.
+
 `POST modules/cards/post/<id>/archived-links/replace` (`replace_archived_links`)
 requires `posts:edit:document` and `{version}` with the current **document**
 version. An out-of-date version returns 409. For each archived URL in the

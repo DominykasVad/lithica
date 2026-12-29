@@ -211,6 +211,15 @@ def stored(card: object) -> dict[str, Any] | None:
     return cast(dict[str, Any], stripped)
 
 
+def refused_characters(text: str) -> str | None:
+    """What the text holds that the database cannot, in words, if anything."""
+    if "\x00" in text:
+        return "NUL characters"
+    if any(0xD800 <= ord(c) <= 0xDFFF for c in text):
+        return "lone surrogates"
+    return None
+
+
 def fields_of(kind: str, card: dict[str, Any]) -> dict[str, Any]:
     """
     The fields of a card, wherever its version keeps them: a V1 card is its

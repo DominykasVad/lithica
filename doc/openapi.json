@@ -8459,6 +8459,94 @@
         }
       }
     },
+    "/modules/cards/post/{post_id}/image-links": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Read the image links in card texts that aren't saved",
+        "description": "Read links as the card answer does, but in the sent texts. Saves nothing.\n\n`links`, `references` and `untrackedLinks` are those of the texts as sent,\nwith the states this card has on record. `texts` returns them in order; with\n`swap`, each downloaded address whose post the user can see is replaced by\n`lithica:post/<id>`, and `replaced` counts the occurrences.",
+        "operationId": "read_image_links",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageLinksAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "texts": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
+                  },
+                  "swap": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "texts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/modules/cards/post/{post_id}/archived-links/replace": {
       "post": {
         "tags": [
@@ -10949,6 +11037,42 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Features"
+      },
+      "ImageLinksAnswer": {
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedLink"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/ImageReference"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "untrackedLinks": {
+            "type": "integer",
+            "title": "Untrackedlinks"
+          },
+          "texts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Texts"
+          },
+          "replaced": {
+            "type": "integer",
+            "title": "Replaced"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ImageLinksAnswer"
       },
       "ImageReference": {
         "properties": {

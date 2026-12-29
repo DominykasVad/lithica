@@ -1955,6 +1955,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modules/cards/post/{post_id}/image-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the image links in card texts that aren't saved
+         * @description Read links as the card answer does, but in the sent texts. Saves nothing.
+         *
+         *     `links`, `references` and `untrackedLinks` are those of the texts as sent,
+         *     with the states this card has on record. `texts` returns them in order; with
+         *     `swap`, each downloaded address whose post the user can see is replaced by
+         *     `lithica:post/<id>`, and `replaced` counts the occurrences.
+         */
+        post: operations["read_image_links"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modules/cards/post/{post_id}/archived-links/replace": {
         parameters: {
             query?: never;
@@ -2724,6 +2749,19 @@ export interface components {
             notes?: boolean;
             /** Comments */
             comments?: boolean;
+        };
+        /** ImageLinksAnswer */
+        ImageLinksAnswer: {
+            /** Links */
+            links?: components["schemas"]["ArchivedLink"][];
+            /** References */
+            references?: components["schemas"]["ImageReference"][];
+            /** Untrackedlinks */
+            untrackedLinks?: number;
+            /** Texts */
+            texts?: string[];
+            /** Replaced */
+            replaced?: number;
         };
         /** ImageReference */
         ImageReference: {
@@ -7522,6 +7560,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchiveImagesAnswer"];
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_image_links: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    texts: string[];
+                    swap?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageLinksAnswer"];
                 };
             };
             /** @description The request was refused. */

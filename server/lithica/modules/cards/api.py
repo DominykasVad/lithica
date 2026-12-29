@@ -56,6 +56,7 @@ from lithica.modules.cards import (
     file_deletion,
     file_images,
     filename,
+    image_links,
     media,
     pictures,
     reading,
@@ -436,7 +437,7 @@ def get_card(
     result["images"] = file_images.list_images(post.post_id)
     result["imagesRead"] = row.images_read if row is not None else False
     result["archiveQueued"] = row.archive_queued if row is not None else False
-    result.update(archived_links.describe(post.post_id, data))
+    result.update(archived_links.describe(post.post_id, image_links.collect(data)))
     result["lorebooks"] = _lorebook_links(books)
     return result
 
@@ -601,6 +602,41 @@ def archive_card_images(
     queued = archiving.queue(_post(post_id), body.retry_failed, auth_user)
     db.session.commit()
     return {"queued": queued}
+
+
+class ImageLinksInput(RequestModel):
+    texts: Annotated[list[str], Field(max_length=1000)] = required()
+    swap: Bool = False
+
+
+class ImageLinksAnswer(resources.Resource):
+    links: list[ArchivedLink]
+    references: list[ImageReference]
+    untracked_links: int
+    texts: list[str]
+    replaced: int
+
+
+@cards.post(
+    "/post/{post_id}/image-links",
+    operation_id="read_image_links",
+    response_model=ImageLinksAnswer,
+    summary="Read the image links in card texts that aren't saved",
+    openapi_extra=request_body(ImageLinksInput),
+)
+def read_image_links(
+    post_id: str,
+    _auth_user: Annotated[model.User, Depends(require("posts:edit:document"))],
+    body: Annotated[ImageLinksInput, Depends(read_body(ImageLinksInput))],
+) -> dict[str, object]:
+    """Read links as the card answer does, but in the sent texts. Saves nothing.
+
+    `links`, `references` and `untrackedLinks` are those of the texts as sent,
+    with the states this card has on record. `texts` returns them in order; with
+    `swap`, each downloaded address whose post the user can see is replaced by
+    `lithica:post/<id>`, and `replaced` counts the occurrences.
+    """
+    return archived_links.read_texts(_post(post_id), body.require("texts"), body.swap)
 
 
 class ReplaceArchivedLinksInput(RequestModel):
