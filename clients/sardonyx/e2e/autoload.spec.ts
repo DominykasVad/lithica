@@ -93,6 +93,62 @@ async function firstRowInView(page: Page): Promise<number[]> {
     });
 }
 
+/** Wait for two animation frames so React effects and layout have settled. */
+async function nextFrames(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
+
+/**
+ * Scroll to `top` and wait for the browser's `scroll` event to be delivered
+ * (after any listener already registered on `window`, such as PagedResults's
+ * anchor tracker) and for the next frames to paint.
+ */
+async function scrollToAndSettle(page: Page, top: number): Promise<void> {
+  await page.evaluate(
+    (y) =>
+      new Promise<void>((resolve) => {
+        const finish = () =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        const maxScroll = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight,
+        );
+        const clamped = Math.min(y, maxScroll);
+        if (Math.abs(window.scrollY - clamped) < 1) {
+          finish();
+          return;
+        }
+        window.addEventListener("scroll", finish, { once: true });
+        window.scrollTo(0, clamped);
+      }),
+    top,
+  );
+}
+
+/**
+ * Wait until the grid has reflowed to a different column count with `anchor`
+ * still in the first row in view, then let post-paint effects settle.
+ */
+async function expectAnchorAfterReflow(
+  page: Page,
+  previousColumns: number,
+  anchor: number,
+): Promise<number[]> {
+  await expect
+    .poll(async () => {
+      const row = await firstRowInView(page);
+      return row.length > 0 && row.length !== previousColumns && row.includes(anchor);
+    })
+    .toBe(true);
+  await nextFrames(page);
+  return firstRowInView(page);
+}
+
 test("page mode keeps the first post in view across resizes and tile size changes", async ({
   page,
 }) => {
@@ -104,36 +160,40 @@ test("page mode keeps the first post in view across resizes and tile size change
     .locator('a[href^="/posts/"]');
   await expect(links).toHaveCount(100);
 
-  // scroll down well into the page
-  await page.evaluate(() => window.scrollTo(0, 3000));
-  await expect
-    .poll(() => firstRowInView(page).then((row) => row[0] ?? 0))
-    .toBeGreaterThan(0);
+  // scroll down well into the page and wait for the scroll event to record the anchor
+  await scrollToAndSettle(page, 3000);
   const initialRow = await firstRowInView(page);
+  expect(initialRow[0] ?? 0).toBeGreaterThan(0);
   const anchorPost = initialRow[0] as number;
 
   // resize 1440 -> 1000 px: anchor post stays in the first row in view
   await page.setViewportSize({ width: 1000, height: 900 });
-  await expect.poll(() => firstRowInView(page)).toContain(anchorPost);
+  const narrowRow = await expectAnchorAfterReflow(page, initialRow.length, anchorPost);
 
   // resize back 1000 -> 1440 px: anchor post stays in the first row in view
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(() => firstRowInView(page)).toContain(anchorPost);
+  const wideRow = await expectAnchorAfterReflow(page, narrowRow.length, anchorPost);
 
   // change tile size via the button's click handler (without scrolling up to it)
   await page
     .getByRole("group", { name: "Tile size" })
     .getByRole("button", { name: "Small" })
     .evaluate((button) => (button as HTMLButtonElement).click());
-  await expect.poll(() => firstRowInView(page)).toContain(anchorPost);
+  const smallRow = await expectAnchorAfterReflow(page, wideRow.length, anchorPost);
 
-  // phone portrait -> landscape (390 -> 760 px)
+  // phone portrait -> landscape (390 -> 760 px): wait for the 390 px reflow
+  // and anchor restore to finish before scrolling to a new phone anchor
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => window.scrollTo(0, 2000));
-  await expect
-    .poll(() => firstRowInView(page).then((row) => row[0] ?? 0))
-    .toBeGreaterThan(0);
-  const phoneAnchor = (await firstRowInView(page))[0] as number;
+  const phoneInitialRow = await expectAnchorAfterReflow(
+    page,
+    smallRow.length,
+    anchorPost,
+  );
+  await scrollToAndSettle(page, 2000);
+  const phoneRow = await firstRowInView(page);
+  expect(phoneRow[0] ?? 0).toBeGreaterThan(0);
+  expect(phoneRow.length).toBe(phoneInitialRow.length);
+  const phoneAnchor = phoneRow[0] as number;
   await page.setViewportSize({ width: 760, height: 844 });
-  await expect.poll(() => firstRowInView(page)).toContain(phoneAnchor);
+  await expectAnchorAfterReflow(page, phoneRow.length, phoneAnchor);
 });
