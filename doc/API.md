@@ -683,8 +683,11 @@ writes a separate per-card map and does not change its version or duplicate hash
   `not-media` for other file types, or `unavailable` for an unavailable
   duplicate such as a hidden or retired post.
 - `references` lists direct `lithica:post/<id>` references found in the
-  same image contexts. Each gives `id` and the same nullable `post`
-  resource. A direct reference is never downloaded.
+  same image contexts. Each gives `id`, the same nullable `post`
+  resource, and `originalUrls`: the sorted addresses this card has on
+  record for that post, so a swapped link's address stays known. It is
+  empty without one and when the viewer cannot see the post. A direct
+  reference is never downloaded.
 - Clients resolve both forms to the returned post's file URLs. Clients
   must never fetch an unarchived URL from the card themselves.
 

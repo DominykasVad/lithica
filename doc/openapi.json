@@ -10965,6 +10965,14 @@
                 "type": "null"
               }
             ]
+          },
+          "originalUrls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Originalurls",
+            "description": "The addresses this card has on record for the post, sorted; empty if the user cannot see it."
           }
         },
         "additionalProperties": false,

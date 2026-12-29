@@ -54,6 +54,19 @@ def _resource(post: model.Post | None) -> dict[str, object] | None:
     }
 
 
+def _original_urls(post_id: int, targets: Iterable[int]) -> dict[int, list[str]]:
+    """The addresses the card has on record for these posts."""
+    found: dict[int, list[str]] = {}
+    for batch in batched(targets, 500, strict=False):
+        for row in db.session.execute(
+            sa.select(ArchivedLink.post_id, ArchivedLink.url).where(
+                ArchivedLink.card_post_id == post_id, ArchivedLink.post_id.in_(batch)
+            )
+        ):
+            found.setdefault(row.post_id, []).append(row.url)
+    return found
+
+
 def describe(post_id: int, data: registry.Payload) -> dict[str, object]:
     urls, references, untracked = image_links.collect(data)
     rows = current(post_id, urls)
@@ -63,6 +76,8 @@ def describe(post_id: int, data: registry.Payload) -> dict[str, object]:
             *(row.post_id for row in rows.values() if row.post_id is not None),
         ]
     )
+    # A hidden post's addresses stay hidden with it.
+    originals = _original_urls(post_id, [id_ for id_ in references if id_ in visible])
     links: list[dict[str, object]] = []
     for url in urls:
         row = rows.get(url)
@@ -81,7 +96,12 @@ def describe(post_id: int, data: registry.Payload) -> dict[str, object]:
     return {
         "links": links,
         "references": [
-            {"id": id_, "post": _resource(visible.get(id_))} for id_ in references
+            {
+                "id": id_,
+                "post": _resource(visible.get(id_)),
+                "originalUrls": sorted(originals.get(id_, [])),
+            }
+            for id_ in references
         ],
         "untrackedLinks": untracked,
     }

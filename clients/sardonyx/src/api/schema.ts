@@ -2730,6 +2730,11 @@ export interface components {
             /** Id */
             id?: number;
             post?: components["schemas"]["CardImagePost"] | null;
+            /**
+             * Originalurls
+             * @description The addresses this card has on record for the post, sorted; empty if the user cannot see it.
+             */
+            originalUrls?: string[];
         };
         /** ImageSearchResult */
         ImageSearchResult: {

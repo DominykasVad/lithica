@@ -409,8 +409,10 @@ def test_hidden_duplicate_is_unavailable_and_visible_posts_are_filtered(
     guest = _answer(client, None, public)
     assert guest["links"][0]["status"] == "archived"
     assert guest["links"][0]["post"] is None
-    assert guest["references"] == [{"id": hidden, "post": None}]
-    assert _answer(client, user, public)["references"][0]["post"]["id"] == hidden
+    assert guest["references"] == [{"id": hidden, "post": None, "originalUrls": []}]
+    reference = _answer(client, user, public)["references"][0]
+    assert reference["post"]["id"] == hidden
+    assert reference["originalUrls"] == [url]
 
     orphan = _card(client, user, url, f"lithica:post/{hidden + 999}")
     posts.get_post_by_id(orphan).user = None

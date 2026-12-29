@@ -184,6 +184,10 @@ class ArchivedLink(resources.Resource):
 class ImageReference(resources.Resource):
     id: int
     post: CardImagePost | None
+    original_urls: list[str] = Field(
+        description="The addresses this card has on record for the post, sorted; "
+        "empty if the user cannot see it."
+    )
 
 
 class CharacterNote(resources.Resource):

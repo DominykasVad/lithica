@@ -91,6 +91,19 @@ def test_replace_visible_archives_and_keep_other_text(
         == len(EXPECTED) + 2
     )
 
+    # The swapped links' addresses, of this card's record only.
+    references = ok(client.get(f"/modules/cards/post/{post_id}"))["references"]
+    assert {item["id"]: item["originalUrls"] for item in references} == {
+        visible: sorted(EXPECTED),
+        19: [],
+        29: [],
+    }
+    other_id = ok(create(client, user, cards.v3_card(first_mes=expected, name="B")))[
+        "post"
+    ]["id"]
+    other = ok(client.get(f"/modules/cards/post/{other_id}"))["references"]
+    assert [item["originalUrls"] for item in other] == [[]] * 3
+
     assert client.post(path, body={"version": 0}).status_code == 409
     assert ok(client.post(path, body={"version": 1}))["replaced"] == 0
     assert doc.version == 1
