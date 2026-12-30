@@ -1,9 +1,10 @@
 name: CI (e2e)
 
 # The browser tests of Sardonyx (clients/sardonyx/e2e) against the e2e
-# stack: the dev stack's server, Sardonyx and PostgreSQL built from this
+# stack: two jobs side by side, Chromium and Firefox, each with its own
+# stack (the dev stack's server, Sardonyx and PostgreSQL built from this
 # commit, with MODULES=cards and FILE_LINK_SECRET set, a mail catcher and a
-# second site in nsfw-login (docker-compose.e2e.yml). With the trigger
+# second site in nsfw-login, docker-compose.e2e.yml). With the trigger
 # pattern of the other checks: on a pull request that is ready for review
 # and on main, when the client, the server or the stack has changed.
 on:
@@ -37,10 +38,19 @@ concurrency:
 
 jobs:
   e2e:
-    name: Browser tests (Chromium, Firefox)
+    name: Browser tests (${{ matrix.label }})
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+        include:
+          - browser: chromium
+            label: Chromium
+          - browser: firefox
+            label: Firefox
     defaults:
       run:
         working-directory: clients/sardonyx
@@ -64,19 +74,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # the browsers of the Playwright version in the lockfile, and what
-      # they need of the system
+      # this job's browser from the Playwright version in the lockfile, and
+      # what it needs of the system
       # WebKit is not run here: on Linux it was flaky in CI (an auto load
       # test, passing on retry) where it passes locally; it runs with
       # `pnpm e2e --project webkit`
-      - name: Install the browsers
-        run: pnpm exec playwright install --with-deps chromium firefox
+      - name: Install the browser
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
 
       - name: Start the e2e stack
         run: e2e/stack.sh up
 
       - name: Browser tests
-        run: pnpm e2e --project chromium --project firefox
+        run: pnpm e2e --project ${{ matrix.browser }}
 
       - name: Logs of the stack
         if: failure()
@@ -87,7 +97,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}
           path: |
             clients/sardonyx/playwright-report/
             clients/sardonyx/test-results/
