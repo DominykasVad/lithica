@@ -61,7 +61,9 @@ def replace(
     # The document and image map are validated before any deferred file is saved.
     posts.update_post_content(post, content, allow_document=True, defer_file=True)
     auto_tags = posts.update_post_auto_tags(post, skip=skip_auto_tags)
-    data = uploads.build_version_data(post, user)
+    data, book_id = uploads.build_version_data(post, user)
+    if book_id is not None:
+        data["lorebooks"] = [book_id]
     images = file_images.start(
         post, user, content, preferred_avatar=old_media if same else None
     )
@@ -72,6 +74,7 @@ def replace(
     )
     previous_version = document.version
     documents.write(post, data, previous_version, user, "File replaced.")
+    uploads.remember_embedded_book(post, book_id)
     if document.version == previous_version:
         # A different file can preserve all card data and its avatar.
         archiving.queue_automatic(post.post_id, document.data)

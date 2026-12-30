@@ -57,16 +57,22 @@ def convert(post: model.Post, user: model.User | None) -> None:
         is None
     ):
         return
-    data = build_version_data(post, user)
+    data, book_id = build_version_data(post, user)
+    if book_id is not None:
+        data["lorebooks"] = [book_id]
     images = file_images.start(post, user)
     data["avatar"] = images.avatar
     documents.create(post, "card", data, user, "Read from the file.")
+    remember_embedded_book(post, book_id)
     file_images.finish(post, images)
 
 
-def build_version_data(post: model.Post, user: model.User | None) -> registry.Payload:
-    """Build the file's card data and find or create its linked lorebook.
+def build_version_data(
+    post: model.Post, user: model.User | None
+) -> tuple[registry.Payload, int | None]:
+    """Build the file's card data and find or create its own lorebook.
 
+    The data links no books yet: the caller decides where the book goes.
     The caller holds the post lock and owns the surrounding transaction.
     Missing extracted card content refuses replacement instead of preserving
     the previous document with unrelated file data.
@@ -84,8 +90,7 @@ def build_version_data(post: model.Post, user: model.User | None) -> registry.Pa
     if row is None:
         raise errors.ValidationError("The file has no character card.")
     data, book = split_card(row.kind, row.payload["card"])
-    link_embedded_book(data, book, post, user)
-    return data
+    return data, link_embedded_book(book, post, user)
 
 
 def find_book(book: registry.Payload, nsfw: bool) -> tuple[int, str] | None:
@@ -113,15 +118,24 @@ def find_book(book: registry.Payload, nsfw: bool) -> tuple[int, str] | None:
     return (match[0], match[1]) if match is not None else None
 
 
+def remember_embedded_book(post: model.Post, book_id: int | None) -> None:
+    """Record which book came with the card, once its document is written."""
+    row = db.session.get(Card, post.post_id)
+    assert row is not None
+    row.embedded_lorebook_id = book_id
+
+
 def link_embedded_book(
-    data: registry.Payload,
     book: registry.Payload | None,
     post: model.Post,
     user: model.User | None,
-) -> None:
-    """The same splitting and sharing policy for uploaded and data-only cards."""
+) -> int | None:
+    """The same splitting and sharing policy for uploaded and data-only cards.
+
+    Returns the post of the book found or created, None for a card without one.
+    """
     if book is None:
-        return
+        return None
     book = validate_lorebook(book)
     hiding = visibility.hiding_tag_ids(refresh=True)
     nsfw = any(tag.tag_id in hiding for tag in post.tags)
@@ -152,4 +166,4 @@ def link_embedded_book(
                 )
                 .values(safety=post.safety)
             )
-    data["lorebooks"] = [book_id]
+    return book_id

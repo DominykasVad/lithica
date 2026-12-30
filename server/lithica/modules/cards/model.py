@@ -31,6 +31,11 @@ class Card(Base):
     avatar_post_id: Mapped[int | None] = mapped_column(
         sa.ForeignKey("post.id", ondelete="SET NULL")
     )
+    # The book found or made from the card's own character_book. Edits, new
+    # links and restored versions leave it; only a new file or new data set it.
+    embedded_lorebook_id: Mapped[int | None] = mapped_column(
+        sa.ForeignKey("post.id", ondelete="SET NULL")
+    )
 
 
 class Lorebook(Base):

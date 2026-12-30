@@ -203,8 +203,9 @@ def create_card(
     )
     if set(ids) != visible:
         raise errors.ValidationError("Lorebooks must name visible lorebook posts.")
-    uploads.link_embedded_book(data, book, target, user)
-    data["lorebooks"] = list(dict.fromkeys(data["lorebooks"] + ids))
+    book_id = uploads.link_embedded_book(book, target, user)
+    own = [book_id] if book_id is not None else []
+    data["lorebooks"] = list(dict.fromkeys(own + ids))
     if len(data["lorebooks"]) > 100:
         raise errors.ValidationError("A card may link at most 100 lorebooks.")
     avatar, skipped, created_images = related_images.attach(target, prepared, user)
@@ -230,6 +231,7 @@ def create_card(
             options.note if options.note is not None else "Updated from data.",
         )
         outcome = "updated" if current.version != before else "unchanged"
+    uploads.remember_embedded_book(target, book_id)
     _add_ids(target, options, user)
     for tag in new_tags:
         snapshots.create(tag, user)
