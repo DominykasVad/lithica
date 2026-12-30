@@ -132,3 +132,7 @@ const NUMBER = new Intl.NumberFormat("en");
 export function formatNumber(value: number): string {
   return NUMBER.format(value);
 }
+
+/** "1 entry", "3 entries". */
+export const entriesText = (count: number): string =>
+  `${formatNumber(count)} ${count === 1 ? "entry" : "entries"}`;

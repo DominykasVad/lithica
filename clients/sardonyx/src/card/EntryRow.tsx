@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { cn } from "@/lib/utils";
 import { CardText, CopyTextButton, useCurrentTextMode } from "@/text/CardText";
 import {
@@ -12,13 +12,24 @@ import {
 } from "./lorebook";
 
 /** The start of an entry's line: its name and its keys, for a flex row that wraps below md. */
-export function EntryLine({ numbered, open }: { numbered: Numbered; open: boolean }) {
+export function EntryLine({
+  numbered,
+  open,
+  mark,
+}: {
+  numbered: Numbered;
+  open: boolean;
+  /** in the place of the arrow, where the line doesn't open */
+  mark?: ReactNode;
+}) {
   const Chevron = open ? ChevronDown : ChevronRight;
   const keys = numbered.entry.keys ?? [];
   return (
     <>
       <span className="flex min-w-0 max-w-full items-center gap-2 md:min-w-[140px] md:max-w-[260px] md:shrink-0">
-        <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        {mark ?? (
+          <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        )}
         <span className="min-w-0 truncate font-semibold text-sm md:text-[13px]">
           {entryTitle(numbered)}
         </span>

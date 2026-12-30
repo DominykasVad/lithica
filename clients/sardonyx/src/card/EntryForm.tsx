@@ -159,13 +159,15 @@ function Folded({
 
 const isSet = (number: string) => number !== "" && number !== "0";
 
-/** Whether any of the less common settings does something. */
+/**
+ * Whether any of the less common settings does something. Regular expressions
+ * don't count: SillyTavern's exports have them on in every entry.
+ */
 const hasMore = (fields: EntryFields) =>
   [fields.sticky, fields.cooldown, fields.delay].some(isSet) ||
   fields.group !== "" ||
   fields.groupWeight !== "100" ||
-  fields.caseSensitive !== "" ||
-  fields.regex;
+  fields.caseSensitive !== "";
 
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,9.5rem),1fr))] gap-3";
 
@@ -395,7 +397,7 @@ export function EntryForm({
             label="Case sensitive"
             value={fields.caseSensitive}
             options={[
-              ["", "As the program is set"],
+              ["", "Default"],
               ["yes", "Yes"],
               ["no", "No"],
             ]}

@@ -27,7 +27,8 @@ export interface Batch {
   skipAutoTags?: string[];
 }
 
-const DUPLICATE = "PostAlreadyUploadedError";
+/** The error of making a post the site has already; `otherPostId` says which, if it may be seen. */
+export const DUPLICATE = "PostAlreadyUploadedError";
 // what the post of a file is asked with: enough for its result line; `card`
 // only where the site has cards, which refuses a field it does not know
 const CREATED_FIELDS = "id,type,thumbnailUrl";

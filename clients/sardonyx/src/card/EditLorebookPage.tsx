@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
@@ -9,6 +9,7 @@ import {
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
+import { usePrivileges } from "@/app/privileges";
 import { useDocumentTitle } from "@/app/title";
 import { Button } from "@/components/ui/button";
 import { useRested } from "@/lib/rested";
@@ -40,6 +41,7 @@ import {
   editedBook,
   entryFields,
   isEntry,
+  isLeftEmpty,
   moveEntry,
   remembered,
 } from "./bookEditing";
@@ -49,6 +51,8 @@ import { type EntryActions, ShortField, SwitchField } from "./EntryForm";
 import { useEntryFilter } from "./EntryList";
 import { readRaw, readRawVersion } from "./rawDocument";
 import { asJson, type Json } from "./rawJson";
+import type { Separated } from "./SeparateDialog";
+import { SeparateEntries } from "./SeparateEntries";
 import { TextViewProvider, TextViewSwitch, useTextView } from "./TextEdit";
 import {
   type EditorTab,
@@ -294,6 +298,27 @@ function Editor({
     }
   };
 
+  const can = usePrivileges();
+  const canSeparate = book !== null && (can?.("posts:create:identified") ?? false);
+  const enough =
+    (entries?.filter((entry) => isEntry(entry) && !isLeftEmpty(entry)).length ?? 0) > 1;
+  const [separating, setSeparating] = useState(false);
+  const [separated, setSeparated] = useState<Separated | null>(null);
+  const separateButton = useRef<HTMLButtonElement>(null);
+  const separatedLink = useRef<HTMLAnchorElement>(null);
+  // where the focus goes once the mode has ended
+  const left = useRef<"button" | "link" | null>(null);
+  const leave = useCallback(() => {
+    left.current = "button";
+    setSeparating(false);
+  }, []);
+  useEffect(() => {
+    if (!separating && left.current) {
+      (left.current === "button" ? separateButton : separatedLink).current?.focus();
+      left.current = null;
+    }
+  }, [separating]);
+
   const styled = mode === "styled";
   const rested = useRested(entries);
   const hosts = useMemo(
@@ -314,7 +339,33 @@ function Editor({
           onOpen={setOpen}
           onAdd={add}
           entryFilter={entryFilter}
-        />
+        >
+          {canSeparate ? (
+            <>
+              {editor.dirty && enough ? (
+                <span id="separate-save" className={NOTE}>
+                  Save first to separate entries
+                </span>
+              ) : null}
+              <Button
+                ref={separateButton}
+                type="button"
+                variant="outline"
+                aria-describedby={editor.dirty && enough ? "separate-save" : undefined}
+                disabled={editor.dirty || !enough}
+                onClick={() => {
+                  // what is open now may not be there afterwards
+                  setOpen(null);
+                  setSeparated(null);
+                  setSeparating(true);
+                }}
+                className="h-10 scroll-mt-28 border-control-border px-2.5 md:h-7 md:text-xs"
+              >
+                Separate entries…
+              </Button>
+            </>
+          ) : null}
+        </EditEntries>
       ),
     });
   }
@@ -394,6 +445,30 @@ function Editor({
   const current = tabs.find((one) => one.id === search.tab) ?? tabs[0];
   const { entry: wrong = null, text: why = "" } = problem ?? {};
 
+  if (separating && entries && base.document) {
+    return (
+      <SeparateEntries
+        id={id}
+        name={name}
+        post={base.post}
+        version={base.document.version}
+        entries={entries}
+        entryFilter={entryFilter}
+        postFieldNames={postFieldNames}
+        onCancel={leave}
+        onSeparated={(done) => {
+          left.current = "link";
+          setSeparated(done);
+          setSeparating(false);
+          editor.loadNewest();
+        }}
+        onLoadNewest={() => editor.loadNewest(leave)}
+        loading={busy}
+        loadError={editor.discardError}
+      />
+    );
+  }
+
   return (
     <>
       <EditorTop
@@ -440,6 +515,19 @@ function Editor({
             >
               Undo
             </Button>
+          </p>
+        ) : null}
+        {separated && !editor.dirty ? (
+          <p role="status" className="wrap-anywhere w-full text-xs">
+            {separated.text}{" "}
+            <Link
+              ref={separatedLink}
+              to="/posts/$id"
+              params={{ id: String(separated.newId) }}
+              className="inline-flex min-h-10 items-center text-link underline-offset-4 hover:underline md:min-h-0"
+            >
+              {namesHidden ? NSFW_LOREBOOK_NAME : separated.name}
+            </Link>
           </p>
         ) : null}
       </EditorTop>

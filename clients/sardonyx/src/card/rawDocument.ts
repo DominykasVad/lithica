@@ -12,6 +12,21 @@ export interface RawBase {
   document: { version: number; data: Json } | null;
 }
 
+/** The document of a post as it is now, large whole numbers in it kept to the digit. */
+export async function readDocument(
+  id: number,
+  signal?: AbortSignal,
+): Promise<{ version: number; data: Json }> {
+  const document = await unwrap(
+    api.GET("/post/{post_id}/document", {
+      params: { path: { post_id: id } },
+      parseAs: "text",
+      signal,
+    }),
+  );
+  return parseExact(document) as { version: number; data: Json };
+}
+
 /** The post and its document as they are now. */
 export async function readRaw(
   client: QueryClient,
@@ -22,24 +37,9 @@ export async function readRaw(
 ): Promise<RawBase> {
   const [post, document] = await Promise.all([
     client.fetchQuery({ ...postQuery(id, fields), staleTime: 0 }),
-    withDocument
-      ? unwrap(
-          api.GET("/post/{post_id}/document", {
-            params: { path: { post_id: id } },
-            // read here: large whole numbers in it are kept to the digit
-            parseAs: "text",
-            signal,
-          }),
-        )
-      : null,
+    withDocument ? readDocument(id, signal) : null,
   ]);
-  return {
-    post,
-    document:
-      document === null
-        ? null
-        : (parseExact(document) as { version: number; data: Json }),
-  };
+  return { post, document };
 }
 
 /** Read anew each time the page opens, and never again behind the edit. */

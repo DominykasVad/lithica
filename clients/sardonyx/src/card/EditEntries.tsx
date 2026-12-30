@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { memo, useCallback, useMemo, useRef } from "react";
+import { memo, type ReactNode, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -24,9 +24,19 @@ import { entryTitle, formatNumber, modeOf, searchText } from "./lorebook";
 
 const textOf = remembered((entry: EntryDraft) => searchText(listedEntry(entry)));
 
-interface Listed extends Indexed {
+export interface Listed extends Indexed {
   draft: EntryDraft;
 }
+
+/** The entries as the lists show and filter them: without what is no entry. */
+export const listedEntries = (entries: readonly EntryDraft[]): Listed[] =>
+  entries.flatMap((draft, index) =>
+    isEntry(draft)
+      ? [{ index, draft, entry: listedEntry(draft), text: textOf(draft) }]
+      : [],
+  );
+
+export const keyOfListed = ({ draft }: Listed) => draft.key;
 
 /** The entry that is open, and how it came to be. */
 export interface OpenEntry {
@@ -134,6 +144,7 @@ export function EditEntries({
   onOpen,
   onAdd,
   entryFilter,
+  children,
 }: {
   entries: readonly EntryDraft[];
   /** the same object each time, as `onOpen` the same function */
@@ -142,18 +153,12 @@ export function EditEntries({
   onOpen(open: OpenEntry | null): void;
   onAdd(): void;
   entryFilter: ReturnType<typeof useEntryFilter>;
+  /** beside "Add entry" */
+  children?: ReactNode;
 }) {
   const { filter, kind } = entryFilter;
   const list = useRef<HTMLDivElement>(null);
-  const all = useMemo<Listed[]>(
-    () =>
-      entries.flatMap((draft, index) =>
-        isEntry(draft)
-          ? [{ index, draft, entry: listedEntry(draft), text: textOf(draft) }]
-          : [],
-      ),
-    [entries],
-  );
+  const all = useMemo(() => listedEntries(entries), [entries]);
   const openKey = open?.key ?? null;
   const { shown, counts } = useMemo(() => {
     const found = filterEntries(all, filter, kind);
@@ -168,7 +173,6 @@ export function EditEntries({
     };
   }, [all, filter, kind, openKey]);
   const filtered = filter.trim() !== "" || kind !== "all";
-  const keyOf = useCallback(({ draft }: Listed) => draft.key, []);
 
   return (
     <div className="flex flex-col gap-2">
@@ -177,20 +181,23 @@ export function EditEntries({
         <p className="text-muted-foreground" aria-live="polite">
           Showing {formatNumber(shown.length)} of {formatNumber(all.length)} entries
         </p>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onAdd}
-          className="h-10 border-control-border px-2.5 md:h-7 md:text-xs"
-        >
-          <Plus aria-hidden className="size-3.5" />
-          Add entry
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {children}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onAdd}
+            className="h-10 border-control-border px-2.5 md:h-7 md:text-xs"
+          >
+            <Plus aria-hidden className="size-3.5" />
+            Add entry
+          </Button>
+        </div>
       </div>
       <EntryList
         list={list}
         shown={shown}
-        keyOf={keyOf}
+        keyOf={keyOfListed}
         isOpen={({ draft }) => draft.key === openKey}
         kept={shown.findIndex(({ draft }) => draft.key === openKey)}
         empty={all.length === 0 ? "This lorebook has no entries yet." : undefined}
