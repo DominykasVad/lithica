@@ -9,6 +9,8 @@
  *   mobile field font size >= 16 px, and 2,500-entry virtualized book.
  * - The lorebook editor: an entry edited and one added, saved into the
  *   document; an entry open at 390 px.
+ * - Entries separated: one moved into a new lorebook, and the three
+ *   documents it is written in.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { pngCard, v3Card } from "./cards.ts";
@@ -666,6 +668,57 @@ test.describe("Lorebook editor", () => {
         position: "after_char",
       },
     ]);
+  });
+
+  test("moves an entry into a new lorebook, linked to the card of the old one", async ({
+    page,
+    request,
+  }) => {
+    const id = await newBook(request);
+    const made = await api(request, "POST", "/modules/cards/cards", {
+      user: ADMIN,
+      data: {
+        safety: "safe",
+        tags: [],
+        card: v3Card({ name: `Harbour Master ${id}`, creator: "" }),
+        lorebooks: [id],
+      },
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const cardId = (made.body.post as { id: number }).id;
+    const dataOf = async (post: number) => {
+      const { body } = await api(request, "GET", `/post/${post}/document`, {
+        user: ADMIN,
+      });
+      return body.data as { lorebooks: number[]; book: Record<string, unknown> };
+    };
+    const { book: old } = await dataOf(id);
+    const [pier, fog] = old.entries as unknown[];
+
+    await logIn(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/posts/${id}/edit`);
+    await page.getByRole("button", { name: "Separate entries…" }).click();
+    await page.getByText("Pier", { exact: true }).click();
+    await expect(page.getByText("1 entry selected")).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+    await page.getByRole("button", { name: "Move to new lorebook…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Move 1 entry to a new lorebook" });
+    await expect(dialog.getByRole("checkbox", { name: /^Link it/ })).toBeChecked();
+    await dialog.getByRole("button", { name: "Move", exact: true }).click();
+    await expect(page.getByText("1 entry moved to a new lorebook.")).toBeInViewport();
+    await expect(page.getByRole("tab", { name: "Entries (1)" })).toBeVisible();
+
+    const link = page.getByRole("link", { name: `${old.name}, part 2` });
+    const newId = Number((await link.getAttribute("href"))?.split("/").at(-1));
+    expect((await dataOf(newId)).book).toEqual({
+      name: `${old.name}, part 2`,
+      description: "",
+      extensions: {},
+      entries: [pier],
+    });
+    expect((await dataOf(id)).book).toEqual({ ...old, entries: [fog] });
+    expect((await dataOf(cardId)).lorebooks).toEqual([id, newId]);
   });
 
   test("fits a phone with an entry open", async ({ page, request }) => {
