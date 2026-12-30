@@ -94,6 +94,7 @@ Settled during phase 4 (owner decisions marked).
 - **ZIP safety.** Entries are read from the archive into memory, never extracted. Limits: 1000 entries, 512 MiB unpacked, 100:1 per entry, `card.json` 8 MiB, table of contents 1 MiB, icon 16 MiB; stored and deflate only; no encrypted entries, no absolute or `..` paths, no archive as the icon. Only a ZIP with a root `card.json` is judged by the limits; any other archive is refused as an unknown file.
 - **Thumbnail of a CHARX post.** The icon named `main`, else the first icon, from `embeded://`, `embedded://`, `__asset:` or a base64 `data:` URI. An icon elsewhere (`https:`) is never fetched.
 - **Tags.** Creator → category `creator` (made by the site's admin; else the engine's missing-category rule), the card's own tags → the default category; lower case, whitespace as `_`. A post gets the creator and at most 99 of the card's tags, because the engine takes 100 tags from one module. At upload and file replacement `skipAutoTags` leaves out the card's own tags; never the creator (`registry.FixedTag`), the NSFW tag or a tag that implies it. An export writes the post's tags (first names, `_` as a space, the API's order) in place of the card's own, without the creator's tag; the document keeps the card's own list.
+- **Own lorebook.** `cards_card.embedded_lorebook_id` remembers the book that came with the card (set by a new file or new data, never by an edit, a restore or new links; in no answer), and replacing the file swaps only that one.
 - **Search.** Greetings = the first message, if not empty, plus the alternate greetings; group-only greetings do not count. `card-lorebook:yes` means at least one entry. `card-creator:` matches the creator as the card has it, not the tag. The tokens are unindexed JSON lookups: fine for a personal library, no index for now.
 - **Download.** A plain route, not an `ApiRouter` one: it needs no `Accept: application/json`, and its errors are JSON. Names: at most 100 characters, NFC, no control or format characters, no path or Windows-reserved characters; ASCII `filename` plus `filename*`; fallback `card-<id>`. The name comes from the summary; the card is not read for a download.
 
@@ -354,6 +355,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-12-29 — 9.3 — long texts stay plain fields; CodeMirror loads only when one is opened large (size, phones).
 - 2026-12-30 — 9.5b — in the editor swapping links changes only the draft (Save, Discard and drafts work as for typing).
 - 2026-12-30 — 9.6a — an entry's position and case are written in `extensions` and in its own fields (programs read one or the other).
+- 2026-12-30 — 9.6c — replacing a card's file swaps only the book that came with the card; books linked by hand stay.
 
 ---
 

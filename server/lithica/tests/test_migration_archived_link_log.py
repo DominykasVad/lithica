@@ -49,6 +49,7 @@ def test_archived_link_log_migration(
 
     command.upgrade(settings, REVISION)
     assert read() == {**row, "post_id": None, "log": []}
+    command.upgrade(settings, "head")
     command.check(settings)
     command.downgrade(settings, BEFORE)
     assert read() == {**row, "post_id": None}
