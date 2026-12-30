@@ -601,7 +601,7 @@ export function bookDraftOf(book: Json): BookDraft {
 }
 
 /** Added and left with nothing in it: it isn't saved. */
-function isLeftEmpty(entry: EntryDraft): boolean {
+export function isLeftEmpty(entry: EntryDraft): boolean {
   if (entry.place !== null) {
     return false;
   }

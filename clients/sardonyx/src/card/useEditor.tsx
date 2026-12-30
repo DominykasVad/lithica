@@ -249,6 +249,9 @@ export function useEditor<
       }
     },
     discardMine: () => discardMine.mutate(),
+    /** Go on from the newest version; `onLoaded` once it is read. */
+    loadNewest: (onLoaded?: () => void) =>
+      discardMine.mutate(undefined, { onSuccess: onLoaded }),
     conflict,
     keepEditing: () => {
       setConflict(null);
