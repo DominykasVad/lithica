@@ -322,6 +322,25 @@ describe("the entries", () => {
     ).toBeNull();
   });
 
+  it("have More settings folded, whatever the regular expressions switch says", async () => {
+    site({
+      book: {
+        entries: [
+          { comment: "Plain", use_regex: true },
+          { comment: "Set", use_regex: true, case_sensitive: true },
+        ],
+      },
+    });
+    const { user } = await openEditor();
+    await user.click(row("Plain"));
+    expect(screen.getByLabelText("Sticky")).not.toBeVisible();
+    expect(
+      screen.getByRole("combobox", { name: "Case sensitive", hidden: true }),
+    ).toHaveDisplayValue("Default");
+    await user.click(row("Set"));
+    expect(field("Sticky")).toBeVisible();
+  });
+
   it("have their other data, without what the form shows", async () => {
     site();
     const { user } = await openEditor();
