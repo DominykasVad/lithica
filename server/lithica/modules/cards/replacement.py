@@ -16,6 +16,8 @@ from lithica.func import (
 )
 from lithica.func.content import ContentLike
 from lithica.modules.cards import archiving, file_images, media, pictures, uploads
+from lithica.modules.cards import documents as card_documents
+from lithica.modules.cards.model import Card
 
 
 class CardNotFoundError(errors.NotFoundError):
@@ -37,6 +39,27 @@ def old_picture(post: model.Post) -> bytes | None:
         return None
     stored = files.get(posts.get_post_content_path(post))
     return pictures.picture(stored) if stored is not None else None
+
+
+def swap_embedded_book(
+    linked: Sequence[int], old: int | None, new: int | None
+) -> list[int]:
+    """The linked books with the new file's book in place of the old file's.
+
+    Every other book stays, in its order. A new book without a place to take
+    keeps the one it has as a book linked by hand, or goes first.
+    """
+    if new is None:
+        return [book for book in linked if book != old]
+    if old in linked:
+        return [
+            new if book == old else book
+            for book in linked
+            if book == old or book != new
+        ]
+    if new in linked:
+        return list(linked)
+    return [new, *linked]
 
 
 def replace(
@@ -62,8 +85,15 @@ def replace(
     posts.update_post_content(post, content, allow_document=True, defer_file=True)
     auto_tags = posts.update_post_auto_tags(post, skip=skip_auto_tags)
     data, book_id = uploads.build_version_data(post, user)
-    if book_id is not None:
-        data["lorebooks"] = [book_id]
+    # The stored list may name books deleted since; validation drops them, and
+    # never looks at what the user may see.
+    linked = card_documents.validate_card(document.data)["lorebooks"]
+    old_book_id = db.session.scalar(
+        sa.select(Card.embedded_lorebook_id).where(Card.post_id == post.post_id)
+    )
+    data["lorebooks"] = swap_embedded_book(linked, old_book_id, book_id)
+    if len(data["lorebooks"]) > 100:
+        raise errors.ValidationError("A card may link at most 100 lorebooks.")
     images = file_images.start(
         post, user, content, preferred_avatar=old_media if same else None
     )
