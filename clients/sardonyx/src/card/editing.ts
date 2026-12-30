@@ -8,9 +8,22 @@
 
 import type { CardVersion } from "@/post/queries";
 
-import { jsonProblem } from "./jsonProblem";
+import {
+  asJson,
+  asList,
+  edited,
+  type FormKeys,
+  isBlank,
+  isObject,
+  type Json,
+  jsonEdit,
+  type OtherEdit,
+  sameList,
+  shown,
+  withoutKeys,
+} from "./rawJson";
 
-type Json = Record<string, unknown>;
+export { asJson, type OtherEdit, parseExact } from "./rawJson";
 
 /** The texts of a card edited as they are, by their names in the card. */
 export const TEXT_FIELDS = [
@@ -74,40 +87,6 @@ export interface CardDraft {
   other: ReadonlyMap<string, OtherEdit>;
 }
 
-/** A field without a place of its own, as typed: read once, as it is typed. */
-export interface OtherEdit {
-  text: string;
-  /** the value to save, if `changed`; extensions without the Character's Note */
-  value: unknown;
-  /** it isn't what the card has, however it is written */
-  changed: boolean;
-  /** why it can't be saved: then `value` is none */
-  problem: string | null;
-}
-
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * JSON as an object, its numbers kept to the digit: a whole number too large
- * for JavaScript would come out as another one, so it stays as it is written
- * (JSON.stringify writes it back). Browsers without `JSON.rawJSON` read it
- * as they read any number.
- */
-export function parseExact(text: string): unknown {
-  const { rawJSON } = JSON as { rawJSON?: (source: string) => unknown };
-  const reviver = (_key: string, value: unknown, context?: { source?: string }) =>
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    !Number.isSafeInteger(value) &&
-    rawJSON &&
-    context?.source
-      ? rawJSON(context.source)
-      : value;
-  return JSON.parse(text, reviver);
-}
-
 /**
  * A V1 card is its fields; later versions name themselves and keep them in
  * `data`. An edited V1 card is saved as V3.
@@ -133,29 +112,6 @@ function withFields(card: Json, fields: Json, asV3: boolean): Json {
   }
   return { ...card, ...(asV3 ? V3 : {}), data: fields };
 }
-
-/** The value as a field shows it: a textarea has only `\n`; what is no text is empty. */
-function shown(value: unknown, oneLine = false): string {
-  if (typeof value !== "string") {
-    return "";
-  }
-  return oneLine ? value.replace(/[\r\n]/g, "") : value.replace(/\r\n?/g, "\n");
-}
-
-/** The value to save for a text: the card's own while it shows the same. */
-function edited(raw: unknown, text: string, oneLine = false): unknown {
-  if (text === shown(raw, oneLine)) {
-    return raw;
-  }
-  // a text whose line breaks were all \r\n gets them back
-  const onlyCrLf =
-    typeof raw === "string" &&
-    raw.includes("\r\n") &&
-    !/[\r\n]/.test(raw.replaceAll("\r\n", ""));
-  return onlyCrLf ? text.replaceAll("\n", "\r\n") : text;
-}
-
-const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 const DEFAULT_DEPTH = "4";
 const DEFAULT_ROLE = "system";
@@ -206,17 +162,12 @@ export function cardDraftOf(card: Json): CardDraft {
   };
 }
 
-const isBlank = (text: string) => text.trim() === "";
-
 /** The greetings that are saved, as the card is to hold them. */
 function greetingValues(greetings: readonly Greeting[]): unknown[] {
   return greetings
     .filter((one) => !(one.added && isBlank(one.text)))
     .map((one) => edited(one.raw, one.text));
 }
-
-const sameList = (left: readonly unknown[], right: readonly unknown[]) =>
-  left.length === right.length && left.every((one, i) => one === right[i]);
 
 /** A greeting the card doesn't have (yet) is the empty text in a list. */
 const inList = (value: unknown) => (value === undefined ? "" : value);
@@ -328,6 +279,17 @@ export const assetUris = (card: Json): string[] =>
     isObject(asset) && typeof asset.uri === "string" ? [asset.uri.trim()] : [],
   );
 
+/** Said where the extensions are shown without it. */
+export const NOTE_ELSEWHERE = "The Character\u2019s Note is under Prompts.";
+
+const NOTE_KEYS: FormKeys = {
+  keys: new Set(["depth_prompt"]),
+  elsewhere: NOTE_ELSEWHERE,
+};
+
+/** The extensions without the Character's Note, which has its own fields. */
+const withoutNote = (extensions: unknown) => withoutKeys(extensions, NOTE_KEYS);
+
 /** The fields of a card that have a place of their own in the editor, or none. */
 const SHOWN_ELSEWHERE: ReadonlySet<string> = new Set([
   ...TEXT_FIELDS,
@@ -346,18 +308,6 @@ export function otherFields(card: Json): [string, unknown][] {
     .filter(([name]) => !SHOWN_ELSEWHERE.has(name))
     .map(([name, value]) => [name, name === "extensions" ? withoutNote(value) : value]);
 }
-
-/** The extensions without the Character's Note, which has its own fields. */
-function withoutNote(extensions: unknown): unknown {
-  if (!isObject(extensions)) {
-    return extensions;
-  }
-  const { depth_prompt: _note, ...others } = extensions;
-  return others;
-}
-
-/** Said where the extensions are shown without it. */
-export const NOTE_ELSEWHERE = "The Character\u2019s Note is under Prompts.";
 
 /** Export finds a file's pictures by their place in it: never edited. */
 export const READ_ONLY_FIELD = "assets";
@@ -401,38 +351,15 @@ export function otherField(card: Json, name: string): { text: string; links: boo
 export function otherEdit(card: Json, name: string, text: string): OtherEdit {
   const raw = fieldsOf(card)[name];
   const { text: shownText, links } = otherField(card, name);
-  const same = { text, value: undefined, changed: false, problem: null };
-  if (text === shownText) {
-    return same;
-  }
   if (links) {
+    const same = { text, value: undefined, changed: false, problem: null };
     const value = text.split("\n").filter((line) => !isBlank(line));
-    return sameList(value, asList(raw)) ? same : { ...same, value, changed: true };
+    return text === shownText || sameList(value, asList(raw))
+      ? same
+      : { ...same, value, changed: true };
   }
-  const wrong = (problem: string) => ({ ...same, changed: true, problem });
-  let value: unknown;
-  try {
-    value = parseExact(text);
-  } catch {
-    return wrong(jsonProblem(text));
-  }
-  const before = name === "extensions" ? withoutNote(raw) : raw;
-  if (JSON.stringify(value) === JSON.stringify(before)) {
-    return same;
-  }
-  if (name === "extensions") {
-    if (!isObject(value)) {
-      return wrong("This has to be an object: { \u2026 }.");
-    }
-    if ("depth_prompt" in value) {
-      return wrong(`depth_prompt can\u2019t be set here. ${NOTE_ELSEWHERE}`);
-    }
-  }
-  return { ...same, value, changed: true };
+  return jsonEdit(raw, text, name === "extensions" ? NOTE_KEYS : undefined);
 }
-
-/** A value as it is shown and edited: JSON, two spaces. */
-export const asJson = (value: unknown): string => JSON.stringify(value, null, 2) ?? "";
 
 /**
  * A raw card in the shape the comparison reads. Both sides of a comparison

@@ -1,64 +1,33 @@
-import {
-  type QueryClient,
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import {
-  Link,
-  Navigate,
-  useBlocker,
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearch,
-} from "@tanstack/react-router";
-import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
+import { useCallback, useId, useMemo, useState } from "react";
 import { api } from "@/api/client";
-import { asApiError, unwrap } from "@/api/errors";
-import { infoQuery, useHasCards } from "@/app/info";
+import { unwrap } from "@/api/errors";
 import {
   HiddenText,
   NSFW_CARD_NAME,
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
-import { usePrivileges } from "@/app/privileges";
 import { useDocumentTitle } from "@/app/title";
-import { useAuth } from "@/auth/AuthProvider";
-import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { Select } from "@/components/Select";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useRested } from "@/lib/rested";
-import {
-  changes,
-  draftOf,
-  type EditField,
-  editableFields,
-  listed,
-  savedPost,
-} from "@/post/edit";
-import { isConflict } from "@/post/PostActions";
-import { cardQuery, type Post, postFields, postQuery } from "@/post/queries";
+import { cardQuery } from "@/post/queries";
 import { type EditSearch, placeInList } from "@/post/search";
 import { CardImageMapProvider, TextModeProvider, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
-import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
 import { buildCardImageMap } from "./CardViewer";
-import { ConflictDialog } from "./ConflictDialog";
+import { cardDifferences } from "./cardDifferences";
 import {
   type Base,
-  draftKey,
+  type Drafts,
   draftsOf,
-  dropDraft,
   keptDraft,
   type RawCard,
   type Restored,
   restored,
-  type StoredDraft,
+  storedDraft,
 } from "./drafts";
 import { EditDetails, FIELD } from "./EditDetails";
 import { EditGreetings } from "./EditGreetings";
@@ -73,10 +42,10 @@ import {
   type NoteDraft,
   needsV3,
   otherEdit,
-  parseExact,
   type TextField,
   withAssetsOf,
 } from "./editing";
+import { readRaw, readRawVersion } from "./rawDocument";
 import {
   OutsidePicturesProvider,
   TextEdit,
@@ -84,9 +53,17 @@ import {
   TextViewSwitch,
   useTextView,
 } from "./TextEdit";
-import { useKeptDraft } from "./useKeptDraft";
+import {
+  type EditorTab,
+  EditorTabs,
+  EditorTop,
+  OpenEditor,
+  type OpenedEditor,
+  useEditor,
+  useEditSearch,
+} from "./useEditor";
 
-/** The post and its document as they are now. */
+/** The post and its card as they are now. */
 async function readBase(
   client: QueryClient,
   id: number,
@@ -94,60 +71,14 @@ async function readBase(
   withCard: boolean,
   signal?: AbortSignal,
 ): Promise<Base> {
-  const [post, document] = await Promise.all([
-    client.fetchQuery({ ...postQuery(id, fields), staleTime: 0 }),
-    withCard
-      ? unwrap(
-          api.GET("/post/{post_id}/document", {
-            params: { path: { post_id: id } },
-            // read here: large whole numbers in it are kept to the digit
-            parseAs: "text",
-            signal,
-          }),
-        )
-      : null,
-  ]);
-  if (document === null) {
-    return { post, document: null };
-  }
-  const { version, data } = parseExact(document) as {
-    version: number;
-    data: { card: RawCard };
+  const { post, document } = await readRaw(client, id, fields, withCard, signal);
+  return {
+    post,
+    document: document && {
+      version: document.version,
+      card: document.data.card as RawCard,
+    },
   };
-  return { post, document: { version, card: data.card } };
-}
-
-/** Read anew each time the page opens, and never again behind the edit. */
-function baseQuery(client: QueryClient, id: number, fields: string, withCard: boolean) {
-  return queryOptions({
-    queryKey: ["edit-card", id, fields, withCard],
-    queryFn: ({ signal }) => readBase(client, id, fields, withCard, signal),
-    gcTime: 0,
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    // the card is compared and sent as it was parsed
-    structuralSharing: false,
-  });
-}
-
-/** The raw card of an older version; null when it was pruned. */
-async function readVersion(id: number, number: number): Promise<RawCard | null> {
-  try {
-    const version = await unwrap(
-      api.GET("/post/{post_id}/document-version/{number}", {
-        params: { path: { post_id: id, number } },
-        parseAs: "text",
-      }),
-    );
-    return (parseExact(version) as { data: { card: RawCard } }).data.card;
-  } catch (error) {
-    if (asApiError(error).status === 404) {
-      return null;
-    }
-    throw error;
-  }
 }
 
 /** Every text of the card that has a preview: where its pictures are named. */
@@ -160,16 +91,6 @@ function previewed(draft: CardDraft | null): string[] {
       ].filter(Boolean)
     : [];
 }
-
-const KEEPING = {
-  kept: "Draft kept in this browser",
-  waiting: "Unsaved changes",
-  refused: "Draft can\u2019t be kept in this browser",
-} as const;
-
-const DATE = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
-
-const BAR_BUTTON = "h-10 px-3 md:h-7 md:text-xs";
 
 function NoteFields({
   note,
@@ -226,39 +147,53 @@ function NoteFields({
   );
 }
 
-interface EditorProps {
-  id: number;
-  initial: Restored;
-  /** `initial` is a draft that was kept */
-  kept: boolean;
-  /** where the draft is kept */
-  draftKey: string;
-  fields: readonly EditField[];
-  postFieldNames: string;
-  canCreateTags: boolean;
-  search: EditSearch;
-}
+/** The card to save, or null when nothing of it changed. */
+const changedCard = (base: Base, draft: Drafts) =>
+  base.document && draft.card ? editedCard(base.document.card, draft.card) : null;
 
 function Editor({
-  id,
-  initial,
-  kept,
-  draftKey: key,
-  fields,
-  postFieldNames,
-  canCreateTags,
+  opened,
   search,
-}: EditorProps) {
+}: {
+  opened: OpenedEditor<Restored>;
+  search: EditSearch;
+}) {
+  const { id, kept, fields, postFieldNames, canCreateTags } = opened;
   const client = useQueryClient();
-  const navigate = useNavigate();
   const focusTags = useLocation({ select: (one) => one.state.focusTags === true });
-  const [base, setBase] = useState(initial.base);
-  const [draft, setDraft] = useState(initial.draft);
-  // what a restored draft was made on, against what the site has
-  const [{ behind, gone }, setPlace] =
-    useState<Pick<Restored, "behind" | "gone">>(initial);
-  // the post's fields that were saved when the card then was not
-  const [savedPart, setSavedPart] = useState<string | null>(null);
+  const editor = useEditor({
+    opened,
+    back: placeInList(search),
+    read: (signal) =>
+      readBase(
+        client,
+        id,
+        postFieldNames,
+        opened.initial.base.document !== null,
+        signal,
+      ),
+    draftsOf,
+    storedDraft,
+    changedOf: changedCard,
+    ontoNewest: (card, newest) => withAssetsOf(card, newest.card),
+    put: (card, version) =>
+      unwrap(
+        api.PUT("/modules/cards/post/{post_id}", {
+          params: { path: { post_id: String(id) }, query: { fields: postFieldNames } },
+          body: { version, card },
+        }),
+      ),
+    refresh: () => [
+      client.invalidateQueries({ queryKey: ["card", id] }),
+      client.invalidateQueries({ queryKey: ["lorebook", id] }),
+      // the pictures the card's texts name say which cards use them
+      client.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === "post" && queryKey[2] === "typed-relations",
+      }),
+    ],
+  });
+  const { base, draft, setDraft, changed: newCard, busy } = editor;
   const [greeting, setGreeting] = useState<number | null>(null);
   const [images, setImages] = useState(false);
   const [mode] = useTextMode();
@@ -269,16 +204,6 @@ function Editor({
   const card = useQuery(cardQuery(id)).data;
 
   const raw = base.document?.card ?? null;
-  const postChanges = useMemo(
-    () => changes(base.post, draft.post, fields),
-    [base.post, draft.post, fields],
-  );
-  const newCard = useMemo(
-    () => (raw && draft.card ? editedCard(raw, draft.card) : null),
-    [raw, draft.card],
-  );
-  const postChanged = Object.keys(postChanges).length > 0;
-  const dirty = postChanged || newCard !== null;
   const problem = raw && draft.card && newCard ? cardProblem(raw, draft.card) : null;
   const v3 =
     raw && draft.card
@@ -288,130 +213,12 @@ function Editor({
   const name = namesHidden ? NSFW_CARD_NAME : base.post.card?.name || `post ${id}`;
   useDocumentTitle(`Edit ${name}`);
 
-  const keeping = useKeptDraft(key, { base, draft }, dirty, kept);
-  // the changes are kept in this browser: leaving asks (in the app, and the
-  // tab) only when they can't be; another tab of the editor is not leaving
-  useBlocker({
-    shouldBlockFn: ({ current, next }) =>
-      current.pathname !== next.pathname &&
-      !keeping.store() &&
-      !window.confirm("Your changes are not saved. Leave and lose them?"),
-    enableBeforeUnload: () => dirty && !keeping.store(),
-    disabled: !dirty,
-  });
-
-  const start = (from: Base) => {
-    setBase(from);
-    setDraft(draftsOf(from));
-    setSavedPart(null);
-    setPlace({ behind: false, gone: false });
-  };
-
-  const save = useMutation({
-    /** `onNewest`: over what the site has now, not over what was read. */
-    mutationFn: async ({ onNewest }: { onNewest: boolean }) => {
-      let on = base;
-      let sentCard = newCard;
-      if (onNewest) {
-        on = await readBase(client, id, postFieldNames, raw !== null);
-        if (sentCard && on.document) {
-          sentCard = withAssetsOf(sentCard, on.document.card);
-        }
-      }
-      if (postChanged) {
-        setSavedPart(null);
-        const post = await unwrap(
-          api.PUT("/post/{post_id}", {
-            params: {
-              path: { post_id: String(id) },
-              query: { fields: postFieldNames },
-            },
-            body: { version: on.post.version ?? 0, ...postChanges },
-          }),
-        );
-        savedPost(client, post, postChanges);
-        // saved: if the card now fails, only the card is left to send
-        const left = {
-          base: { ...base, post },
-          draft: { ...draft, post: draftOf(post) },
-        };
-        setBase(left.base);
-        setDraft(left.draft);
-        if (sentCard) {
-          // at once: the page may have been left meanwhile
-          keeping.replace(left);
-        }
-        setSavedPart(listed(Object.keys(postChanges)));
-      }
-      if (!sentCard || !on.document) {
-        return "Saved.";
-      }
-      const saved = await unwrap(
-        api.PUT("/modules/cards/post/{post_id}", {
-          params: { path: { post_id: String(id) }, query: { fields: postFieldNames } },
-          body: { version: on.document.version, card: sentCard },
-        }),
-      );
-      if (saved.post) {
-        savedPost(client, saved.post);
-      }
-      return `Saved as version ${saved.version}.`;
-    },
-    onSuccess: () => {
-      keeping.finish();
-      return Promise.all([
-        client.invalidateQueries({ queryKey: ["post", id] }),
-        client.invalidateQueries({ queryKey: ["card", id] }),
-        client.invalidateQueries({ queryKey: ["lorebook", id] }),
-        client.invalidateQueries({ queryKey: ["posts"] }),
-        // the pictures the card's texts name say which cards use them
-        client.invalidateQueries({
-          predicate: ({ queryKey }) =>
-            queryKey[0] === "post" && queryKey[2] === "typed-relations",
-        }),
-      ]);
-    },
-  });
-
-  // the saves that met a newer version, counted while the dialog is open
-  const [conflict, setConflict] = useState<number | null>(null);
-  const saveButton = useRef<HTMLButtonElement>(null);
-  const submit = (onNewest: boolean) =>
-    save.mutate(
-      { onNewest },
-      {
-        onError: (error) =>
-          setConflict((now) => (isConflict(error) ? (now ?? 0) + 1 : null)),
-        // not called when the page was left meanwhile
-        onSuccess: (saved) =>
-          navigate({
-            to: "/posts/$id",
-            params: { id: String(id) },
-            search: placeInList(search),
-            replace: true,
-            ignoreBlocker: true,
-            state: { saved },
-          }),
-      },
-    );
-
-  const discardMine = useMutation({
-    mutationFn: () => readBase(client, id, postFieldNames, raw !== null),
-    onSuccess: (newest) => {
-      start(newest);
-      save.reset();
-      setConflict(null);
-    },
-  });
-
-  const busy = save.isPending || discardMine.isPending;
-
   const setCard = useCallback(
     (change: (card: CardDraft) => Partial<CardDraft>) =>
       setDraft((now) =>
         now.card ? { ...now, card: { ...now.card, ...change(now.card) } } : now,
       ),
-    [],
+    [setDraft],
   );
   const setText = (field: TextField, value: string) =>
     setCard(({ texts }) => ({ texts: { ...texts, [field]: value } }));
@@ -448,7 +255,7 @@ function Editor({
     />
   );
 
-  const tabs: { id: string; label: string; content: ReactNode }[] = [];
+  const tabs: EditorTab[] = [];
   if (draft.card) {
     tabs.push({
       id: "notes",
@@ -554,107 +361,17 @@ function Editor({
   // the tabs of fields, not of texts beside their preview
   const plain = ["details", "image-links", "other"].includes(current?.id ?? "");
 
-  const partly = savedPart
-    ? `Saved: ${savedPart}. Not saved: the card. What you typed is still here.`
-    : null;
-
   return (
     <>
-      <div className="sticky top-0 z-30 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-border border-b bg-background px-4 py-2">
-        <div className="flex min-w-0 flex-1 basis-60 items-baseline gap-2">
-          <h1 className="min-w-0 truncate font-semibold text-base">Edit {name}</h1>
-          <span role="status" className="shrink-0 text-muted-foreground text-xs">
-            {dirty ? KEEPING[keeping.state] : "No changes"}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button asChild variant="ghost" className={BAR_BUTTON}>
-            <Link
-              to="/posts/$id"
-              params={{ id: String(id) }}
-              search={placeInList(search)}
-            >
-              Back to card
-            </Link>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className={BAR_BUTTON}
-            disabled={!dirty || busy}
-            onClick={() => {
-              if (!window.confirm("Discard your changes?")) {
-                return;
-              }
-              if (behind) {
-                // the base is an old version: go on from the newest
-                discardMine.mutate();
-              } else {
-                setDraft(draftsOf(base));
-                setSavedPart(null);
-                save.reset();
-              }
-            }}
-          >
-            Discard changes
-          </Button>
-          <Button
-            ref={saveButton}
-            type="button"
-            className={BAR_BUTTON}
-            disabled={!dirty || busy || problem !== null}
-            onClick={() => submit(false)}
-          >
-            {save.isPending ? "Saving…" : "Save"}
-          </Button>
-        </div>
-        {gone ? (
-          <p role="status" className="w-full text-xs">
-            The version these changes were made on is gone. Saving replaces the same
-            fields of the newest version.
-          </p>
-        ) : null}
-        {problem ? (
-          <p role="alert" className="w-full text-destructive text-xs">
-            {problem}
-          </p>
-        ) : null}
-        {/* in the bar, so that it is seen wherever the page is scrolled to */}
-        {conflict === null && (save.isError || discardMine.isError) ? (
-          <div className="flex max-h-[50vh] w-full flex-col gap-2 overflow-auto">
-            {save.isError ? (
-              <>
-                <ApiErrorMessage error={save.error} />
-                {partly ? <p>{partly}</p> : null}
-              </>
-            ) : null}
-            {discardMine.isError ? <ApiErrorMessage error={discardMine.error} /> : null}
-          </div>
-        ) : null}
-      </div>
-
-      {conflict !== null ? (
-        <ConflictDialog
-          id={id}
-          attempt={conflict}
-          readNewest={(signal) =>
-            readBase(client, id, postFieldNames, raw !== null, signal)
-          }
-          mine={{ card: newCard, post: postChanges }}
-          saved={partly ?? "Nothing was saved. Everything you typed is still here."}
-          busy={busy}
-          canSave={problem === null}
-          error={discardMine.error}
-          onSave={() => submit(true)}
-          onKeep={() => {
-            setConflict(null);
-            save.reset();
-            discardMine.reset();
-          }}
-          onDiscard={() => discardMine.mutate()}
-          returnFocus={() => saveButton.current?.focus()}
-        />
-      ) : null}
+      <EditorTop
+        editor={editor}
+        title={`Edit ${name}`}
+        what="card"
+        problem={problem}
+        differences={(newest) =>
+          cardDifferences(newest, { card: newCard, post: editor.postChanges })
+        }
+      />
 
       {hidden ? (
         <HiddenText onReveal={reveal} />
@@ -665,58 +382,31 @@ function Editor({
               <TextViewProvider value={textView.view}>
                 <fieldset disabled={busy} className="min-w-0">
                   <legend className="sr-only">The card</legend>
-                  <Tabs
-                    value={current?.id}
-                    onValueChange={(tab) =>
-                      navigate({
-                        to: "/posts/$id/edit",
-                        params: { id: String(id) },
-                        search: { ...search, tab },
-                        replace: true,
-                        resetScroll: false,
-                      })
-                    }
-                    className="min-w-0"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b pb-1.5">
-                      <TabsList
-                        aria-label="Parts of the card"
-                        className="gap-0.5 border-b-0 p-0"
-                      >
-                        {tabs.map((one) => (
-                          <TabsTrigger
-                            key={one.id}
-                            value={one.id}
-                            className="mb-0 min-h-10 rounded-md border-b-0 px-2.5 font-normal text-foreground text-sm hover:bg-muted data-[state=active]:border-transparent data-[state=active]:bg-accent data-[state=active]:font-semibold data-[state=active]:text-accent-foreground md:h-7 md:min-h-0 md:text-xs"
-                          >
-                            {one.label}
-                          </TabsTrigger>
-                        ))}
-                      </TabsList>
-                      {plain ? null : <TextViewSwitch {...textView} />}
-                    </div>
-                    {raw && isV1Card(raw) && newCard ? (
-                      <p role="status" className="pt-2 text-muted-foreground text-xs">
-                        This card is saved as V3.
-                      </p>
-                    ) : null}
-                    {hosts.length > 0 && !plain && textView.view !== "write" ? (
-                      <div className="border-border border-b py-2.5">
-                        <ImagesBar
-                          hosts={hosts}
-                          allowed={images}
-                          onAllow={() => setImages(true)}
-                        />
-                      </div>
-                    ) : null}
-                    <OutsidePicturesProvider value>
-                      {tabs.map((one) => (
-                        <TabsContent key={one.id} value={one.id} className="pt-3 pb-6">
-                          {one.content}
-                        </TabsContent>
-                      ))}
-                    </OutsidePicturesProvider>
-                  </Tabs>
+                  <OutsidePicturesProvider value>
+                    <EditorTabs
+                      id={id}
+                      search={search}
+                      what="card"
+                      tabs={tabs}
+                      current={current}
+                      aside={plain ? null : <TextViewSwitch {...textView} />}
+                    >
+                      {raw && isV1Card(raw) && newCard ? (
+                        <p role="status" className="pt-2 text-muted-foreground text-xs">
+                          This card is saved as V3.
+                        </p>
+                      ) : null}
+                      {hosts.length > 0 && !plain && textView.view !== "write" ? (
+                        <div className="border-border border-b py-2.5">
+                          <ImagesBar
+                            hosts={hosts}
+                            allowed={images}
+                            onAllow={() => setImages(true)}
+                          />
+                        </div>
+                      ) : null}
+                    </EditorTabs>
+                  </OutsidePicturesProvider>
                 </fieldset>
               </TextViewProvider>
             </CardImages>
@@ -727,166 +417,31 @@ function Editor({
   );
 }
 
-/** Unsaved changes were kept: go on with them, or not. Nothing of them is shown. */
-function KeptDraft({
-  id,
-  post,
-  time,
-  onKeep,
-  onDiscard,
-}: {
-  id: number;
-  post: Post;
-  time: number;
-  onKeep(): Promise<void>;
-  onDiscard(): void;
-}) {
-  const name = useNsfwNamesHidden(post) ? NSFW_CARD_NAME : post.card?.name;
-  const title = `Edit ${name || `post ${id}`}`;
-  useDocumentTitle(title);
-  const keep = useMutation({ mutationFn: onKeep });
-  return (
-    <>
-      <h1 className="pt-2 font-semibold text-base">{title}</h1>
-      <p className="text-sm">
-        You have unsaved changes from{" "}
-        <time dateTime={new Date(time).toISOString()}>{DATE.format(time)}</time>.
-      </p>
-      {keep.isError ? <ApiErrorMessage error={keep.error} /> : null}
-      <div className="flex flex-wrap gap-1.5">
-        <Button
-          type="button"
-          className={BAR_BUTTON}
-          disabled={keep.isPending}
-          onClick={() => keep.mutate()}
-        >
-          Keep editing
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className={BAR_BUTTON}
-          disabled={keep.isPending}
-          onClick={onDiscard}
-        >
-          Discard them
-        </Button>
-      </div>
-    </>
-  );
-}
-
-const untouched = (base: Base): Restored => ({
-  base,
-  draft: draftsOf(base),
-  behind: false,
-  gone: false,
-});
-
-/** The editor once the card is read, or why there is none. */
-function EditCard({ param, id }: { param: string; id: number }) {
-  const search = useSearch({ from: "/posts/$id/edit" });
-  const valid = Number.isSafeInteger(id) && id > 0;
+/** The editor of a card's texts and details, and of its post's fields, with one Save. */
+export function EditCard({ param, id }: { param: string; id: number }) {
   const client = useQueryClient();
-  const info = useQuery(infoQuery);
-  const hasCards = useHasCards();
-  const can = usePrivileges();
-  const fields = editableFields(can);
-  const canEditCard = can?.(DOCUMENT_EDIT_PRIVILEGE) ?? false;
-  const canEdit = canEditCard || fields.length > 0;
-  const names = postFields(hasCards);
-  // Once open, the editor stays as it is: a login that ends meanwhile must
-  // not take what was typed with it.
-  const [open, setOpen] = useState<Omit<EditorProps, "id" | "search"> | null>(null);
-  // the draft kept from before, until it is chosen or discarded
-  const [offer, setOffer] = useState<StoredDraft | null>(null);
-  const { user } = useAuth();
-  const base = useQuery({
-    ...baseQuery(client, id, names, canEditCard),
-    enabled: valid && hasCards && canEdit && open === null,
-  });
-  useDocumentTitle(valid ? `Edit post ${id}` : null);
-
-  const back = (
-    <Link
-      to="/posts/$id"
-      params={{ id: param }}
-      search={placeInList(search)}
-      className="inline-flex min-h-10 items-center self-start text-link underline-offset-4 hover:underline md:min-h-0"
+  const search = useEditSearch();
+  return (
+    <OpenEditor
+      param={param}
+      id={id}
+      what="card"
+      nameOf={(post) => (post.card ? (post.card.name ?? null) : undefined)}
+      hiddenName={NSFW_CARD_NAME}
+      back={placeInList(search)}
+      read={(fields, withCard, signal) =>
+        readBase(client, id, fields, withCard, signal)
+      }
+      draftsOf={draftsOf}
+      keptDraft={keptDraft}
+      restored={(stored, now) =>
+        restored(stored, now, async (number) => {
+          const data = await readRawVersion(id, number);
+          return data && (data.card as RawCard);
+        })
+      }
     >
-      Back to card
-    </Link>
-  );
-
-  if (open && offer) {
-    return (
-      <>
-        <KeptDraft
-          id={id}
-          post={open.initial.base.post}
-          time={offer.time}
-          onKeep={async () => {
-            const initial = await restored(offer, open.initial.base, (number) =>
-              readVersion(id, number),
-            );
-            setOpen({ ...open, initial, kept: true });
-            setOffer(null);
-          }}
-          onDiscard={() => {
-            dropDraft(open.draftKey);
-            setOffer(null);
-          }}
-        />
-        {back}
-      </>
-    );
-  }
-  if (open) {
-    return <Editor {...open} id={id} search={search} />;
-  }
-  if (!valid || (info.data && !hasCards) || (base.data && !base.data.post.card)) {
-    return (
-      <Navigate
-        to="/posts/$id"
-        params={{ id: param }}
-        search={placeInList(search)}
-        replace
-      />
-    );
-  }
-  if (can && base.data) {
-    // the account it is opened as, also when the login ends meanwhile
-    const key = draftKey(id, user);
-    setOffer(keptDraft(key));
-    setOpen({
-      initial: untouched(base.data),
-      kept: false,
-      draftKey: key,
-      fields,
-      postFieldNames: names,
-      canCreateTags: can("tags:create"),
-    });
-  }
-  return (
-    <>
-      {info.isError || base.isError ? (
-        <ApiErrorMessage error={info.error ?? base.error} />
-      ) : can && !canEdit ? (
-        <p>Your rank can&rsquo;t change anything on this card.</p>
-      ) : (
-        <p className="text-muted-foreground">Loading the card…</p>
-      )}
-      {back}
-    </>
-  );
-}
-
-/** `/posts/$id/edit`: a card's texts and details, and its post's fields, with one Save. */
-export function EditCardPage() {
-  const { id: param } = useParams({ from: "/posts/$id/edit" });
-  return (
-    <main className="flex flex-col gap-2 px-4 pb-4 text-sm md:text-xs">
-      <EditCard key={param} param={param} id={Number(param)} />
-    </main>
+      {(opened) => <Editor opened={opened} search={search} />}
+    </OpenEditor>
   );
 }

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST } from "@/post/fixtures";
-import { INFO, renderApp, type Sent } from "@/test-utils";
+import { INFO, renderApp } from "@/test-utils";
 import { CARD, lorebookSite } from "./fixtures";
 
 // jsdom lays nothing out: an entry is as high as a browser draws a closed
@@ -402,7 +402,7 @@ describe("the lorebook page", () => {
     expect(await screen.findByText("Not linked to any card.")).toBeInTheDocument();
   });
 
-  it("shows post actions, facts, and tags, and refreshes after editing tags", async () => {
+  it("shows post actions, facts, and tags", async () => {
     sessionStorage.setItem(
       "sardonyx.session",
       JSON.stringify({ user: "ada", token: "f5a2c0de-0000-4000-8000-000000000001" }),
@@ -442,29 +442,16 @@ describe("the lorebook page", () => {
       routes: {
         "GET /user/ada": { body: { name: "ada", rank: "moderator" } },
         "GET /post/12": () => ({ body: state.post }),
-        "PUT /post/12": (sent: Sent) => {
-          const body = sent.body as { tags?: string[]; version: number };
-          state.post = {
-            ...state.post,
-            version: body.version + 1,
-            ...(body.tags
-              ? {
-                  tags: body.tags.map((name) => ({
-                    names: [name],
-                    category: "default",
-                    usages: 1,
-                  })),
-                }
-              : {}),
-          };
-          return { body: state.post };
-        },
       },
     });
     renderApp("/posts/12");
-    const user = userEvent.setup();
     const aside = (await screen.findByRole("complementary")) as HTMLElement;
-    expect(within(aside).getByRole("button", { name: /^Edit / })).toBeInTheDocument();
+    // its own editor, not the small form of a picture
+    expect(within(aside).getByRole("link", { name: "Edit" })).toHaveAttribute(
+      "href",
+      "/posts/12/edit",
+    );
+    expect(within(aside).queryByRole("button", { name: /^Edit/ })).toBeNull();
     expect(
       within(aside).getByRole("button", { name: "Delete post" }),
     ).toBeInTheDocument();
@@ -477,14 +464,5 @@ describe("the lorebook page", () => {
     // no download or share links on a lorebook page
     expect(within(aside).queryByRole("button", { name: /Download/ })).toBeNull();
     expect(within(aside).queryByRole("region", { name: /Share links/ })).toBeNull();
-
-    // edit tags and verify the page refreshes with the new tag
-    await user.click(within(aside).getByRole("button", { name: /^Edit / }));
-    const tagsField = within(aside).getByRole("combobox", { name: /^Tags/ });
-    await user.type(tagsField, "worldbook{Enter}");
-    await user.click(within(aside).getByRole("button", { name: "Save" }));
-    expect(
-      await within(aside).findByRole("link", { name: /^worldbook/ }),
-    ).toBeInTheDocument();
   });
 });

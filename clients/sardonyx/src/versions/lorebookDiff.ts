@@ -1,3 +1,12 @@
+import {
+  ENTRY_KEYS,
+  KEPT_POSITIONS,
+  POSITIONS,
+  ROLES,
+  SECONDARY_LOGIC,
+  type WithOther,
+} from "@/card/bookEditing";
+import { asJson, withoutKeys } from "@/card/rawJson";
 import type { LorebookEntry, LorebookVersion } from "@/post/queries";
 
 export interface FlagChange {
@@ -19,10 +28,14 @@ export interface EntryDiff {
   oldEntry?: LorebookEntry;
   newEntry?: LorebookEntry;
   flags: FlagChange[];
+  /** the fields no setting is shown for, as JSON */
+  other: BookFieldChange[];
 }
 
 export interface LorebookDiffResult {
   matchedBy: "id" | "position";
+  /** entries of both, matched by id, in another order */
+  reordered: boolean;
   bookFields: BookFieldChange[];
   entries: EntryDiff[];
 }
@@ -70,38 +83,90 @@ const FLAG_SPECS: [keyof LorebookEntry, string][] = [
   ["order", "Order"],
   ["position", "Position"],
   ["priority", "Priority"],
+  ["caseSensitive", "Case sensitive"],
+  ["useRegex", "Regular expressions"],
+];
+
+type Names = readonly (readonly [string, string])[];
+
+/** The settings in `extensions`, with the names of their values. */
+const EXTENSION_SPECS: [string, string, Names?][] = [
+  ["selectiveLogic", "Secondary key logic", SECONDARY_LOGIC],
+  ["position", "Position", [...POSITIONS, ...KEPT_POSITIONS]],
+  ["depth", "Depth"],
+  ["role", "Role", ROLES],
+  ["probability", "Probability"],
+  ["useProbability", "Probability used"],
+  ["sticky", "Sticky"],
+  ["cooldown", "Cooldown"],
+  ["delay", "Delay"],
+  ["group", "Group"],
+  ["group_weight", "Group weight"],
+  ["case_sensitive", "Case sensitive"],
 ];
 
 function changedFlags(oldEntry: LorebookEntry, newEntry: LorebookEntry): FlagChange[] {
-  const changes: FlagChange[] = [];
-  for (const [field, label] of FLAG_SPECS) {
-    const before = oldEntry[field];
-    const after = newEntry[field];
-    if ((before ?? null) !== (after ?? null)) {
-      changes.push({
-        label,
-        before: formatFlag(before as boolean | number | string | null | undefined),
-        after: formatFlag(after as boolean | number | string | null | undefined),
-      });
+  const changes = new Map<string, FlagChange>();
+  const compare = (label: string, before: unknown, after: unknown, names?: Names) => {
+    if (JSON.stringify(before ?? null) === JSON.stringify(after ?? null)) {
+      return;
     }
+    const text = (value: unknown) =>
+      names?.find(([one]) => one === String(value))?.[1] ??
+      formatFlag(
+        typeof value === "object" && value !== null
+          ? JSON.stringify(value)
+          : (value as string | undefined),
+      );
+    changes.set(label, { label, before: text(before), after: text(after) });
+  };
+  for (const [field, label] of FLAG_SPECS) {
+    compare(label, oldEntry[field], newEntry[field]);
   }
-  return changes;
+  // last: position and case are in both places, and the extensions say more
+  for (const [key, label, names] of EXTENSION_SPECS) {
+    compare(label, oldEntry.extensions?.[key], newEntry.extensions?.[key], names);
+  }
+  return [...changes.values()];
 }
 
+type Fields = Record<string, unknown>;
+
+/** The fields that differ, as JSON; one that is missing is empty. */
+function changedJson(before: Fields, after: Fields): BookFieldChange[] {
+  const json = (fields: Fields, name: string) =>
+    Object.hasOwn(fields, name) ? asJson(fields[name]) : "";
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .map((label) => ({
+      label,
+      oldText: json(before, label),
+      newText: json(after, label),
+    }))
+    .filter(({ oldText, newText }) => oldText !== newText);
+}
+
+const otherOfEntry = (entry: WithOther<LorebookEntry>): Fields => ({
+  extensions: withoutKeys(entry.extensions ?? {}, ENTRY_KEYS),
+  ...entry.other,
+});
+
+/** What changed of an entry that isn't one of its texts; null when nothing did. */
 function entryChanged(
   oldEntry: LorebookEntry,
   newEntry: LorebookEntry,
-): FlagChange[] | null {
+): Pick<EntryDiff, "flags" | "other"> | null {
   const flags = changedFlags(oldEntry, newEntry);
+  const other = changedJson(otherOfEntry(oldEntry), otherOfEntry(newEntry));
   if (
     flags.length > 0 ||
+    other.length > 0 ||
     (oldEntry.content ?? "") !== (newEntry.content ?? "") ||
     (oldEntry.name ?? "") !== (newEntry.name ?? "") ||
     (oldEntry.comment ?? "") !== (newEntry.comment ?? "") ||
     !arraysEqual(oldEntry.keys, newEntry.keys) ||
     !arraysEqual(oldEntry.secondaryKeys, newEntry.secondaryKeys)
   ) {
-    return flags;
+    return { flags, other };
   }
   return null;
 }
@@ -157,6 +222,14 @@ export function diffLorebooks(
     }
   }
 
+  const otherOf = (
+    book: WithOther<NonNullable<typeof oldBook>> | undefined,
+  ): Fields => ({
+    extensions: book?.extensions ?? {},
+    ...book?.other,
+  });
+  bookFields.push(...changedJson(otherOf(oldBook), otherOf(newBook)));
+
   const oldEntries = oldBook?.entries ?? [];
   const newEntries = newBook?.entries ?? [];
   const oldMap = uniqueIdMap(oldEntries);
@@ -178,17 +251,18 @@ export function diffLorebooks(
           title: entryTitle(oldEntry, i),
           oldEntry,
           flags: [],
+          other: [],
         });
       } else {
-        const flags = entryChanged(oldEntry, newEntry);
-        if (flags !== null) {
+        const changed = entryChanged(oldEntry, newEntry);
+        if (changed !== null) {
           entries.push({
             key: `id:${id}`,
             status: "changed",
             title: entryTitle(newEntry, i),
             oldEntry,
             newEntry,
-            flags,
+            ...changed,
           });
         }
       }
@@ -206,10 +280,14 @@ export function diffLorebooks(
           title: entryTitle(newEntry, i),
           newEntry,
           flags: [],
+          other: [],
         });
       }
     }
-    return { matchedBy: "id", bookFields, entries };
+    const both = (map: typeof oldMap, other: typeof oldMap) =>
+      [...map.keys()].filter((id) => other.has(id));
+    const reordered = !arraysEqual(both(oldMap, newMap), both(newMap, oldMap));
+    return { matchedBy: "id", reordered, bookFields, entries };
   }
 
   const max = Math.max(oldEntries.length, newEntries.length);
@@ -223,6 +301,7 @@ export function diffLorebooks(
         title: entryTitle(newEntry, i),
         newEntry,
         flags: [],
+        other: [],
       });
     } else if (oldEntry && !newEntry) {
       entries.push({
@@ -231,20 +310,24 @@ export function diffLorebooks(
         title: entryTitle(oldEntry, i),
         oldEntry,
         flags: [],
+        other: [],
       });
     } else if (oldEntry && newEntry) {
-      const flags = entryChanged(oldEntry, newEntry);
-      if (flags !== null) {
+      const changed = entryChanged(oldEntry, newEntry);
+      if (changed !== null) {
         entries.push({
           key: `pos:${i}`,
           status: "changed",
           title: entryTitle(newEntry, i),
           oldEntry,
           newEntry,
-          flags,
+          ...changed,
         });
       }
     }
   }
-  return { matchedBy: "position", bookFields, entries };
+  return { matchedBy: "position", reordered: false, bookFields, entries };
 }
+
+export const hasDifferences = (diff: LorebookDiffResult): boolean =>
+  diff.reordered || diff.bookFields.length > 0 || diff.entries.length > 0;

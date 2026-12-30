@@ -87,6 +87,7 @@ import {
   fromLibrary,
   type PostSearch,
   parseCompare,
+  placeInBook,
   placeInList,
 } from "./search";
 import { UsedIn } from "./UsedIn";
@@ -510,6 +511,33 @@ function DownloadButton({
   );
 }
 
+const secondaryBtn =
+  "h-10 min-w-0 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent";
+
+/** What the editor saved, told once: a reload doesn't say it again. */
+function useSavedNotice(id: number): ReactNode {
+  const navigate = useNavigate();
+  const saved = useLocation({ select: (one) => one.state.saved });
+  const [notice, setNotice] = useState<{ postId: number; text: string } | null>(null);
+  useEffect(() => {
+    if (saved) {
+      setNotice({ postId: id, text: saved });
+      navigate({
+        to: "/posts/$id",
+        params: { id: String(id) },
+        search: (now) => now,
+        replace: true,
+        resetScroll: false,
+      });
+    }
+  }, [saved, id, navigate]);
+  return notice?.postId === id ? (
+    <p role="status" className="rounded-md border bg-card px-2.5 py-1.5">
+      {notice.text}
+    </p>
+  ) : null;
+}
+
 /** The card part of a post page: pictures, text and dense details in CSS-ordered columns. */
 function CardParts({
   post,
@@ -539,24 +567,7 @@ function CardParts({
   const canEditTags = can?.(EDIT_PRIVILEGES.tags) ?? false;
   const canEdit =
     editableFields(can).length > 0 || (can?.(DOCUMENT_EDIT_PRIVILEGE) ?? false);
-  // what the editor saved, told once: a reload doesn't say it again
-  const saved = useLocation({ select: (one) => one.state.saved });
-  const [savedNotice, setSavedNotice] = useState<{
-    postId: number;
-    text: string;
-  } | null>(null);
-  useEffect(() => {
-    if (saved) {
-      setSavedNotice({ postId: id, text: saved });
-      navigate({
-        to: "/posts/$id",
-        params: { id: param },
-        search: (now) => now,
-        replace: true,
-        resetScroll: false,
-      });
-    }
-  }, [saved, id, param, navigate]);
+  const savedNotice = useSavedNotice(id);
   const [exportOpen, setExportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [lightbox, setLightbox] = useState<{
@@ -769,9 +780,6 @@ function CardParts({
     );
   }
 
-  const secondaryBtn =
-    "h-10 min-w-0 rounded-md border-control-border bg-transparent px-2 text-sm md:h-[26px] md:text-xs dark:border-control-border dark:bg-transparent";
-
   return (
     <div
       className={
@@ -845,11 +853,7 @@ function CardParts({
             </div>
           ) : null}
         </div>
-        {savedNotice?.postId === id ? (
-          <p role="status" className="rounded-md border bg-card px-2.5 py-1.5">
-            {savedNotice.text}
-          </p>
-        ) : null}
+        {savedNotice}
         {mainContent}
       </section>
 
@@ -1029,8 +1033,10 @@ function LorebookLayout({
   const detailsId = useId();
   const navigate = useNavigate();
   const can = usePrivileges();
-  const hasActions =
-    editableFields(can).length > 0 || (can?.(DELETE_PRIVILEGE) ?? false);
+  const canEdit =
+    editableFields(can).length > 0 || (can?.(DOCUMENT_EDIT_PRIVILEGE) ?? false);
+  const hasActions = canEdit || (can?.(DELETE_PRIVILEGE) ?? false);
+  const savedNotice = useSavedNotice(id);
   const versions = useDocumentVersions(id);
   const { hidden, reveal } = useNsfwHidden(post);
   const viewingVersion = search.version;
@@ -1103,6 +1109,23 @@ function LorebookLayout({
               postFields={fields}
               from={from}
               backTo={section.to}
+              edit={
+                canEdit ? (
+                  <Button
+                    asChild
+                    variant="outline"
+                    className={cn(secondaryBtn, "flex-1")}
+                  >
+                    <Link
+                      to="/posts/$id/edit"
+                      params={{ id: param }}
+                      search={placeInBook(search)}
+                    >
+                      Edit
+                    </Link>
+                  </Button>
+                ) : null
+              }
             />
           </div>
         ) : null}
@@ -1152,7 +1175,8 @@ function LorebookLayout({
           </section>
         ) : null}
       </aside>
-      <section aria-label="Lorebook" className="min-w-0 flex-1">
+      <section aria-label="Lorebook" className="flex min-w-0 flex-1 flex-col gap-2">
+        {savedNotice}
         {comparePair !== null ? (
           hidden ? (
             <HiddenText onReveal={reveal} />

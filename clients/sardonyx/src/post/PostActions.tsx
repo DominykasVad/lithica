@@ -362,7 +362,7 @@ function DeleteConfirmation({
 
 /**
  * Edit and Delete on a post page, as far as this user may: Edit shows the
- * fields their rank can change (a card's leads to its editor instead),
+ * fields their rank can change (a card's or a lorebook's leads to its editor),
  * Delete only with the privilege to delete. Nothing is shown to a user who
  * may do neither.
  */
@@ -392,7 +392,10 @@ export function PostActions({
   onShare?(): void;
   /** extra secondary button placed before Edit in grid layout (e.g. Export…) */
   beforeEdit?: ReactNode;
-  /** Edit in grid layout: the way to the card's own editor */
+  /**
+   * The way to the post's own editor, or null for a user who may not edit;
+   * left out in row layout, Edit opens the small form
+   */
   edit?: ReactNode;
   /** extra secondary button placed after Share in grid layout (e.g. Replace file…) */
   afterShare?: ReactNode;
@@ -402,7 +405,7 @@ export function PostActions({
   deleteLabel?: string;
 }) {
   const can = usePrivileges();
-  const fields = layout === "row" ? editableFields(can) : [];
+  const fields = layout === "row" && edit === undefined ? editableFields(can) : [];
   const canDelete = can?.(DELETE_PRIVILEGE) ?? false;
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -469,6 +472,7 @@ export function PostActions({
         </>
       ) : showBar ? (
         <div className="flex gap-1.5">
+          {edit}
           {fields.length ? (
             <Button
               ref={editButton}

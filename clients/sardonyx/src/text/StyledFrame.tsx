@@ -137,10 +137,12 @@ export function ImagesBar({
   hosts,
   allowed,
   onAllow,
+  what = "card",
 }: {
   hosts: readonly string[];
   allowed: boolean;
   onAllow(): void;
+  what?: "card" | "lorebook";
 }) {
   if (hosts.length === 0) {
     return null;
@@ -149,12 +151,12 @@ export function ImagesBar({
     <div className={cn("flex flex-wrap items-center gap-2 text-sm")}>
       {allowed ? (
         <p className="text-muted-foreground">
-          Images from {hosts.join(", ")} are shown for this card.
+          Images from {hosts.join(", ")} are shown for this {what}.
         </p>
       ) : (
         <>
           <p className="text-muted-foreground">
-            This card shows pictures from other sites. They are not loaded until you
+            This {what} shows pictures from other sites. They are not loaded until you
             ask.
           </p>
           <Button
