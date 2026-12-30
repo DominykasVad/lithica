@@ -1,5 +1,5 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useParams } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import { useCallback, useId, useMemo, useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
@@ -443,15 +443,5 @@ export function EditCard({ param, id }: { param: string; id: number }) {
     >
       {(opened) => <Editor opened={opened} search={search} />}
     </OpenEditor>
-  );
-}
-
-/** `/posts/$id/edit` */
-export function EditCardPage() {
-  const { id: param } = useParams({ from: "/posts/$id/edit" });
-  return (
-    <main className="flex flex-col gap-2 px-4 pb-4 text-sm md:text-xs">
-      <EditCard key={param} param={param} id={Number(param)} />
-    </main>
   );
 }

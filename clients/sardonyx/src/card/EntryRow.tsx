@@ -11,6 +11,41 @@ import {
   type Numbered,
 } from "./lorebook";
 
+/** The start of an entry's line: its name and its keys, for a flex row that wraps below md. */
+export function EntryLine({ numbered, open }: { numbered: Numbered; open: boolean }) {
+  const Chevron = open ? ChevronDown : ChevronRight;
+  const keys = numbered.entry.keys ?? [];
+  return (
+    <>
+      <span className="flex min-w-0 max-w-full items-center gap-2 md:min-w-[140px] md:max-w-[260px] md:shrink-0">
+        <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate font-semibold text-sm md:text-[13px]">
+          {entryTitle(numbered)}
+        </span>
+      </span>
+      {keys.length > 0 ? (
+        <span
+          data-slot="entry-row-keys"
+          className={cn(
+            "order-last flex min-w-0 basis-full flex-wrap items-center gap-1 pl-5 md:order-none md:basis-auto md:flex-1 md:flex-nowrap md:overflow-hidden md:pl-0",
+            open && "md:hidden",
+          )}
+        >
+          {keys.map((key, i) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: keys may repeat
+              key={i}
+              className="max-w-full shrink-0 truncate rounded bg-secondary px-1.5 py-0 font-mono text-[11px] text-secondary-foreground leading-[18px]"
+            >
+              {key}
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * One lorebook entry: a compact line (~30 px from md up, >=44 px below) with
  * its name, keys (wrapping below md, clipped from md up), mode, size and
@@ -32,7 +67,6 @@ export function EntryRow({
   const id = useId();
   const mode = useCurrentTextMode();
   const disabled = isDisabled(entry);
-  const Chevron = open ? ChevronDown : ChevronRight;
   const details = detailsOf(entry);
   const keys = entry.keys ?? [];
 
@@ -48,31 +82,7 @@ export function EntryRow({
         onClick={onToggle}
         className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-1.5 py-1.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring md:min-h-[30px] md:flex-nowrap md:py-1"
       >
-        <span className="flex min-w-0 max-w-full items-center gap-2 md:min-w-[140px] md:max-w-[260px] md:shrink-0">
-          <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 truncate font-semibold text-sm md:text-[13px]">
-            {entryTitle(numbered)}
-          </span>
-        </span>
-        {keys.length > 0 ? (
-          <span
-            data-slot="entry-row-keys"
-            className={cn(
-              "order-last flex min-w-0 basis-full flex-wrap items-center gap-1 pl-5 md:order-none md:basis-auto md:flex-1 md:flex-nowrap md:overflow-hidden md:pl-0",
-              open && "md:hidden",
-            )}
-          >
-            {keys.map((key, i) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: keys may repeat
-                key={i}
-                className="max-w-full shrink-0 truncate rounded bg-secondary px-1.5 py-0 font-mono text-[11px] text-secondary-foreground leading-[18px]"
-              >
-                {key}
-              </span>
-            ))}
-          </span>
-        ) : null}
+        <EntryLine numbered={numbered} open={open} />
         <span className="ml-auto flex shrink-0 items-center gap-3 text-muted-foreground text-xs tabular-nums">
           {disabled ? <span className="font-medium text-warn">disabled</span> : null}
           <span>{modeOf(entry)}</span>

@@ -74,6 +74,12 @@ export function useEntryFilter(
     setTyped,
     filter,
     kind,
+    /** Show every entry. */
+    clear: () => {
+      setTyped("");
+      written.current = "";
+      write({ filter: undefined, kind: undefined });
+    },
     setKind: (next: Kind) => write({ kind: next === "all" ? undefined : next }),
   };
 }
@@ -207,6 +213,7 @@ export function EntryList<One extends Indexed>({
   keyOf,
   isOpen,
   kept = -1,
+  empty = "No entry matches this filter.",
   children,
 }: {
   list: RefObject<HTMLDivElement | null>;
@@ -216,6 +223,8 @@ export function EntryList<One extends Indexed>({
   isOpen(one: One): boolean;
   /** the place in `shown` of one that stays drawn when it is scrolled away */
   kept?: number;
+  /** said when none is shown */
+  empty?: string;
   /** draws one entry */
   children(one: One): ReactNode;
 }) {
@@ -260,7 +269,7 @@ export function EntryList<One extends Indexed>({
     >
       {shown.length === 0 ? (
         <p className="border-border border-t px-2 py-3 text-muted-foreground">
-          No entry matches this filter.
+          {empty}
         </p>
       ) : null}
       {virtualizer.getVirtualItems().map((item) => {

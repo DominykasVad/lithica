@@ -33,8 +33,8 @@ export function ConflictDialog<Base extends { post: Post }>({
   id: number;
   /** counts the conflicts: the newest version is read anew for each */
   attempt: number;
-  /** what is edited: "card" */
-  what: string;
+  /** what is edited */
+  what: "card" | "lorebook";
   readNewest(signal: AbortSignal): Promise<Base>;
   /** what saving mine would change of the newest version */
   differences(newest: Base): ReactNode[];
@@ -104,7 +104,11 @@ export function ConflictDialog<Base extends { post: Post }>({
               <p className="text-muted-foreground text-sm">
                 From the newest version (removed) to mine (added).
               </p>
-              <CardPicturesKnown postId={id}>{sections}</CardPicturesKnown>
+              {what === "card" ? (
+                <CardPicturesKnown postId={id}>{sections}</CardPicturesKnown>
+              ) : (
+                sections
+              )}
             </>
           )}
         </section>

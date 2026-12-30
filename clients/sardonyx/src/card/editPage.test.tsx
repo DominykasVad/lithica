@@ -6,7 +6,13 @@ import { INFO, renderApp, type Sent } from "@/test-utils";
 import { CARD, cardSite } from "./fixtures";
 
 // lazy routes: loaded here, not in the first test's wait for the page
-beforeAll(() => Promise.all([import("./EditCardPage"), import("@/post/PostPage")]));
+beforeAll(() =>
+  Promise.all([
+    import("./EditPage"),
+    import("./EditCardPage"),
+    import("@/post/PostPage"),
+  ]),
+);
 
 const ALL = {
   "posts:edit:tags": "regular",
@@ -210,11 +216,8 @@ describe("getting there", () => {
     expect(screen.getByText("fantasy, slow-burn")).not.toBeVisible();
   });
 
-  it.each([
-    ["a picture", { kind: "media", card: null }],
-    ["a lorebook", { kind: "lorebook", card: null }],
-  ])("sends %s to its post page", async (_name, post) => {
-    site({ post });
+  it("sends a picture to its post page", async () => {
+    site({ post: { kind: "media", card: null } });
     const { router } = renderApp("/posts/5/edit?q=sea");
     await waitFor(() => expect(router.state.location.href).toBe("/posts/5?q=sea"));
   });

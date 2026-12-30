@@ -132,11 +132,11 @@ export const postRoute = createRoute({
   component: lazyRouteComponent(() => import("./post/PostPage"), "PostPage"),
 });
 
-export const editCardRoute = createRoute({
+export const editPostRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/posts/$id/edit",
   validateSearch: validateEditSearch,
-  component: lazyRouteComponent(() => import("./card/EditCardPage"), "EditCardPage"),
+  component: lazyRouteComponent(() => import("./card/EditPage"), "EditPage"),
 });
 
 export const uploadRoute = createRoute({
@@ -165,7 +165,7 @@ export const routeTree = rootRoute.addChildren([
   lorebooksRoute,
   postsRoute,
   postRoute,
-  editCardRoute,
+  editPostRoute,
   uploadRoute,
   tagsRoute,
 ]);

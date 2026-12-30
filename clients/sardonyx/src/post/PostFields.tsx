@@ -21,6 +21,7 @@ export function PostFields({
   knownTags,
   tagsNote,
   sourceNote,
+  sourceLast = false,
 }: {
   draft: Draft;
   onChange(part: Partial<Draft>): void;
@@ -32,8 +33,25 @@ export function PostFields({
   tagsNote?: ReactNode;
   /** shown below the source */
   sourceNote?: ReactNode;
+  /** the source below every other field */
+  sourceLast?: boolean;
 }) {
   const id = useId();
+  const source = fields.includes("source") ? (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`${id}-source`} className="font-semibold text-sm">
+        Source <span className="font-normal text-muted-foreground">(one per line)</span>
+      </label>
+      <textarea
+        id={`${id}-source`}
+        value={draft.source}
+        onChange={(event) => onChange({ source: event.target.value })}
+        rows={3}
+        className="w-full rounded-md border border-control-border bg-card px-2.5 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-xs"
+      />
+      {sourceNote}
+    </div>
+  ) : null;
   return (
     <>
       {fields.includes("tags") ? (
@@ -71,22 +89,7 @@ export function PostFields({
           </RadioGroup>
         </fieldset>
       ) : null}
-      {fields.includes("source") ? (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-source`} className="font-semibold text-sm">
-            Source{" "}
-            <span className="font-normal text-muted-foreground">(one per line)</span>
-          </label>
-          <textarea
-            id={`${id}-source`}
-            value={draft.source}
-            onChange={(event) => onChange({ source: event.target.value })}
-            rows={3}
-            className="w-full rounded-md border border-control-border bg-card px-2.5 py-2 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-xs"
-          />
-          {sourceNote}
-        </div>
-      ) : null}
+      {sourceLast ? null : source}
       {fields.includes("listed") ? (
         <div className="flex min-h-10 items-center gap-2 md:min-h-0">
           <Switch
@@ -97,6 +100,7 @@ export function PostFields({
           <Label htmlFor={`${id}-listed`}>Listed</Label>
         </div>
       ) : null}
+      {sourceLast ? source : null}
     </>
   );
 }

@@ -123,7 +123,7 @@ export interface BookDraft {
 }
 
 /** The value kept with its key: worked out once for each. */
-function remembered<K extends object, V>(work: (key: K) => V): (key: K) => V {
+export function remembered<K extends object, V>(work: (key: K) => V): (key: K) => V {
   const known = new WeakMap<K, V>();
   return (key) => {
     if (!known.has(key)) {
@@ -332,6 +332,12 @@ export const numberProblems = remembered(
     return problems;
   },
 );
+
+/** The entry has a probability that the program doesn't use; an edited one is used. */
+export const isProbabilityOff = (entry: EntryDraft): boolean =>
+  entry.edits.probability === undefined &&
+  isEntryValue(entry.raw) &&
+  extensionsOf(entry.raw).useProbability === false;
 
 /** The extensions the entry's form shows. */
 export const ENTRY_KEYS: FormKeys = {

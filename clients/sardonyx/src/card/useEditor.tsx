@@ -191,7 +191,10 @@ export function useEditor<
         onError: (error) =>
           setConflict((now) => (isConflict(error) ? (now ?? 0) + 1 : null)),
         // not called when the page was left meanwhile
-        onSuccess: (saved) =>
+        onSuccess: (saved) => {
+          // the page says what was saved at its top; a list in it would
+          // take over how far down the editor was
+          window.scrollTo({ top: 0 });
           navigate({
             to: "/posts/$id",
             params: { id: String(id) },
@@ -199,7 +202,8 @@ export function useEditor<
             replace: true,
             ignoreBlocker: true,
             state: { saved },
-          }),
+          });
+        },
       },
     );
 
@@ -285,8 +289,8 @@ export function EditorTop<Base extends AnyBase>({
     | "keepEditing"
   >;
   title: string;
-  /** what is edited: "card" */
-  what: string;
+  /** what is edited */
+  what: "card" | "lorebook";
   /** why it can't be saved */
   problem: ReactNode;
   /** what saving mine would change of the newest version */
