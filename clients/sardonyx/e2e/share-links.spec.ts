@@ -8,7 +8,7 @@ for (const kind of ["picture", "png", "charx"] as const) {
   test(`a ${kind} share delivers the original bytes and MIME type`, async ({
     request,
   }) => {
-    const seed = randomInt(1_000_000);
+    const seed = randomInt(1_000_000, 1_000_000_000);
     const card = v3Card({ name: `Share ${kind} ${seed}`, creator: "Lithica tests" });
     const bytes =
       kind === "picture"
@@ -47,7 +47,11 @@ for (const kind of ["picture", "png", "charx"] as const) {
 }
 
 test("an NSFW share is refused on the nsfw-login site", async ({ request }) => {
-  const post = await upload(request, "nsfw-share.png", picture(randomInt(1_000_000)));
+  const post = await upload(
+    request,
+    "nsfw-share.png",
+    picture(randomInt(1_000_000, 1_000_000_000)),
+  );
   const made = await api(request, "POST", `/post/${post.id}/share-links`, {
     user: ADMIN,
     data: {},
@@ -69,7 +73,7 @@ test("share links can be created, found on the account and revoked in Sardonyx",
   page,
   request,
 }) => {
-  const bytes = picture(randomInt(1_000_000));
+  const bytes = picture(randomInt(1_000_000, 1_000_000_000));
   const post = await upload(request, "ui-share.png", bytes);
   await logIn(page);
   await page.goto(`/posts/${post.id}`);
