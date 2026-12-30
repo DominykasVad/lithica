@@ -7,6 +7,8 @@
  *   in both auto load and page mode.
  * - Dense lorebook page layout (390, 1440, 2560 px), jump link below lg,
  *   mobile field font size >= 16 px, and 2,500-entry virtualized book.
+ * - The lorebook editor: an entry edited and one added, saved into the
+ *   document; an entry open at 390 px.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { pngCard, v3Card } from "./cards.ts";
@@ -590,5 +592,110 @@ test.describe("Lorebooks table and lorebook page", () => {
     expect(await scrollsSideways(page), "hidden NSFW 390px no sideways scroll").toBe(
       false,
     );
+  });
+});
+
+test.describe("Lorebook editor", () => {
+  async function newBook(request: Parameters<typeof api>[0]): Promise<number> {
+    const { status, body } = await api(request, "POST", "/modules/cards/lorebooks", {
+      user: ADMIN,
+      data: {
+        safety: "safe",
+        tags: [],
+        spec: "v3",
+        book: {
+          // the site takes the same book only once
+          name: `Harbour Notes ${Date.now()}`,
+          entries: [
+            { id: 1, comment: "Pier", keys: ["pier"], content: "Old.", unknown: [1] },
+            { id: 2, comment: "Fog", keys: ["fog", "/a,b/"], content: "Thick." },
+          ],
+        },
+      },
+    });
+    expect(status).toBe(200);
+    return (body.post as { id: number }).id;
+  }
+
+  test("edits an entry, adds one and saves both into the document", async ({
+    page,
+    request,
+  }) => {
+    const id = await newBook(request);
+    await logIn(page);
+    await page.goto(`/posts/${id}?filter=pier`);
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: /^Pier/ }).click();
+    await page.getByLabel("Position", { exact: true }).selectOption("At depth");
+    await page.getByLabel("Depth", { exact: true }).fill("2");
+    await page.getByRole("textbox", { name: "Content" }).fill("New.");
+
+    await page.getByRole("button", { name: "Add entry" }).click();
+    await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+    await page.keyboard.type("Gull");
+    // half-typed as Save is clicked: it is a key all the same
+    await page.getByLabel("Keys", { exact: true }).fill("gull");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved as version 1.")).toBeInViewport();
+    await expect(page.getByRole("button", { name: /^Gull/ })).toBeVisible();
+
+    const { body } = await api(request, "GET", `/post/${id}/document`, { user: ADMIN });
+    const { book } = body.data as { book: { entries: unknown[] } };
+    expect(book.entries).toEqual([
+      {
+        id: 1,
+        comment: "Pier",
+        keys: ["pier"],
+        content: "New.",
+        unknown: [1],
+        position: "after_char",
+        extensions: { position: 4, depth: 2 },
+      },
+      { id: 2, comment: "Fog", keys: ["fog", "/a,b/"], content: "Thick." },
+      {
+        id: 3,
+        enabled: true,
+        comment: "Gull",
+        keys: ["gull"],
+        content: "",
+        extensions: {},
+        insertion_order: 100,
+        constant: false,
+        selective: false,
+        use_regex: false,
+        position: "after_char",
+      },
+    ]);
+  });
+
+  test("fits a phone with an entry open", async ({ page, request }) => {
+    const id = await newBook(request);
+    await logIn(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/posts/${id}/edit`);
+    await page.getByRole("button", { name: /^Fog/ }).click();
+    await page.getByText("More settings").click();
+    await page.getByLabel("Position", { exact: true }).selectOption("At depth");
+    expect(await scrollsSideways(page)).toBe(false);
+
+    const entries = page.getByTestId("lorebook-entries");
+    const small = await entries
+      .locator("input, textarea, select")
+      .evaluateAll((fields) =>
+        fields
+          .filter((one) => Number.parseFloat(getComputedStyle(one).fontSize) < 16)
+          .map((one) => one.id),
+      );
+    expect(small, "fields with text under 16 px").toEqual([]);
+    const low = await entries
+      .locator("button, input, select, summary")
+      .evaluateAll((controls) =>
+        controls
+          // the drawn part of a switch: its label is what is pressed
+          .filter((one) => one.getAttribute("data-slot") !== "switch")
+          .filter((one) => one.getBoundingClientRect().height < 39.5)
+          .map((one) => one.getAttribute("aria-label") ?? one.textContent),
+      );
+    expect(low, "controls under 40 px").toEqual([]);
   });
 });
