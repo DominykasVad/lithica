@@ -562,9 +562,14 @@ adds:
   duplicate gives 400 without changing the post or its stored files.
   The post's version, edit time, snapshot, automatic tags, extracted content,
   signature and thumbnail are updated. Its document gets a version noted
-  `File replaced.` unless its data is identical. Version 0 stays. Only the
-  new file's books are linked, found or created as on upload; historical
-  versions keep their previous links. The previous file leaves storage.
+  `File replaced.` unless its data is identical. Version 0 stays. The
+  new file's own lorebook, found or created as on upload, takes the place of
+  the one that came with the card before; if that one is no longer linked, or
+  there was none, it goes first. A book already linked is linked once: in that
+  place, or else where it was. A new file without a book takes the old one out
+  of the list. All other linked books stay in their order, also those the user
+  can't see. More than 100 books afterwards give 400 and change nothing.
+  Historical versions keep their previous links. The previous file leaves storage.
   A card without a file may get its first file through this route;
   `keptPostId` is then `null` and the card's main avatar stays.
 - **`POST modules/cards/post/<post_id>/file/compare`** (`compare_card_file`):
