@@ -1,4 +1,4 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
@@ -17,39 +17,31 @@ import { PostFields } from "@/post/PostFields";
 import { type EditSearch, type PostSearch, placeInBook } from "@/post/search";
 import { TextModeProvider, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
-import { imageHosts } from "@/text/styled";
 import { bookDifferences } from "./bookDifferences";
 import {
-  type BookBase,
-  type BookDrafts,
   bookDraftsOf,
+  changedBook,
   keptBookDraft,
   type RestoredBook,
   restoredBookDraft,
   storedBookDraft,
 } from "./bookDrafts";
 import {
-  addEntry,
   type BookDraft,
   type BookFields,
   bookNumberProblem,
   bookOtherEdit,
   bookOtherNames,
   bookProblem,
-  duplicateEntry,
-  type EntryDraft,
-  editedBook,
-  entryFields,
   isEntry,
   isLeftEmpty,
-  moveEntry,
-  remembered,
 } from "./bookEditing";
-import { EditEntries, type OpenEntry } from "./EditEntries";
+import { EditEntries, hostsOf } from "./EditEntries";
 import { OtherSection } from "./EditOther";
-import { type EntryActions, ShortField, SwitchField } from "./EntryForm";
+import { UndoNotice } from "./EditorBar";
+import { ShortField, SwitchField } from "./EntryForm";
 import { useEntryFilter } from "./EntryList";
-import { readRaw, readRawVersion } from "./rawDocument";
+import { readBook, readBookVersion } from "./rawDocument";
 import { asJson, type Json } from "./rawJson";
 import type { Separated } from "./SeparateDialog";
 import { SeparateEntries } from "./SeparateEntries";
@@ -63,34 +55,9 @@ import {
   useEditor,
   useEditSearch,
 } from "./useEditor";
+import { useEntryEditing } from "./useEntryEditing";
 
 const NOTE = "text-muted-foreground text-xs";
-
-/** The post and its book as they are now. */
-async function readBase(
-  client: QueryClient,
-  id: number,
-  fields: string,
-  withBook: boolean,
-  signal?: AbortSignal,
-): Promise<BookBase> {
-  const { post, document } = await readRaw(client, id, fields, withBook, signal);
-  return {
-    post,
-    document: document && {
-      version: document.version,
-      book: document.data.book as Json,
-    },
-  };
-}
-
-/** The book to save, or null when nothing of it changed. */
-const changedBook = ({ document }: BookBase, { book }: BookDrafts) =>
-  document && book ? editedBook(document.book, book) : null;
-
-const hostsOf = remembered((entry: EntryDraft) =>
-  imageHosts([entryFields(entry).content]),
-);
 
 function BookDetails({
   book,
@@ -147,13 +114,6 @@ function BookDetails({
   );
 }
 
-/** A removed entry can come back until something else is changed. */
-interface Removal {
-  key: number;
-  before: BookDrafts;
-  after: BookDrafts;
-}
-
 function Editor({
   opened,
   search,
@@ -168,7 +128,7 @@ function Editor({
     opened,
     back: placeInBook(search),
     read: (signal) =>
-      readBase(
+      readBook(
         client,
         id,
         postFieldNames,
@@ -203,7 +163,6 @@ function Editor({
     : base.post.lorebook?.name || `post ${id}`;
   useDocumentTitle(`Edit ${name}`);
 
-  const [open, setOpen] = useState<OpenEntry | null>(null);
   const writeFilter = useCallback(
     (part: Pick<PostSearch, "filter" | "kind">) =>
       navigate({
@@ -225,59 +184,8 @@ function Editor({
     [setDraft],
   );
 
-  const [removal, setRemoval] = useState<Removal | null>(null);
-  // the actions stay the same while the draft changes, so that no row is
-  // drawn for them
-  const latest = useRef(draft);
-  latest.current = draft;
-  const actions = useMemo<EntryActions>(() => {
-    const setEntries = (change: (entries: readonly EntryDraft[]) => EntryDraft[]) =>
-      setBook(({ entries }) => ({ entries: entries && change(entries) }));
-    return {
-      change: (key, change) =>
-        setEntries((entries) =>
-          entries.map((entry) => (entry.key === key ? change(entry) : entry)),
-        ),
-      duplicate: (key) => {
-        const entries = latest.current.book?.entries;
-        if (book && entries) {
-          const after = duplicateEntry(book, entries, key);
-          const copy = after[after.findIndex((entry) => entry.key === key) + 1];
-          setBook(() => ({ entries: after }));
-          setOpen(copy ? { key: copy.key, arrival: "added" } : null);
-        }
-      },
-      move: (key, by) => setEntries((entries) => moveEntry(entries, key, by)),
-      remove: (key) => {
-        const before = latest.current;
-        if (before.book?.entries) {
-          const entries = before.book.entries.filter((entry) => entry.key !== key);
-          const after = { ...before, book: { ...before.book, entries } };
-          setDraft(after);
-          setRemoval({ key, before, after });
-          setOpen(null);
-        }
-      },
-    };
-  }, [book, setBook, setDraft]);
-
-  const removed = removal && removal.after === draft ? removal : null;
-  const undo = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (removed) {
-      undo.current?.focus({ preventScroll: true });
-    }
-  }, [removed]);
-
-  const entries = draft.book?.entries ?? null;
-  const add = () => {
-    if (book && entries) {
-      const after = addEntry(book, entries);
-      setBook(() => ({ entries: after }));
-      entryFilter.clear();
-      setOpen({ key: after.at(-1)?.key ?? 0, arrival: "added" });
-    }
-  };
+  const { entries, open, setOpen, actions, add, canUndo, undo, undoButton } =
+    useEntryEditing({ base, draft, setDraft, clearFilter: entryFilter.clear });
 
   const problem = useMemo(
     () => (book && draft.book && changed ? bookProblem(book, draft.book) : null),
@@ -499,23 +407,10 @@ function Editor({
           bookDifferences(newest, { book: changed, post: editor.postChanges })
         }
       >
-        {removed && !hidden ? (
-          <p role="status" className="flex w-full items-center gap-2 text-xs">
+        {canUndo && !hidden ? (
+          <UndoNotice button={undoButton} disabled={busy} onUndo={undo}>
             Entry removed.
-            <Button
-              ref={undo}
-              type="button"
-              variant="outline"
-              disabled={busy}
-              className="h-10 border-control-border px-2.5 md:h-6 md:text-xs"
-              onClick={() => {
-                setDraft(removed.before);
-                setOpen({ key: removed.key, arrival: "added" });
-              }}
-            >
-              Undo
-            </Button>
-          </p>
+          </UndoNotice>
         ) : null}
         {separated && !editor.dirty ? (
           <p role="status" className="wrap-anywhere w-full text-xs">
@@ -590,15 +485,12 @@ export function EditLorebook({ param, id }: { param: string; id: number }) {
       hiddenName={NSFW_LOREBOOK_NAME}
       back={placeInBook(search)}
       read={(fields, withBook, signal) =>
-        readBase(client, id, fields, withBook, signal)
+        readBook(client, id, fields, withBook, signal)
       }
       draftsOf={bookDraftsOf}
       keptDraft={keptBookDraft}
       restored={(stored, now) =>
-        restoredBookDraft(stored, now, async (number) => {
-          const data = await readRawVersion(id, number);
-          return data && (data.book as Json);
-        })
+        restoredBookDraft(stored, now, (number) => readBookVersion(id, number))
       }
     >
       {(opened) => <Editor opened={opened} search={search} />}

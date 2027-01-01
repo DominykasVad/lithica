@@ -3,6 +3,7 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { asApiError, unwrap } from "@/api/errors";
 import { type Post, postQuery } from "@/post/queries";
+import type { BookBase } from "./bookDrafts";
 import { type Json, parseExact } from "./rawJson";
 
 /** What an edit is made on: `data` is the document's, a card's or a lorebook's. */
@@ -40,6 +41,33 @@ export async function readRaw(
     withDocument ? readDocument(id, signal) : null,
   ]);
   return { post, document };
+}
+
+/** A lorebook's post and its book as they are now. */
+export async function readBook(
+  client: QueryClient,
+  id: number,
+  fields: string,
+  withBook: boolean,
+  signal?: AbortSignal,
+): Promise<BookBase> {
+  const { post, document } = await readRaw(client, id, fields, withBook, signal);
+  return {
+    post,
+    document: document && {
+      version: document.version,
+      book: document.data.book as Json,
+    },
+  };
+}
+
+/** The book of an older version; null when it was pruned. */
+export async function readBookVersion(
+  id: number,
+  number: number,
+): Promise<Json | null> {
+  const data = await readRawVersion(id, number);
+  return data && (data.book as Json);
 }
 
 /** Read anew each time the page opens, and never again behind the edit. */

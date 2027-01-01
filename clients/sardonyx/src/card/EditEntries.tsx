@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import { memo, type ReactNode, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { imageHosts } from "@/text/styled";
 import {
   type EntryDraft,
   entryFields,
@@ -23,6 +24,11 @@ import { EntryLine } from "./EntryRow";
 import { entryTitle, formatNumber, modeOf, searchText } from "./lorebook";
 
 const textOf = remembered((entry: EntryDraft) => searchText(listedEntry(entry)));
+
+/** The hosts of the pictures in an entry's content. */
+export const hostsOf = remembered((entry: EntryDraft) =>
+  imageHosts([entryFields(entry).content]),
+);
 
 export interface Listed extends Indexed {
   draft: EntryDraft;

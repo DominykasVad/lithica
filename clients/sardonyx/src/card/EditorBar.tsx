@@ -103,32 +103,48 @@ export function SaveErrors({
   ) : null;
 }
 
-/** Unsaved changes were kept: go on with them, or not. Nothing of them is shown. */
-export function KeptDraft({
-  id,
-  name,
-  hiddenName,
-  post,
+/** What was just taken away, with the way back. */
+export function UndoNotice({
+  button,
+  disabled,
+  onUndo,
+  children,
+}: {
+  button: Ref<HTMLButtonElement>;
+  disabled: boolean;
+  onUndo(): void;
+  children: ReactNode;
+}) {
+  return (
+    <p role="status" className="flex w-full items-center gap-2 text-xs">
+      {children}
+      <Button
+        ref={button}
+        type="button"
+        variant="outline"
+        disabled={disabled}
+        className="h-10 border-control-border px-2.5 md:h-6 md:text-xs"
+        onClick={onUndo}
+      >
+        Undo
+      </Button>
+    </p>
+  );
+}
+
+/** When the unsaved changes are from, and whether to go on with them. */
+export function KeptChoice({
   time,
   onKeep,
   onDiscard,
 }: {
-  id: number;
-  name: string | null | undefined;
-  /** said in its place while the site hides it */
-  hiddenName: string;
-  post: Post;
   time: number;
   onKeep(): Promise<void>;
   onDiscard(): void;
 }) {
-  const shown = useNsfwNamesHidden(post) ? hiddenName : name;
-  const title = `Edit ${shown || `post ${id}`}`;
-  useDocumentTitle(title);
   const keep = useMutation({ mutationFn: onKeep });
   return (
     <>
-      <h1 className="pt-2 font-semibold text-base">{title}</h1>
       <p className="text-sm">
         You have unsaved changes from{" "}
         <time dateTime={new Date(time).toISOString()}>{DATE.format(time)}</time>.
@@ -153,6 +169,36 @@ export function KeptDraft({
           Discard them
         </Button>
       </div>
+    </>
+  );
+}
+
+/** Unsaved changes were kept: go on with them, or not. Nothing of them is shown. */
+export function KeptDraft({
+  id,
+  name,
+  hiddenName,
+  post,
+  time,
+  onKeep,
+  onDiscard,
+}: {
+  id: number;
+  name: string | null | undefined;
+  /** said in its place while the site hides it */
+  hiddenName: string;
+  post: Post;
+  time: number;
+  onKeep(): Promise<void>;
+  onDiscard(): void;
+}) {
+  const shown = useNsfwNamesHidden(post) ? hiddenName : name;
+  const title = `Edit ${shown || `post ${id}`}`;
+  useDocumentTitle(title);
+  return (
+    <>
+      <h1 className="pt-2 font-semibold text-base">{title}</h1>
+      <KeptChoice time={time} onKeep={onKeep} onDiscard={onDiscard} />
     </>
   );
 }
