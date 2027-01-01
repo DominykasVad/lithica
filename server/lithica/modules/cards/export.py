@@ -533,9 +533,28 @@ def export_card(
                         )
 
             charx_text_uris: dict[int, str] = {}
+            original_text_urls = (
+                archived_links.original_urls(
+                    post.post_id, [id_ for id_ in ref_ids if id_ in visible_media]
+                )
+                if image_mode == "embedded" and fmt in ("png", "json")
+                else {}
+            )
 
             def _resolve_text_link(link: image_links.Link) -> str | None:
                 nonlocal skipped, next_asset_index
+                if image_mode == "embedded" and fmt in ("png", "json"):
+                    if link.reference is None:
+                        return None
+                    target = visible_media.get(link.reference)
+                    if target is None:
+                        skipped += 1
+                        return None
+                    urls = original_text_urls.get(target.post_id)
+                    if not urls:
+                        skipped += 1
+                        return None
+                    return min(urls)
                 target, is_skipped = _lookup_text_target(link)
                 if is_skipped:
                     skipped += 1
@@ -544,26 +563,24 @@ def export_card(
                     return None
                 if image_mode == "links":
                     return link_urls[target.post_id]
-                if fmt == "charx":
-                    uri = charx_text_uris.get(target.post_id)
-                    if uri is None:
-                        ext = _ext_for(target)
-                        kind = _charx_kind(target.mime_type)
-                        path = f"assets/other/{kind}/{next_asset_index}.{ext}"
-                        next_asset_index += 1
-                        uri = f"embeded://{path}"
-                        charx_text_uris[target.post_id] = uri
-                        charx_entries.append((path, _stored_content(target)))
-                        built_assets.append(
-                            {
-                                "type": "x_lithica_text",
-                                "uri": uri,
-                                "name": str(target.post_id),
-                                "ext": ext,
-                            }
-                        )
-                    return uri
-                return _data_uri(target, data_uri_cache)
+                uri = charx_text_uris.get(target.post_id)
+                if uri is None:
+                    ext = _ext_for(target)
+                    kind = _charx_kind(target.mime_type)
+                    path = f"assets/other/{kind}/{next_asset_index}.{ext}"
+                    next_asset_index += 1
+                    uri = f"embeded://{path}"
+                    charx_text_uris[target.post_id] = uri
+                    charx_entries.append((path, _stored_content(target)))
+                    built_assets.append(
+                        {
+                            "type": "x_lithica_text",
+                            "uri": uri,
+                            "name": str(target.post_id),
+                            "ext": ext,
+                        }
+                    )
+                return uri
 
             image_links.rewrite(work_doc, _resolve_text_link, include_assets=False)
 

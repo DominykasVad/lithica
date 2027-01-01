@@ -167,13 +167,19 @@ def test_picture_named_only_in_the_character_note(
     export = {"format": "json", "spec": "v3"}
     exported = client.post(f"{_path(post_id)}/export", user=user, body=export).json()
     note = exported["data"]["extensions"]["depth_prompt"]
-    assert note["prompt"].startswith("See ![it](data:image/") and note["depth"] == 2
+    assert note["prompt"] == f"See ![it]({url})" and note["depth"] == 2
 
     path = f"{_path(post_id)}/archived-links/replace"
     assert ok(client.post(path, user=user, body={"version": 0}))["replaced"] == 1
     answer = _answer(client, user, post_id)
     assert answer["characterNote"]["prompt"] == f"See ![it](lithica:post/{picture})"
     assert [item["id"] for item in answer["references"]] == [picture]
+
+    re_exported = client.post(f"{_path(post_id)}/export", user=user, body=export).json()
+    assert (
+        re_exported["data"]["extensions"]["depth_prompt"]["prompt"]
+        == f"See ![it]({url})"
+    )
 
     other = cards.v3_card(
         name="Other",

@@ -538,9 +538,6 @@ def test_text_links_resolution_and_extensions_untouched(
     hidden_id = _upload_media(
         client, user, cards.picture(45), tags=["nsfw"], safety="unsafe"
     )
-    expected_uri = (
-        f"data:image/png;base64,{base64.b64encode(img_bytes).decode('ascii')}"
-    )
 
     text = (
         "![md](https://img.test/a.png)\n"
@@ -563,8 +560,8 @@ def test_text_links_resolution_and_extensions_untouched(
         )
     )["post"]["id"]
     for url, target in (
-        ("https://img.test/a.png", img_id),
         ("https://img.test/b.png", img_id),
+        ("https://img.test/a.png", img_id),
         ("https://img.test/hidden.png", hidden_id),
     ):
         db.session.add(
@@ -581,23 +578,134 @@ def test_text_links_resolution_and_extensions_untouched(
         )
     db.session.commit()
 
-    # Export as anonymous (hidden_id is invisible).
+    # Export as anonymous (hidden_id is invisible): outside URLs stay as given,
+    # visible lithica:post/<id> restores the first sorted archived URL, hidden
+    # lithica:post/<id> stays and is counted as skipped, and no base64 appears.
     resp = client.post(
         f"/modules/cards/post/{card_id}/export",
         body={"format": "json", "spec": "v3", "images": "embedded"},
     )
     assert resp.status_code == 200
-    assert resp.headers["x-lithica-export-skipped"] == "2"
+    assert resp.headers["x-lithica-export-skipped"] == "1"
     exported = json.loads(resp.content)
     out_text = exported["data"]["first_mes"]
-    assert f"![md]({expected_uri})" in out_text
-    assert f'src="{expected_uri}"' in out_text
-    assert f'srcset="{expected_uri} 1x, {expected_uri} 2x"' in out_text
-    assert f"url({expected_uri})" in out_text
+    assert "data:" not in out_text
+    assert "![md](https://img.test/a.png)" in out_text
+    assert 'src="https://img.test/b.png"' in out_text
+    assert 'srcset="https://img.test/a.png 1x, https://img.test/a.png 2x"' in out_text
+    assert "url(https://img.test/a.png)" in out_text
     assert "`![code](https://img.test/a.png)`" in out_text
     assert "![hidden](https://img.test/hidden.png)" in out_text
     assert f"![missing-ref](lithica:post/{hidden_id})" in out_text
     assert exported["data"]["extensions"] == {"keep": "![ext](https://img.test/a.png)"}
+
+
+@pytest.mark.parametrize(
+    ("fmt", "spec"),
+    [
+        ("png", "v3+v2"),
+        ("png", "v3"),
+        ("png", "v2"),
+        ("json", "v3"),
+        ("json", "v2"),
+    ],
+)
+def test_png_and_json_embedded_text_links_and_assets_unchanged(
+    client: ApiClient, user: model.User, fmt: str, spec: str
+) -> None:
+    avatar_bytes = cards.picture(120)
+    emotion_bytes = cards.picture(121)
+    downloaded_bytes = cards.picture(122)
+    swapped_one_bytes = cards.picture(123)
+    swapped_two_bytes = cards.picture(124)
+    library_only_bytes = cards.picture(125)
+    hidden_bytes = cards.picture(126)
+
+    avatar_id = _upload_media(client, user, avatar_bytes)
+    emotion_id = _upload_media(client, user, emotion_bytes)
+    downloaded_id = _upload_media(client, user, downloaded_bytes)
+    swapped_one_id = _upload_media(client, user, swapped_one_bytes)
+    swapped_two_id = _upload_media(client, user, swapped_two_bytes)
+    library_only_id = _upload_media(client, user, library_only_bytes)
+    hidden_id = _upload_media(
+        client, user, hidden_bytes, tags=["nsfw"], safety="unsafe"
+    )
+
+    text = (
+        "![downloaded](https://img.test/downloaded.png)\n"
+        f"![swapped-one](lithica:post/{swapped_one_id})\n"
+        f"![swapped-two](lithica:post/{swapped_two_id})\n"
+        f"![library-only](lithica:post/{library_only_id})\n"
+        f"![hidden-ref](lithica:post/{hidden_id})\n"
+    )
+    card_id = ok(
+        create(
+            client,
+            user,
+            cards.v3_card(name="PngJsonText", first_mes=text),
+            images=[
+                {"role": "avatar", "postId": avatar_id},
+                {"role": "expression", "postId": emotion_id, "label": "smile"},
+            ],
+        )
+    )["post"]["id"]
+
+    for url, target in (
+        ("https://img.test/downloaded.png", downloaded_id),
+        ("https://img.test/one.png", swapped_one_id),
+        ("https://img.test/z-second.png", swapped_two_id),
+        ("https://img.test/a-first.png", swapped_two_id),
+        ("https://secret.test/hidden-only.png", hidden_id),
+    ):
+        db.session.add(
+            ArchivedLink(
+                card_post_id=card_id,
+                url=url,
+                url_hash=archived_links.url_hash(url),
+                status="archived",
+                reason=None,
+                post_id=target,
+                attempts=1,
+                last_attempt_time=util.utcnow(),
+            )
+        )
+    db.session.commit()
+
+    # Anonymous viewer cannot see hidden_id.
+    resp = client.post(
+        f"/modules/cards/post/{card_id}/export",
+        body={"format": fmt, "spec": spec, "images": "embedded"},
+    )
+    assert resp.status_code == 200
+    # 2 skipped: library_only_id (no known address) + hidden_id (not visible).
+    assert resp.headers["x-lithica-export-skipped"] == "2"
+
+    exported_cards = _exported_cards(resp.content, fmt)
+    assert len(exported_cards) == (2 if spec == "v3+v2" else 1)
+    for exported_card in exported_cards:
+        out_text = exported_card["data"]["first_mes"]
+        assert "data:" not in out_text
+        assert "![downloaded](https://img.test/downloaded.png)" in out_text
+        assert "![swapped-one](https://img.test/one.png)" in out_text
+        assert "![swapped-two](https://img.test/a-first.png)" in out_text
+        assert "https://img.test/z-second.png" not in out_text
+        assert f"![library-only](lithica:post/{library_only_id})" in out_text
+        assert f"![hidden-ref](lithica:post/{hidden_id})" in out_text
+        assert "https://secret.test/hidden-only.png" not in json.dumps(exported_card)
+
+    # Assets list unchanged: PNG writes asset chunks, JSON v3 writes data URIs.
+    if fmt == "png" and spec in ("v3", "v3+v2"):
+        v3_card = exported_cards[0]
+        out_assets = v3_card["data"]["assets"]
+        assert out_assets[0]["uri"] == "ccdefault:"
+        assert out_assets[1]["uri"] == "__asset:0.png"
+        assert (
+            png.read_asset(io.BytesIO(resp.content), "0.png", 1024**2) == emotion_bytes
+        )
+    elif fmt == "json" and spec == "v3":
+        out_assets = exported_cards[0]["data"]["assets"]
+        assert out_assets[0]["uri"].startswith("data:image/png;base64,")
+        assert out_assets[1]["uri"].startswith("data:image/png;base64,")
 
 
 def _padded_png(shade: int, extra_bytes: int) -> bytes:
