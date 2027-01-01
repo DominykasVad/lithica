@@ -473,21 +473,6 @@ def export_card(
                     )
 
             data_uri_cache: dict[int, str] = {}
-
-            def _resolve_text_link(link: image_links.Link) -> str | None:
-                nonlocal skipped
-                target, is_skipped = _lookup_text_target(link)
-                if is_skipped:
-                    skipped += 1
-                    return None
-                if target is None:
-                    return None
-                if image_mode == "links":
-                    return link_urls[target.post_id]
-                return _data_uri(target, data_uri_cache)
-
-            image_links.rewrite(work_doc, _resolve_text_link, include_assets=False)
-
             built_assets: list[dict[str, Any]] = []
             png_assets: list[tuple[str, Content]] = []
             charx_entries: list[tuple[str, Content]] = []
@@ -546,6 +531,41 @@ def export_card(
                                 "ext": ext,
                             }
                         )
+
+            charx_text_uris: dict[int, str] = {}
+
+            def _resolve_text_link(link: image_links.Link) -> str | None:
+                nonlocal skipped, next_asset_index
+                target, is_skipped = _lookup_text_target(link)
+                if is_skipped:
+                    skipped += 1
+                    return None
+                if target is None:
+                    return None
+                if image_mode == "links":
+                    return link_urls[target.post_id]
+                if fmt == "charx":
+                    uri = charx_text_uris.get(target.post_id)
+                    if uri is None:
+                        ext = _ext_for(target)
+                        kind = _charx_kind(target.mime_type)
+                        path = f"assets/other/{kind}/{next_asset_index}.{ext}"
+                        next_asset_index += 1
+                        uri = f"embeded://{path}"
+                        charx_text_uris[target.post_id] = uri
+                        charx_entries.append((path, _stored_content(target)))
+                        built_assets.append(
+                            {
+                                "type": "x_lithica_text",
+                                "uri": uri,
+                                "name": str(target.post_id),
+                                "ext": ext,
+                            }
+                        )
+                    return uri
+                return _data_uri(target, data_uri_cache)
+
+            image_links.rewrite(work_doc, _resolve_text_link, include_assets=False)
 
             v3_card = export_data.build_v3(
                 work_doc["spec"],
