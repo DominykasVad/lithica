@@ -261,6 +261,8 @@ export const lorebookSearch = (typed: string) =>
       .map((word) => `lorebook-name:*${escapeValue(word)}*`),
   ].join(" ");
 
-/** "1 lorebook", "2 lorebooks". */
-export const lorebooksText = (count: number) =>
-  `${count} ${count === 1 ? "lorebook" : "lorebooks"}`;
+/** Said where discarding the card's changes takes those of lorebooks with it. */
+export const discardNote = (books: number) =>
+  books > 0
+    ? `Also discards the changes to ${books} ${books === 1 ? "lorebook" : "lorebooks"}.`
+    : undefined;

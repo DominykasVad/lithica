@@ -40,7 +40,8 @@ import type { EditSearch } from "@/post/search";
 import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
 import type { BookBase } from "./bookDrafts";
 import { ConflictDialog } from "./ConflictDialog";
-import { draftKey, dropDraft } from "./drafts";
+import { discardNote } from "./cardBooks";
+import { draftKey, dropDraft, isKept } from "./drafts";
 import { EditorBar, KeptDraft, SaveErrors } from "./EditorBar";
 import type { PostChanges } from "./postDifferences";
 import { editedBookKey, editQuery, putBook, staleBook } from "./rawDocument";
@@ -463,6 +464,9 @@ export function EditorTop<Base extends AnyBase>({
           </Link>
         }
         canDiscard={dirty && !busy}
+        discardNote={discardNote(
+          editor.parts.filter((part) => part.book !== null).length,
+        )}
         onDiscard={editor.discard}
         saveButton={editor.saveButton}
         canSave={dirty && !busy && canSave}
@@ -600,6 +604,7 @@ export function OpenEditor<
   draftsOf,
   keptDraft,
   restored,
+  alongWith,
   children,
 }: {
   param: string;
@@ -612,7 +617,13 @@ export function OpenEditor<
   read(fields: string, withDocument: boolean, signal?: AbortSignal): Promise<Base>;
   draftsOf(base: Base): Drafts;
   keptDraft(key: string): Stored | null;
-  restored(stored: Stored, now: Base): Promise<EditStart<Base, Drafts>>;
+  restored(
+    stored: Stored,
+    now: Base,
+    opened: Pick<OpenedEditor<unknown>, "keyOf" | "postFieldNames">,
+  ): Promise<EditStart<Base, Drafts>>;
+  /** the lorebooks a kept draft was made together with */
+  alongWith?(stored: Stored): readonly number[];
   children(opened: OpenedEditor<EditStart<Base, Drafts>>): ReactNode;
 }) {
   const valid = Number.isSafeInteger(id) && id > 0;
@@ -650,6 +661,7 @@ export function OpenEditor<
 
   if (open && offer) {
     const now = open.initial.base;
+    const along = (alongWith?.(offer) ?? []).map(open.keyOf).filter(isKept);
     return (
       <>
         <KeptDraft
@@ -658,12 +670,15 @@ export function OpenEditor<
           hiddenName={hiddenName}
           post={now.post}
           time={offer.time}
+          discardNote={discardNote(along.length)}
           onKeep={async () => {
-            setOpen({ ...open, initial: await restored(offer, now), kept: true });
+            setOpen({ ...open, initial: await restored(offer, now, open), kept: true });
             setOffer(null);
           }}
           onDiscard={() => {
-            dropDraft(open.keyOf(id));
+            for (const key of [open.keyOf(id), ...along]) {
+              dropDraft(key);
+            }
             setOffer(null);
           }}
         />

@@ -22,6 +22,7 @@ export function EditorBar({
   state,
   back,
   canDiscard,
+  discardNote,
   onDiscard,
   saveButton,
   canSave,
@@ -35,6 +36,8 @@ export function EditorBar({
   /** the link back to the post */
   back: ReactNode;
   canDiscard: boolean;
+  /** what else discarding takes */
+  discardNote?: string;
   /** once confirmed */
   onDiscard(): void;
   saveButton: Ref<HTMLButtonElement>;
@@ -61,10 +64,19 @@ export function EditorBar({
           variant="outline"
           className={BAR_BUTTON}
           disabled={!canDiscard}
-          onClick={() => window.confirm("Discard your changes?") && onDiscard()}
+          aria-describedby={discardNote ? "discard-note" : undefined}
+          onClick={() =>
+            window.confirm(["Discard your changes?", discardNote].join(" ").trim()) &&
+            onDiscard()
+          }
         >
           Discard changes
         </Button>
+        {discardNote ? (
+          <span id="discard-note" className="sr-only">
+            {discardNote}
+          </span>
+        ) : null}
         <Button
           ref={saveButton}
           type="button"
@@ -135,10 +147,13 @@ export function UndoNotice({
 /** When the unsaved changes are from, and whether to go on with them. */
 export function KeptChoice({
   time,
+  discardNote,
   onKeep,
   onDiscard,
 }: {
   time: number;
+  /** what else discarding takes */
+  discardNote?: string;
   onKeep(): Promise<void>;
   onDiscard(): void;
 }) {
@@ -163,12 +178,18 @@ export function KeptChoice({
           type="button"
           variant="outline"
           className={BAR_BUTTON}
+          aria-describedby={discardNote ? "discard-note" : undefined}
           disabled={keep.isPending}
           onClick={onDiscard}
         >
           Discard them
         </Button>
       </div>
+      {discardNote ? (
+        <p id="discard-note" className="text-muted-foreground text-xs">
+          {discardNote}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -180,6 +201,7 @@ export function KeptDraft({
   hiddenName,
   post,
   time,
+  discardNote,
   onKeep,
   onDiscard,
 }: {
@@ -189,6 +211,7 @@ export function KeptDraft({
   hiddenName: string;
   post: Post;
   time: number;
+  discardNote?: string;
   onKeep(): Promise<void>;
   onDiscard(): void;
 }) {
@@ -198,7 +221,12 @@ export function KeptDraft({
   return (
     <>
       <h1 className="pt-2 font-semibold text-base">{title}</h1>
-      <KeptChoice time={time} onKeep={onKeep} onDiscard={onDiscard} />
+      <KeptChoice
+        time={time}
+        discardNote={discardNote}
+        onKeep={onKeep}
+        onDiscard={onDiscard}
+      />
     </>
   );
 }

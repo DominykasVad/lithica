@@ -43,6 +43,8 @@ export function useTextView(): {
 
 const TextViewContext = createContext<TextView>("both");
 export const TextViewProvider = TextViewContext;
+/** How the texts around here are shown. */
+export const useShownView = () => useContext(TextViewContext);
 
 export function TextViewSwitch({
   view,
