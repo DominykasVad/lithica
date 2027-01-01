@@ -51,9 +51,13 @@ const CARDS: [string, RawCard][] = [
   ["V3", { spec: "chara_card_v3", spec_version: "3.0", data }],
 ];
 
-const baseOf = (card: RawCard, version = 7): Base => ({
+const baseOf = (
+  card: RawCard,
+  version = 7,
+  lorebooks: readonly number[] = [12, 90],
+): Base => ({
   post: POST,
-  document: { version, card },
+  document: { version, card, lorebooks },
 });
 
 const never = () => Promise.reject(new Error("no version is read"));
@@ -83,7 +87,10 @@ async function kept(
   if (!stored) {
     throw new Error("nothing kept");
   }
-  return restored(stored, now, readVersion);
+  return restored(stored, now, async (version) => {
+    const card = await readVersion(version);
+    return card && { card, lorebooks: [12, 90] };
+  });
 }
 
 describe.each(CARDS)("a draft of a %s card", (_spec, card) => {
@@ -161,6 +168,58 @@ it("stores what changed and not the card", () => {
   });
 });
 
+describe("the linked lorebooks", () => {
+  const base = baseOf(data);
+  const reordered = { ...draftsOf(base), lorebooks: [90, 12, 13] };
+
+  it("are stored as the whole list, and only when they changed", async () => {
+    expect(storedDraft(base, reordered, 1000).document).toEqual({
+      version: 7,
+      card: null,
+      lorebooks: [90, 12, 13],
+    });
+    const same = { ...draftsOf(base), lorebooks: [12, 90] };
+    expect(storedDraft(base, same, 1000).document).toBeNull();
+    const back = await kept(base, reordered);
+    expect(back.draft.lorebooks).toEqual([90, 12, 13]);
+    expect(sent(back.base, back.draft)).toBe("null");
+  });
+
+  it("are the newest card's when only its texts were edited", async () => {
+    const draft = edited(base, ({ texts }) => ({ texts: { ...texts, scenario: "s" } }));
+    const back = await kept(base, draft, baseOf(data, 9, [12]), async () => null);
+    expect(back.draft.lorebooks).toEqual([12]);
+  });
+
+  it("go back onto the version they were changed in", async () => {
+    const back = await kept(base, reordered, baseOf(data, 9, [12]), async () => data);
+    expect(back).toMatchObject({ behind: true, gone: false });
+    expect(back.base.document?.lorebooks).toEqual([12, 90]);
+    expect(back.draft.lorebooks).toEqual([90, 12, 13]);
+  });
+
+  it("have a draft of the card when only one of them was edited", () => {
+    expect(keepDraft(KEY, storedDraft(base, draftsOf(base), 1000, [12]))).toBe(true);
+    expect(keptDraft(KEY)).toMatchObject({ post: null, document: null, books: [12] });
+  });
+});
+
+it("opens a draft stored before the lorebooks were edited here", async () => {
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({
+      format: 1,
+      time: 1000,
+      post: null,
+      document: { version: 7, card: { texts: { scenario: "s" }, note: {}, other: [] } },
+    }),
+  );
+  const stored = keptDraft(KEY);
+  const back = stored && (await restored(stored, baseOf(data), never));
+  expect(back?.draft.card?.texts.scenario).toBe("s");
+  expect(back?.draft.lorebooks).toEqual([12, 90]);
+});
+
 it("gives every restored greeting a key of its own", async () => {
   const base = baseOf(data);
   const draft = edited(base, ({ greetings }) => ({
@@ -227,6 +286,8 @@ it("puts the post's edit back onto the post as it was read", async () => {
   const draft = {
     post: { ...draftsOf(base).post, safety: "unsafe" as const },
     card: null,
+    lorebooks: null,
+    books: new Map(),
   };
   const now = {
     post: { ...POST, version: 4, source: "theirs", tags: POST.tags?.slice(0, 1) },
@@ -283,6 +344,13 @@ describe("the storage", () => {
       JSON.stringify({
         ...draft,
         document: { version: 7, card: { texts: {}, note: {}, other: [["a", 1]] } },
+      }),
+    ],
+    [
+      "a list of lorebooks that is none",
+      JSON.stringify({
+        ...draft,
+        document: { version: 7, card: null, lorebooks: ["12"] },
       }),
     ],
     ["half a post", JSON.stringify({ ...draft, post: { version: 1, read: {} } })],

@@ -46,6 +46,7 @@ import {
   withAssetsOf,
 } from "./editing";
 import { readRaw, readRawVersion } from "./rawDocument";
+import { asList, type Json } from "./rawJson";
 import {
   OutsidePicturesProvider,
   TextEdit,
@@ -63,6 +64,12 @@ import {
   useEditSearch,
 } from "./useEditor";
 
+/** The card in the document's data, and the lorebooks it links. */
+const cardOf = (data: Json) => ({
+  card: data.card as RawCard,
+  lorebooks: asList(data.lorebooks) as number[],
+});
+
 /** The post and its card as they are now. */
 async function readBase(
   client: QueryClient,
@@ -76,7 +83,7 @@ async function readBase(
     post,
     document: document && {
       version: document.version,
-      card: document.data.card as RawCard,
+      ...cardOf(document.data),
     },
   };
 }
@@ -437,7 +444,7 @@ export function EditCard({ param, id }: { param: string; id: number }) {
       restored={(stored, now) =>
         restored(stored, now, async (number) => {
           const data = await readRawVersion(id, number);
-          return data && (data.card as RawCard);
+          return data && cardOf(data);
         })
       }
     >
