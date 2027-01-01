@@ -88,7 +88,7 @@ async function readBase(
 const changedBook = ({ document }: BookBase, { book }: BookDrafts) =>
   document && book ? editedBook(document.book, book) : null;
 
-const hostsOf = remembered((entry: EntryDraft) =>
+const linkedOf = remembered((entry: EntryDraft) =>
   imageHosts([entryFields(entry).content]),
 );
 
@@ -321,10 +321,14 @@ function Editor({
 
   const styled = mode === "styled";
   const rested = useRested(entries);
-  const hosts = useMemo(
-    () => (styled && rested ? [...new Set(rested.flatMap(hostsOf))].sort() : []),
-    [styled, rested],
-  );
+  const linked = useMemo(() => {
+    const all = styled && rested ? rested.map(linkedOf) : [];
+    return {
+      hosts: [...new Set(all.flatMap((one) => one.hosts))].sort(),
+      pictures: all.some((one) => one.pictures),
+      fonts: all.some((one) => one.fonts),
+    };
+  }, [styled, rested]);
 
   const tabs: EditorTab[] = [];
   if (entries) {
@@ -555,12 +559,12 @@ function Editor({
                       be edited one by one. They are kept as they are, under Other data.
                     </p>
                   ) : null}
-                  {hosts.length > 0 &&
+                  {linked.hosts.length > 0 &&
                   current?.id === "entries" &&
                   textView.view !== "write" ? (
                     <div className="border-border border-b py-2.5">
                       <ImagesBar
-                        hosts={hosts}
+                        linked={linked}
                         allowed={images}
                         onAllow={() => setImages(true)}
                         what="lorebook"

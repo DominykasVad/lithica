@@ -12,7 +12,7 @@ const NOTES =
   '<div class="sx-test-notes"><style>.sx-test-notes{color:red}</style><b>Made</b> with <img src="https://cdn.example/banner.png"></div>';
 
 /** Two card posts: 5 with styled notes and pictures, 6 with another picture. */
-function site() {
+function site(notes = NOTES, greeting = "Look: ![sea](https://img.example/sea.jpg)") {
   const card = (id: number, extra: Record<string, unknown>) => ({
     ...CARD,
     postId: id,
@@ -35,8 +35,8 @@ function site() {
     "GET /tag-categories": { body: CATEGORIES },
     "GET /modules/cards/post/5": {
       body: card(5, {
-        creatorNotes: NOTES,
-        alternateGreetings: ["Look: ![sea](https://img.example/sea.jpg)"],
+        creatorNotes: notes,
+        alternateGreetings: [greeting],
         lorebook: null,
       }),
     },
@@ -198,7 +198,7 @@ describe("styled card text", () => {
         role: "system" as const,
       },
     };
-    expect(imageHosts(cardTexts(texts), new Map())).toEqual([
+    expect(imageHosts(cardTexts(texts), new Map()).hosts).toEqual([
       "group.example",
       "note.example",
     ]);
@@ -245,6 +245,48 @@ describe("styled card text", () => {
       ]),
     );
   });
+
+  const FONT =
+    "<style>@font-face{font-family:F;src:url(https://font.example/f.woff2)}</style><b>Made</b>";
+
+  it("offers nothing for an imported stylesheet: the frame never loads one", async () => {
+    localStorage.setItem("sardonyx.cardText", "styled");
+    site(
+      "<style>@import url('https://fonts.googleapis.com/css2?family=Lora');</style><b>Made</b>",
+      "Hello.",
+    );
+    renderApp("/posts/5");
+    await waitFor(() => expect(frames()).toHaveLength(1));
+    expect(screen.queryByText(/from other sites/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Load / })).toBeNull();
+  });
+
+  it.each([
+    [
+      "Hello.",
+      "This card uses fonts from other sites. They are not loaded until you ask.",
+      "Load fonts from font.example",
+      "Fonts from font.example are shown for this card.",
+    ],
+    [
+      "![sea](https://img.example/sea.jpg)",
+      "This card shows pictures and fonts from other sites. They are not loaded until you ask.",
+      "Load images and fonts from img.example, font.example",
+      "Images and fonts from img.example, font.example are shown for this card.",
+    ],
+  ])(
+    "says when fonts are among what it loads: %s",
+    async (greeting, told, ask, shown) => {
+      localStorage.setItem("sardonyx.cardText", "styled");
+      site(FONT, greeting);
+      renderApp("/posts/5");
+      const user = userEvent.setup();
+      const button = await screen.findByRole("button", { name: ask });
+      expect(screen.getByText(told)).toBeInTheDocument();
+      await user.click(button);
+      expect(screen.getByText(shown)).toBeInTheDocument();
+    },
+  );
 
   it("does not change Readable or Source: no frame, no offer of pictures", async () => {
     for (const mode of ["readable", "source"]) {

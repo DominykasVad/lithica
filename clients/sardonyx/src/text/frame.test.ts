@@ -11,8 +11,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   frameImageMap,
   HEIGHT_MESSAGE,
+  hasLinkedImage,
   heightFrom,
   imageHosts,
+  linkedImageCount,
   MAX_HEIGHT,
   MIN_HEIGHT,
   needsFrame,
@@ -372,7 +374,7 @@ describe("the image hosts of a card", () => {
         `<table background="//h.example/t.png">`,
         // not loaded by the frame: not https, or not of another site
         `<img src="http://i.example/x.png"><img src="/data/x.png"><img src="data:image/png;base64,AA">`,
-      ]),
+      ]).hosts,
     ).toEqual([
       "a.example",
       "b.example",
@@ -386,7 +388,11 @@ describe("the image hosts of a card", () => {
   });
 
   it("are none for text without pictures", () => {
-    expect(imageHosts(["Just *words*, and a [link](https://x.example)."])).toEqual([]);
+    expect(imageHosts(["Just *words*, and a [link](https://x.example)."])).toEqual({
+      hosts: [],
+      pictures: false,
+      fonts: false,
+    });
   });
 
   it("leaves out URLs present in the card's archived map", () => {
@@ -403,10 +409,113 @@ describe("the image hosts of a card", () => {
           "![second on a](https://a.example/other.png)",
         ],
         archived,
-      ),
+      ).hosts,
     ).toEqual(["c.example", "a.example"]);
 
-    expect(imageHosts(['<img src="https://a.example/1.png">'], archived)).toEqual([]);
+    expect(imageHosts(['<img src="https://a.example/1.png">'], archived).hosts).toEqual(
+      [],
+    );
+  });
+});
+
+describe("stylesheets and fonts in a card", () => {
+  // the same cases as the server's test_card_image_links.py
+  const imported =
+    "https://fonts.googleapis.com/css2?family=Lora:wght@400;700&display=swap";
+  const font = "https://font.example/f";
+  const picture = "https://pic.example/p";
+  const both = ["pic.example", "font.example"];
+
+  it.each([
+    [`@import url('${imported}');`, false],
+    [`@import url("${imported}");`, false],
+    [`@import url(${imported});`, false],
+    [`@IMPORT URL( '${imported}' ) ;`, false],
+    [`@import url('${imported}') layer(base) supports(display: grid) screen;`, false],
+    [`@import/* a; */\n /* b */url('${imported}');`, false],
+    [`@import "${imported}";`, false],
+    [`/* @import url('${imported}'); */`, false],
+    ["/* @import */", false],
+    ["/* @font-face { */", false],
+    [
+      `@font-face { src: url(${font}), url('${font}2') format('woff'), url("${font}3"); }`,
+      true,
+    ],
+    [`@FONT-FACE/* { */{ font-family: '}'; src: url(${font}) }`, true],
+    // broken: a browser drops the rule and goes on after it
+    ["@import;", false],
+    [`@import url('${imported}' ;`, false],
+    [`@import url(it's${imported});`, false],
+    [`@import url(${imported}) p { color: red }`, false],
+    [`@import "${imported}\n;`, false],
+    ["@font-face;", false],
+    [`@font-face { a { src: url(${font}) } src: url(${font}) }`, true],
+  ])("are no pictures, and hide none around them: %s", (rule, fonts) => {
+    const text =
+      `<style>a { background: url(${picture}1) }\n${rule}` +
+      ` b { background: url('${picture}2') } ${rule}` +
+      ` c { background: url("${picture}3") }</style>`;
+    expect(linkedImageCount(text)).toBe(3);
+    expect(hasLinkedImage([text])).toBe(true);
+    expect(imageHosts([text])).toEqual({
+      hosts: fonts ? both : ["pic.example"],
+      pictures: true,
+      fonts,
+    });
+    const alone = `<style>${rule}</style>`;
+    expect(linkedImageCount(alone)).toBe(0);
+    expect(hasLinkedImage([alone])).toBe(false);
+    expect(imageHosts([alone])).toEqual({
+      hosts: fonts ? ["font.example"] : [],
+      pictures: false,
+      fonts,
+    });
+  });
+
+  it.each([`@import url(${imported})`, `@font-face { src: url(${font});`])(
+    "end with their style when unclosed: %s",
+    (rule) => {
+      const text =
+        `<style>${rule} </style><style>a { background: url(${picture}1) }</style>` +
+        `<p style="${rule}"></p><p style="background: url(${picture}2)">` +
+        `![a](${picture}3)`;
+      expect(linkedImageCount(text)).toBe(3);
+    },
+  );
+
+  it("leave similar names and style attributes their pictures", () => {
+    const text =
+      `<style>@import-x { a: url(${picture}1) } @font-face-x { a: url(${picture}2) }</style>` +
+      `<p style="@import url(${imported}); background: url('${picture}3')">`;
+    expect(linkedImageCount(text)).toBe(3);
+    expect(imageHosts([text]).hosts).toEqual(["pic.example"]);
+  });
+
+  it.each([
+    "<style",
+    "<style>",
+    "style=",
+    "style='",
+    "@import ",
+    "@import url(",
+    '@import url("',
+    "@import/*",
+    "@import/**/",
+    "@import url(a) {",
+    "@font-face{",
+    "@font-face{}",
+    "@font-face{src:url(a),",
+    '\\"',
+    "\\'",
+    "{",
+    ";",
+  ])("take linear time in long hostile text: %s", (part) => {
+    const many = part.repeat(Math.ceil(500_000 / part.length));
+    for (const prefix of ["", "url(", '@import "', "@font-face{'", "/*"]) {
+      const start = performance.now();
+      expect(hasLinkedImage([`<style>${prefix}${many} url(`])).toBe(false);
+      expect(performance.now() - start).toBeLessThan(2_000);
+    }
   });
 });
 

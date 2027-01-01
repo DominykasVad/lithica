@@ -1,7 +1,7 @@
 /**
  * Styled card text (5.4b): the card's HTML and CSS as written, shown in a
  * sandboxed frame (public/frame/card-text.html) and never in the app's
- * page. Here: what goes into the frame, which image hosts a card names,
+ * page. Here: what goes into the frame, which outside hosts a card names,
  * and the one message the page takes from the frame.
  */
 import Markdown from "react-markdown";
@@ -81,6 +81,65 @@ const SOURCES = [
 ];
 const SRCSET = /\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
+// where CSS is: a <style> element's content, a style attribute's value
+const CSS =
+  /(<style(?=[\s/>])[^<>]*>)([\s\S]*?)(?=<\/style(?=[\s/>])|$)|(\bstyle\s*=\s*["'])((?<=")[^"]*|(?<=')[^']*)/gi;
+// as the server reads CSS (image_links.py): url() as an address, a malformed
+// url(), a comment, strings (they end with their line), an escape, then what
+// begins and ends an at-rule. No part may take more than linear time.
+const CSS_TOKEN = new RegExp(
+  [
+    /(?<![\w-])url\(\s*(?:"([^"\n]*)"\s*|'([^'\n]*)'\s*|([^\s"'()]+)\s*)\)/,
+    /(?<![\w-])url\(\s*(?!["'\s])[^)\\]*(?:\\[\s\S][^)\\]*)*\)?/,
+    /\/\*[\s\S]*?(?:\*\/|$)/,
+    /"[^"\\\n\r\f]*(?:\\[\s\S][^"\\\n\r\f]*)*"?/,
+    /'[^'\\\n\r\f]*(?:\\[\s\S][^'\\\n\r\f]*)*'?/,
+    /\\[^\w\s]/,
+    /@(?:import|font-face)(?![\w-])/,
+    /[{};]/,
+  ]
+    .map((part) => part.source)
+    .join("|"),
+  "gi",
+);
+
+/**
+ * CSS without its comments and its `@import` and `@font-face` rules, each
+ * as far as a browser reads it. The font files go to `fonts`.
+ */
+function picturesCss(css: string, fonts: string[]): string {
+  let kept = "";
+  let from = 0;
+  let rule: string | null = null;
+  let depth = 0;
+  for (const match of css.matchAll(CSS_TOKEN)) {
+    const token = match[0];
+    const end = match.index + token.length;
+    if (rule === null) {
+      if (token.startsWith("@") || token.startsWith("/*")) {
+        kept += `${css.slice(from, match.index)} `;
+        from = end;
+        rule = token.startsWith("@") ? token.toLowerCase() : null;
+        depth = 0;
+      }
+      continue;
+    }
+    const url = match[1] ?? match[2] ?? match[3];
+    if (url && rule === "@font-face") {
+      fonts.push(url);
+    } else if (token === "{") {
+      depth += 1;
+    } else if (token === "}") {
+      depth -= 1;
+    }
+    if ((token === "}" && depth <= 0) || (token === ";" && depth === 0)) {
+      rule = null;
+      from = end;
+    }
+  }
+  return rule === null ? kept + css.slice(from) : kept;
+}
+
 function hostOf(url: string): string | null {
   try {
     // a protocol-relative URL as https, the only way it could load
@@ -92,25 +151,46 @@ function hostOf(url: string): string | null {
   }
 }
 
-function* imageUrls(texts: readonly string[]): Generator<string> {
-  for (const text of texts) {
-    if (!text || !/(src|url\(|background|!\[)/i.test(text)) {
+interface LinkedUrl {
+  url: string;
+  font: boolean;
+}
+
+/** The pictures and font files the texts name; an imported stylesheet is neither. */
+function* linkedUrls(texts: readonly string[]): Generator<LinkedUrl> {
+  for (const source of texts) {
+    if (!source || !/(src|url\(|background|!\[)/i.test(source)) {
       continue;
     }
+    const fonts: string[] = [];
+    const text = source.replace(
+      CSS,
+      (_, tag?: string, css?: string, attribute?: string, value?: string) =>
+        tag !== undefined
+          ? tag + picturesCss(css ?? "", fonts)
+          : // a style attribute holds no rules: no font loads from one
+            attribute + picturesCss(value ?? "", []),
+    );
     for (const pattern of SOURCES) {
       for (const match of text.matchAll(pattern)) {
-        const trimmed = (match[1] ?? match[2] ?? match[3])?.trim();
-        if (trimmed) {
-          yield trimmed;
+        const url = (match[1] ?? match[2] ?? match[3])?.trim();
+        if (url) {
+          yield { url, font: false };
         }
       }
     }
     for (const match of text.matchAll(SRCSET)) {
       for (const candidate of (match[1] ?? match[2] ?? "").split(",")) {
-        const trimmed = candidate.trim().split(/\s+/)[0];
-        if (trimmed) {
-          yield trimmed;
+        const url = candidate.trim().split(/\s+/)[0];
+        if (url) {
+          yield { url, font: false };
         }
+      }
+    }
+    for (const font of fonts) {
+      const url = font.trim();
+      if (url) {
+        yield { url, font: true };
       }
     }
   }
@@ -128,6 +208,13 @@ function isHttpUrl(url: string): boolean {
   }
 }
 
+/** Hosts the frame would load from, and what it would load there. */
+export interface LinkedHosts {
+  hosts: readonly string[];
+  pictures: boolean;
+  fonts: boolean;
+}
+
 /**
  * The hosts of the pictures and fonts a card's text names, read from the
  * text (nothing is fetched), in their first order. Only https ones: the
@@ -136,18 +223,22 @@ function isHttpUrl(url: string): boolean {
 export function imageHosts(
   texts: readonly string[],
   archived?: ReadonlyMap<string, string>,
-): string[] {
+): LinkedHosts {
   const hosts = new Set<string>();
-  for (const trimmed of imageUrls(texts)) {
-    if (archived && (archived.has(trimmed) || archived.has(decodeEntities(trimmed)))) {
+  let pictures = false;
+  let fonts = false;
+  for (const { url, font } of linkedUrls(texts)) {
+    if (archived && (archived.has(url) || archived.has(decodeEntities(url)))) {
       continue;
     }
-    const host = hostOf(trimmed);
+    const host = hostOf(url);
     if (host) {
       hosts.add(host);
+      pictures ||= !font;
+      fonts ||= font;
     }
   }
-  return [...hosts];
+  return { hosts: [...hosts], pictures, fonts };
 }
 
 /**
@@ -163,8 +254,8 @@ export function hasLinkedImage(
       return true;
     }
   }
-  for (const url of imageUrls(texts)) {
-    if (isHttpUrl(url)) {
+  for (const { url, font } of linkedUrls(texts)) {
+    if (!font && isHttpUrl(url)) {
       return true;
     }
   }
@@ -174,8 +265,8 @@ export function hasLinkedImage(
 /** How many different http(s) pictures a text names. */
 export function linkedImageCount(text: string): number {
   const urls = new Set<string>();
-  for (const url of imageUrls([text])) {
-    if (isHttpUrl(url)) {
+  for (const { url, font } of linkedUrls([text])) {
+    if (!font && isHttpUrl(url)) {
       urls.add(decodeEntities(url));
     }
   }
