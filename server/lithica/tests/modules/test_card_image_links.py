@@ -163,3 +163,109 @@ def test_character_note_is_the_only_text_read_in_extensions(spec: str) -> None:
 def test_malformed_character_note_has_no_links(extensions: object) -> None:
     data = {"spec": card.KIND_V3, "card": cards.v3_card(extensions=extensions)}
     assert image_links.collect(data) == ([], [], 0)
+
+
+IMPORTED = "https://fonts.googleapis.com/css2?family=Lora:wght@400;700&display=swap"
+FONT = "https://images.test/font"
+PICTURE = "https://images.test/picture"
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        f"@import url('{IMPORTED}');",
+        f'@import url("{IMPORTED}");',
+        f"@import url({IMPORTED});",
+        f"@IMPORT URL( '{IMPORTED}' ) ;",
+        f"@import url('{IMPORTED}') layer(base) supports(display: grid) screen;",
+        f"@import/* a; */\n /* b */url('{IMPORTED}');",
+        f'@import "{IMPORTED}";',
+        f"/* @import url('{IMPORTED}'); */",
+        "/* @import */",
+        "/* @font-face { */",
+        f"@font-face {{ src: url({FONT}), url('{FONT}2') format('woff'), "
+        f'url("{FONT}3"); }}',
+        f"@FONT-FACE/* {{ */{{ font-family: '}}'; src: url({FONT}) }}",
+        # broken: a browser drops the rule and goes on after it
+        "@import;",
+        f"@import url('{IMPORTED}' ;",
+        f"@import url(it's{IMPORTED});",
+        f"@import url({IMPORTED}) p {{ color: red }}",
+        f'@import "{IMPORTED}\n;',
+        "@font-face;",
+        f"@font-face {{ a {{ src: url({FONT}) }} src: url({FONT}) }}",
+    ],
+)
+def test_imports_and_fonts_are_not_pictures(rule: str) -> None:
+    def styled(url: str) -> str:
+        return (
+            f"<style>a {{ background: url({url}1) }}\n{rule}"
+            f" b {{ background: url('{url}2') }} {rule}"
+            f' c {{ background: url("{url}3") }}</style>'
+        )
+
+    data = {"spec": card.KIND_V1, "card": {"description": styled(PICTURE)}}
+    urls = [f"{PICTURE}{i}" for i in (1, 2, 3)]
+    assert image_links.collect(data) == (urls, [], 0)
+    archived = {url: 7 for url in (*urls, IMPORTED, FONT, FONT + "2", FONT + "3")}
+    assert image_links.replace(data, archived) == 3
+    expected = styled(PICTURE)
+    for url in urls:
+        expected = expected.replace(url, "lithica:post/7")
+    assert data["card"]["description"] == expected
+
+
+@pytest.mark.parametrize(
+    "rule", [f"@import url({IMPORTED})", f"@font-face {{ src: url({FONT});"]
+)
+def test_an_unclosed_rule_ends_with_its_style(rule: str) -> None:
+    text = (
+        f"<style>{rule} </style><style>a {{ background: url({PICTURE}1) }}</style>"
+        f'<p style="{rule}"></p><p style="background: url({PICTURE}2)">'
+        f"![a]({PICTURE}3)"
+    )
+    assert [link.url for link in image_links.in_text(text)] == [
+        f"{PICTURE}{i}" for i in (1, 2, 3)
+    ]
+
+
+def test_similar_names_and_style_attributes_keep_their_pictures() -> None:
+    text = (
+        f"<style>@import-x {{ a: url({PICTURE}1) }}"
+        f" @font-face-x {{ a: url({PICTURE}2) }}</style>"
+        f"<p style=\"@import url({IMPORTED}); background: url('{PICTURE}3')\">"
+    )
+    assert [link.url for link in image_links.in_text(text)] == [
+        f"{PICTURE}{i}" for i in (1, 2, 3)
+    ]
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        "@import ",
+        "@import url(",
+        '@import url("',
+        "@import/*",
+        "@import/**/",
+        "@import url(a) {",
+        "@import;",
+        "@font-face{",
+        "@font-face{}",
+        "@font-face{src:url(a),",
+        "url( ",
+        " ",
+        '\\"',
+        "\\'",
+        "*",
+        "{",
+        ";",
+    ],
+)
+@pytest.mark.parametrize("prefix", ["", "url(", '@import "', "@font-face{'", "/*"])
+def test_long_hostile_css_is_bounded(prefix: str, part: str) -> None:
+    size = 2 * 1024 * 1024
+    text = "<style>" + prefix + (part * (size // len(part)))
+    start = monotonic()
+    assert list(image_links.in_text(text)) == []
+    assert monotonic() - start < 8
