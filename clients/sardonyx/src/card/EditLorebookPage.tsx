@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
@@ -36,7 +36,7 @@ import {
   isEntry,
   isLeftEmpty,
 } from "./bookEditing";
-import { EditEntries, hostsOf } from "./EditEntries";
+import { EditEntries, hostsOf, type OpenEntry } from "./EditEntries";
 import { OtherSection } from "./EditOther";
 import { UndoNotice } from "./EditorBar";
 import { ShortField, SwitchField } from "./EntryForm";
@@ -52,6 +52,7 @@ import {
   EditorTop,
   OpenEditor,
   type OpenedEditor,
+  sameState,
   useEditor,
   useEditSearch,
 } from "./useEditor";
@@ -124,9 +125,11 @@ function Editor({
   const { id, fields, postFieldNames, canCreateTags } = opened;
   const client = useQueryClient();
   const navigate = useNavigate();
+  const fromCard = useLocation({ select: (one) => one.state.fromCard });
   const editor = useEditor({
     opened,
     back: placeInBook(search),
+    fromCard,
     read: (signal) =>
       readBook(
         client,
@@ -152,6 +155,13 @@ function Editor({
     ],
   });
   const { base, draft, setDraft, changed, busy } = editor;
+  // the entry the card editor asked for
+  const [first] = useState((): OpenEntry | null => {
+    const key = draft.book?.entries?.[fromCard?.entry ?? -1]?.key;
+    return key === undefined
+      ? null
+      : { key, arrival: fromCard?.problem ? "problem" : "opened" };
+  });
   const book = base.document?.book ?? null;
   const [images, setImages] = useState(false);
   const [mode] = useTextMode();
@@ -169,6 +179,7 @@ function Editor({
         to: "/posts/$id/edit",
         params: { id: String(id) },
         search: { ...search, ...part },
+        state: sameState,
         replace: true,
         resetScroll: false,
       }),
@@ -185,7 +196,13 @@ function Editor({
   );
 
   const { entries, open, setOpen, actions, add, canUndo, undo, undoButton } =
-    useEntryEditing({ base, draft, setDraft, clearFilter: entryFilter.clear });
+    useEntryEditing({
+      base,
+      draft,
+      setDraft,
+      clearFilter: entryFilter.clear,
+      opened: first,
+    });
 
   const problem = useMemo(
     () => (book && draft.book && changed ? bookProblem(book, draft.book) : null),
@@ -200,6 +217,7 @@ function Editor({
         to: "/posts/$id/edit",
         params: { id: String(id) },
         search: { ...search, tab: "entries" },
+        state: sameState,
         replace: true,
         resetScroll: false,
       });
@@ -476,6 +494,7 @@ function Editor({
 export function EditLorebook({ param, id }: { param: string; id: number }) {
   const client = useQueryClient();
   const search = useEditSearch();
+  const fromCard = useLocation({ select: (one) => one.state.fromCard });
   return (
     <OpenEditor
       param={param}
@@ -484,13 +503,17 @@ export function EditLorebook({ param, id }: { param: string; id: number }) {
       nameOf={(post) => (post.lorebook ? (post.lorebook.name ?? null) : undefined)}
       hiddenName={NSFW_LOREBOOK_NAME}
       back={placeInBook(search)}
+      fromCard={fromCard}
+      goOn={fromCard !== undefined}
       read={(fields, withBook, signal) =>
         readBook(client, id, fields, withBook, signal)
       }
       draftsOf={bookDraftsOf}
       keptDraft={keptBookDraft}
       restored={(stored, now) =>
-        restoredBookDraft(stored, now, (number) => readBookVersion(id, number))
+        stored
+          ? restoredBookDraft(stored, now, (number) => readBookVersion(id, number))
+          : null
       }
     >
       {(opened) => <Editor opened={opened} search={search} />}

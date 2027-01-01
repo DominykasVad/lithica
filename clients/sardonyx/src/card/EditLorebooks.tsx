@@ -27,6 +27,7 @@ function BookRow({
   onFocused,
   onOpen,
   onMove,
+  onSettings,
   onUnlink,
   children,
 }: {
@@ -42,6 +43,7 @@ function BookRow({
   onFocused(): void;
   onOpen(): void;
   onMove(by: -1 | 1): void;
+  onSettings(): void;
   onUnlink(): void;
   /** the open book */
   children: ReactNode;
@@ -111,6 +113,11 @@ function BookRow({
           >
             Move down
           </Button>
+          {unseen ? null : (
+            <Button {...BUTTON} aria-describedby={id} onClick={onSettings}>
+              All settings…
+            </Button>
+          )}
           <Button {...BUTTON} aria-describedby={id} onClick={onUnlink}>
             Unlink
           </Button>
@@ -135,6 +142,7 @@ export function EditLorebooks({
   focused,
   onFocused,
   onMove,
+  onSettings,
   onUnlink,
   onLink,
   children,
@@ -149,6 +157,8 @@ export function EditLorebooks({
   focused: number | null;
   onFocused(): void;
   onMove(id: number, by: -1 | 1): void;
+  /** to the lorebook editor */
+  onSettings(id: number): void;
   onUnlink(id: number): void;
   onLink(id: number): void;
   /** the book that is open */
@@ -182,6 +192,7 @@ export function EditLorebooks({
                   onFocused={onFocused}
                   onOpen={() => onOpen(open === id ? null : id)}
                   onMove={(by) => onMove(id, by)}
+                  onSettings={() => onSettings(id)}
                   onUnlink={() => onUnlink(id)}
                 >
                   {open === id ? children(id) : null}

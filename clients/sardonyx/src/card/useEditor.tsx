@@ -4,6 +4,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  type HistoryState,
   Link,
   Navigate,
   useBlocker,
@@ -11,9 +12,11 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  type ComponentProps,
   type ReactNode,
   type RefObject,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -36,7 +39,7 @@ import {
 } from "@/post/edit";
 import { isConflict } from "@/post/PostActions";
 import { type Post, postFields } from "@/post/queries";
-import type { EditSearch } from "@/post/search";
+import type { EditSearch, FromCard } from "@/post/search";
 import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
 import type { BookBase } from "./bookDrafts";
 import { ConflictDialog } from "./ConflictDialog";
@@ -67,6 +70,42 @@ export interface EditStart<Base, Drafts> {
   behind: boolean;
   /** the version the document was edited in is gone: the base is the newest one */
   gone: boolean;
+}
+
+/** For a navigation that stays in the editor: what its history entry says stays too. */
+export const sameState = ({ fromCard, goOn }: HistoryState): HistoryState => ({
+  fromCard,
+  goOn,
+});
+
+/** The link out of an editor: to the post's page, or to the card editor it came from. */
+function BackLink({
+  id,
+  what,
+  search,
+  fromCard,
+  ...link
+}: {
+  id: string;
+  what: "card" | "lorebook";
+  search: EditSearch;
+  fromCard: FromCard | undefined;
+} & Omit<ComponentProps<"a">, "id">) {
+  return fromCard ? (
+    <Link
+      to="/posts/$id/edit"
+      params={{ id: String(fromCard.id) }}
+      search={fromCard.search}
+      state={{ goOn: { book: Number(id) } }}
+      {...link}
+    >
+      Back to card
+    </Link>
+  ) : (
+    <Link to="/posts/$id" params={{ id }} search={search} {...link}>
+      Back to {what}
+    </Link>
+  );
 }
 
 /** What an editor is opened with. */
@@ -107,6 +146,7 @@ export function useEditor<
 >({
   opened: { id, initial, kept, keyOf, fields, postFieldNames },
   back,
+  fromCard,
   read,
   draftsOf,
   storedDraft,
@@ -119,6 +159,8 @@ export function useEditor<
   opened: OpenedEditor<EditStart<Base, Drafts>>;
   /** the search of the post's page, to go back to */
   back: EditSearch;
+  /** the card editor to go back to instead */
+  fromCard?: FromCard;
   read(signal?: AbortSignal): Promise<Base>;
   draftsOf(base: Base): Drafts;
   /** the same function each time, as `changedOf` */
@@ -291,6 +333,19 @@ export function useEditor<
           // the page says what was saved at its top; a list in it would
           // take over how far down the editor was
           window.scrollTo({ top: 0 });
+          if (fromCard) {
+            navigate({
+              to: "/posts/$id/edit",
+              params: { id: String(fromCard.id) },
+              search: fromCard.search,
+              replace: true,
+              ignoreBlocker: true,
+              state: {
+                goOn: { book: id, saved: `Lorebook ${saved.replace(/^S/, "s")}` },
+              },
+            });
+            return;
+          }
           navigate({
             to: "/posts/$id",
             params: { id: String(id) },
@@ -342,6 +397,7 @@ export function useEditor<
   return {
     id,
     back,
+    fromCard,
     base,
     draft,
     setDraft,
@@ -406,6 +462,7 @@ export function EditorTop<Base extends AnyBase>({
     ReturnType<typeof useEditor<Base, { post: Draft }, object>>,
     | "id"
     | "back"
+    | "fromCard"
     | "read"
     | "gone"
     | "dirty"
@@ -459,9 +516,12 @@ export function EditorTop<Base extends AnyBase>({
         title={title}
         state={dirty ? editor.state : null}
         back={
-          <Link to="/posts/$id" params={{ id: String(id) }} search={editor.back}>
-            Back to {what}
-          </Link>
+          <BackLink
+            id={String(id)}
+            what={what}
+            search={editor.back}
+            fromCard={editor.fromCard}
+          />
         }
         canDiscard={dirty && !busy}
         discardNote={discardNote(
@@ -555,6 +615,7 @@ export function EditorTabs({
           to: "/posts/$id/edit",
           params: { id: String(id) },
           search: { ...search, tab },
+          state: sameState,
           replace: true,
           resetScroll: false,
         })
@@ -588,6 +649,19 @@ export function EditorTabs({
   );
 }
 
+/** Reads the kept drafts, once, before the editor is drawn. */
+function GoOnWith({ read, onDone }: { read(): Promise<void>; onDone(): void }) {
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it comes up
+  useEffect(() => {
+    if (!started.current) {
+      started.current = true;
+      read().then(onDone, onDone);
+    }
+  }, []);
+  return <p className="text-muted-foreground">Reading your changes…</p>;
+}
+
 /** The editor once its document is read and a kept draft was offered, or why there is none. */
 export function OpenEditor<
   Base extends AnyBase,
@@ -600,6 +674,8 @@ export function OpenEditor<
   nameOf,
   hiddenName,
   back,
+  fromCard,
+  goOn = false,
   read,
   draftsOf,
   keptDraft,
@@ -614,14 +690,18 @@ export function OpenEditor<
   nameOf(post: Post): string | null | undefined;
   hiddenName: string;
   back: EditSearch;
+  fromCard?: FromCard;
+  /** come from, or back from, the other editor: a kept draft is opened without asking */
+  goOn?: boolean;
   read(fields: string, withDocument: boolean, signal?: AbortSignal): Promise<Base>;
   draftsOf(base: Base): Drafts;
   keptDraft(key: string): Stored | null;
+  /** `stored` is null only to go on without a draft; null when there is nothing then */
   restored(
-    stored: Stored,
+    stored: Stored | null,
     now: Base,
     opened: Pick<OpenedEditor<unknown>, "keyOf" | "postFieldNames">,
-  ): Promise<EditStart<Base, Drafts>>;
+  ): Promise<EditStart<Base, Drafts>> | null;
   /** the lorebooks a kept draft was made together with */
   alongWith?(stored: Stored): readonly number[];
   children(opened: OpenedEditor<EditStart<Base, Drafts>>): ReactNode;
@@ -639,6 +719,8 @@ export function OpenEditor<
   const [open, setOpen] = useState<OpenedEditor<EditStart<Base, Drafts>> | null>(null);
   // the draft kept from before, until it is chosen or discarded
   const [offer, setOffer] = useState<Stored | null>(null);
+  // going on without asking: until the drafts are read
+  const [going, setGoing] = useState(goOn);
   const { user } = useAuth();
   const base = useQuery({
     ...editQuery([what, id, names, canEditDocument], (signal) =>
@@ -649,16 +731,26 @@ export function OpenEditor<
   useDocumentTitle(valid ? `Edit post ${id}` : null);
 
   const backLink = (
-    <Link
-      to="/posts/$id"
-      params={{ id: param }}
+    <BackLink
+      id={param}
+      what={what}
       search={back}
+      fromCard={fromCard}
       className="inline-flex min-h-10 items-center self-start text-link underline-offset-4 hover:underline md:min-h-0"
-    >
-      Back to {what}
-    </Link>
+    />
   );
 
+  const keepOffer = async (from: NonNullable<typeof open>) => {
+    const initial = await restored(offer, from.initial.base, from);
+    if (initial) {
+      setOpen({ ...from, initial, kept: true });
+    }
+    setOffer(null);
+  };
+  if (open && going) {
+    // what can't be read now is asked about, as a draft is otherwise
+    return <GoOnWith read={() => keepOffer(open)} onDone={() => setGoing(false)} />;
+  }
   if (open && offer) {
     const now = open.initial.base;
     const along = (alongWith?.(offer) ?? []).map(open.keyOf).filter(isKept);
@@ -671,10 +763,7 @@ export function OpenEditor<
           post={now.post}
           time={offer.time}
           discardNote={discardNote(along.length)}
-          onKeep={async () => {
-            setOpen({ ...open, initial: await restored(offer, now, open), kept: true });
-            setOffer(null);
-          }}
+          onKeep={() => keepOffer(open)}
           onDiscard={() => {
             for (const key of [open.keyOf(id), ...along]) {
               dropDraft(key);

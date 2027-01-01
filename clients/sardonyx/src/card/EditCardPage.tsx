@@ -1,5 +1,5 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { asApiError, unwrap } from "@/api/errors";
@@ -197,9 +197,11 @@ interface Unlinking {
 function BookProblemText({
   problem,
   label,
+  onShow,
 }: {
   problem: ProblemOfBook;
   label: string;
+  onShow(): void;
 }) {
   const entry = !problem.entry
     ? ""
@@ -207,9 +209,18 @@ function BookProblemText({
       ? ", an entry"
       : `, “${problem.entry.title}”`;
   return (
-    <span className="wrap-anywhere min-w-0">
-      {label.slice(0, 1).toUpperCase() + label.slice(1)}
-      {entry}: {problem.text}
+    <span className="flex flex-wrap items-center gap-x-2">
+      <span className="wrap-anywhere min-w-0">
+        {label.slice(0, 1).toUpperCase() + label.slice(1)}
+        {entry}: {problem.text}
+      </span>
+      <button
+        type="button"
+        onClick={onShow}
+        className="min-h-10 cursor-pointer px-1 text-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-0"
+      >
+        Show
+      </button>
     </span>
   );
 }
@@ -223,6 +234,7 @@ function Editor({
 }) {
   const { id, kept, fields, postFieldNames, canCreateTags, keyOf } = opened;
   const client = useQueryClient();
+  const navigate = useNavigate();
   // the draft's own list, known here before the editor has it
   const [ids, setIds] = useState(opened.initial.draft.lorebooks);
   const linked = useLinkedBooks(ids ?? []);
@@ -284,7 +296,8 @@ function Editor({
   if (draft.lorebooks !== ids) {
     setIds(draft.lorebooks);
   }
-  const [openBook, setOpenBook] = useState<number | null>(null);
+  const goOn = useLocation({ select: (one) => one.state.goOn });
+  const [openBook, setOpenBook] = useState(goOn?.book ?? null);
   const [focusedBook, setFocusedBook] = useState<number | null>(null);
   // an unlinked lorebook can come back until something else is changed
   const [unlinking, setUnlinking] = useState<Unlinking | null>(null);
@@ -304,7 +317,17 @@ function Editor({
   const problem =
     ofCard ??
     (ofBook ? (
-      <BookProblemText problem={ofBook} label={linked.label(ofBook.book)} />
+      <BookProblemText
+        problem={ofBook}
+        label={linked.label(ofBook.book)}
+        onShow={() =>
+          openSettings(ofBook.book, {
+            tab: ofBook.tab,
+            entry: ofBook.index,
+            problem: true,
+          })
+        }
+      />
     ) : null);
   const v3 =
     raw && draft.card
@@ -321,6 +344,53 @@ function Editor({
       ),
     [setDraft],
   );
+  // what the lorebook editor saved: said once, a reload doesn't say it again
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => {
+    if (goOn?.saved) {
+      setSaved(goOn.saved);
+      navigate({
+        to: "/posts/$id/edit",
+        params: { id: String(id) },
+        search,
+        state: { goOn: { book: goOn.book } },
+        replace: true,
+        resetScroll: false,
+      });
+    }
+  }, [goOn, navigate, id, search]);
+
+  // the browser doesn't take the drafts the lorebook editor would open
+  const [refused, setRefused] = useState(false);
+  /** The lorebook editor, on what is typed here; this history entry goes on with it. */
+  const openSettings = async (
+    book: number,
+    {
+      tab = "entries",
+      ...entry
+    }: { tab?: string; entry?: number; problem?: boolean } = {},
+  ) => {
+    if (!editor.store()) {
+      setRefused(true);
+      return;
+    }
+    const back = { ...search, tab: "lorebooks" };
+    await navigate({
+      to: "/posts/$id/edit",
+      params: { id: String(id) },
+      search: back,
+      state: { goOn: { book } },
+      replace: true,
+      resetScroll: false,
+    });
+    navigate({
+      to: "/posts/$id/edit",
+      params: { id: String(book) },
+      search: { tab },
+      state: { fromCard: { id, search: back, ...entry } },
+    });
+  };
+
   const focusDone = useCallback(() => setFocusedBook(null), []);
   const setText = (field: TextField, value: string) =>
     setCard(({ texts }) => ({ texts: { ...texts, [field]: value } }));
@@ -451,6 +521,7 @@ function Editor({
             focused={focusedBook}
             onFocused={focusDone}
             onMove={(book, by) => setDraft((now) => moveBook(now, book, by))}
+            onSettings={(book) => openSettings(book)}
             onUnlink={(book) => {
               // what was typed in it stays, as its own draft
               editor.store();
@@ -476,6 +547,7 @@ function Editor({
                 setDraft={setDraft}
                 busy={busy}
                 notices={notices}
+                onSettings={(entry) => openSettings(book, { entry })}
               />
             )}
           </EditLorebooks>
@@ -533,6 +605,17 @@ function Editor({
       >
         {hidden ? null : (
           <>
+            {saved ? (
+              <p role="status" className="w-full text-xs">
+                {saved}
+              </p>
+            ) : null}
+            {refused && editor.state === "refused" ? (
+              <p role="alert" className="w-full text-destructive text-xs">
+                This browser can&rsquo;t keep your changes, so the lorebook editor
+                can&rsquo;t go on with them. Save them first.
+              </p>
+            ) : null}
             {unlinked ? (
               <UndoNotice
                 button={undoUnlink}
@@ -601,16 +684,22 @@ function Editor({
 async function restoredWithBooks(
   client: QueryClient,
   id: number,
-  stored: StoredDraft,
+  /** null: none of the card */
+  stored: StoredDraft | null,
   now: Base,
   { keyOf, postFieldNames }: Pick<OpenedEditor<Restored>, "keyOf" | "postFieldNames">,
+  /** the lorebook that was open in its own editor since */
+  other?: number,
 ): Promise<Restored> {
-  const card = await restored(stored, now, async (number) => {
-    const data = await readRawVersion(id, number);
-    return data && cardOf(data);
-  });
+  const card: Restored = stored
+    ? await restored(stored, now, async (number) => {
+        const data = await readRawVersion(id, number);
+        return data && cardOf(data);
+      })
+    : { base: now, draft: draftsOf(now), behind: false, gone: false };
+  const ids = new Set([...(stored?.books ?? []), ...(other ? [other] : [])]);
   const books = await restoredBooks(
-    (stored.books ?? []).filter((book) => card.draft.lorebooks?.includes(book)),
+    [...ids].filter((book) => card.draft.lorebooks?.includes(book)),
     {
       kept: (book) => keptBookDraft(keyOf(book)),
       read: (book) =>
@@ -631,6 +720,7 @@ async function restoredWithBooks(
 export function EditCard({ param, id }: { param: string; id: number }) {
   const client = useQueryClient();
   const search = useEditSearch();
+  const goOn = useLocation({ select: (one) => one.state.goOn });
   return (
     <OpenEditor
       param={param}
@@ -645,8 +735,9 @@ export function EditCard({ param, id }: { param: string; id: number }) {
       draftsOf={draftsOf}
       keptDraft={keptDraft}
       restored={(stored, now, opened) =>
-        restoredWithBooks(client, id, stored, now, opened)
+        restoredWithBooks(client, id, stored, now, opened, goOn?.book)
       }
+      goOn={goOn !== undefined}
       alongWith={(stored) => stored.books ?? []}
     >
       {(opened) => <Editor opened={opened} search={search} />}

@@ -60,7 +60,7 @@ interface RowProps {
   filtered: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
-  short: boolean;
+  onSettings?(key: number): void;
   actions: EntryActions;
   onOpen(open: OpenEntry | null): void;
 }
@@ -74,7 +74,7 @@ const EditRow = memo(function EditRow({
   filtered,
   canMoveUp,
   canMoveDown,
-  short,
+  onSettings,
   actions,
   onOpen,
 }: RowProps) {
@@ -130,12 +130,13 @@ const EditRow = memo(function EditRow({
           </span>
         </button>
       </div>
-      {!open ? null : short ? (
+      {!open ? null : onSettings ? (
         <ShortEntryForm
           entry={draft}
           actions={actions}
           arrival={arrival}
           onArrived={() => onOpen({ key, arrival: null })}
+          onSettings={() => onSettings(key)}
         />
       ) : (
         <EntryForm
@@ -160,7 +161,7 @@ export function EditEntries({
   onOpen,
   onAdd,
   entryFilter,
-  short = false,
+  onSettings,
   children,
 }: {
   entries: readonly EntryDraft[];
@@ -170,8 +171,11 @@ export function EditEntries({
   onOpen(open: OpenEntry | null): void;
   onAdd(): void;
   entryFilter: ReturnType<typeof useEntryFilter>;
-  /** the open entry's form is the card editor's short one */
-  short?: boolean;
+  /**
+   * The open entry's form is the card editor's short one, and this leads to
+   * the rest of it; the same function each time.
+   */
+  onSettings?(key: number): void;
   /** beside "Add entry" */
   children?: ReactNode;
 }) {
@@ -232,7 +236,7 @@ export function EditEntries({
               filtered={isOpen && filtered}
               canMoveUp={isOpen && neighbour(entries, draft.key, -1) !== null}
               canMoveDown={isOpen && neighbour(entries, draft.key, 1) !== null}
-              short={short}
+              onSettings={onSettings}
               actions={actions}
               onOpen={onOpen}
             />

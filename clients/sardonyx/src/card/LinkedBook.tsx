@@ -4,11 +4,13 @@ import {
   type SetStateAction,
   useCallback,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { HiddenText, useNsfwHidden } from "@/app/nsfw";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
+import { Button } from "@/components/ui/button";
 import { useRested } from "@/lib/rested";
 import { lorebookQuery } from "@/post/queries";
 import type { PostSearch } from "@/post/search";
@@ -40,6 +42,7 @@ function BookEntries({
   setDraft,
   busy,
   notices,
+  onSettings,
 }: {
   id: number;
   /** the book as it was read: what an edit starts with */
@@ -50,6 +53,8 @@ function BookEntries({
   busy: boolean;
   /** where the editor's bar says what there is to say */
   notices: HTMLElement | null;
+  /** to the lorebook editor, with the entry at this place open */
+  onSettings(entry?: number): void;
 }) {
   const now = edited ?? start;
   if (!now) {
@@ -83,6 +88,14 @@ function BookEntries({
       clearFilter: entryFilter.clear,
     });
 
+  // the same function while typing, so that no row is drawn for it
+  const latest = useRef({ entries, onSettings });
+  latest.current = { entries, onSettings };
+  const toSettings = useCallback((key: number) => {
+    const { entries, onSettings } = latest.current;
+    onSettings(entries?.findIndex((entry) => entry.key === key));
+  }, []);
+
   // the pictures of this book load when they are allowed for it, not for the card
   const [images, setImages] = useState(false);
   const styled = useTextMode()[0] === "styled";
@@ -110,10 +123,20 @@ function BookEntries({
         </p>
       ) : null}
       {entries === null ? (
-        <p role="status" className="text-warn text-xs">
-          The entries of this lorebook are not a list, so they can&rsquo;t be edited one
-          by one.
-        </p>
+        <div className="flex flex-col items-start gap-2">
+          <p role="status" className="text-warn text-xs">
+            The entries of this lorebook are not a list, so they can&rsquo;t be edited
+            one by one.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 border-control-border px-2.5 md:h-[26px] md:text-xs"
+            onClick={() => onSettings()}
+          >
+            All settings…
+          </Button>
+        </div>
       ) : (
         <CardImageMapProvider images={NO_IMAGES}>
           <CardImages allowed={images}>
@@ -133,7 +156,7 @@ function BookEntries({
                 onOpen={setOpen}
                 onAdd={add}
                 entryFilter={entryFilter}
-                short
+                onSettings={toSettings}
               />
             </OutsidePicturesProvider>
           </CardImages>
@@ -153,6 +176,7 @@ export function LinkedBook({
   setDraft,
   busy,
   notices,
+  onSettings,
 }: {
   id: number;
   cardId: number;
@@ -163,6 +187,7 @@ export function LinkedBook({
   setDraft: Dispatch<SetStateAction<Drafts>>;
   busy: boolean;
   notices: HTMLElement | null;
+  onSettings(entry?: number): void;
 }) {
   const client = useQueryClient();
   const read = useQuery({
@@ -223,6 +248,7 @@ export function LinkedBook({
         setDraft={setDraft}
         busy={busy}
         notices={notices}
+        onSettings={onSettings}
       />
     </div>
   );

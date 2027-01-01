@@ -808,3 +808,150 @@ describe("drafts", () => {
     act(() => vi.mocked(Storage.prototype.setItem).mockRestore());
   });
 });
+
+describe("all settings, and back", () => {
+  const settings = (name: string) => ofRow(name, "All settings…");
+  /** The card's list and the book changed; then the lorebook editor on that entry. */
+  async function there() {
+    const made = site();
+    const app = await openTab("/posts/5/edit?q=sea&tab=lorebooks");
+    await edit(app.user, "Gullrock", "Sea", "Deeper.");
+    await app.user.click(ofRow("Ledger", "Unlink"));
+    // the entry's own button comes after the row's
+    const all = screen.getAllByRole("button", { name: "All settings…" });
+    await app.user.click(
+      all.find((one) => !one.hasAttribute("aria-describedby")) ?? save(),
+    );
+    await screen.findByRole("heading", { name: "Edit Gullrock" });
+    return { ...made, ...app };
+  }
+
+  it("open the entry on what was typed, without asking", async () => {
+    const { router } = await there();
+    expect(router.state.location.href).toBe("/posts/12/edit?tab=entries");
+    expect(await field("Content")).toHaveValue("Deeper.");
+    expect(screen.getByRole("combobox", { name: "Position" })).toBeInTheDocument();
+    expect(screen.queryByText(/^You have unsaved changes/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to card" })).toBeInTheDocument();
+  });
+
+  it("go back with the changes of both, and save them together", async () => {
+    const { user, router, puts } = await there();
+    await fill("Order", "7");
+    await user.click(screen.getByRole("tab", { name: "Lorebook" }));
+    await user.click(screen.getByRole("link", { name: "Back to card" }));
+    await screen.findByRole("tab", { name: "Lorebooks (2)", selected: true });
+    expect(router.state.location.href).toBe("/posts/5/edit?q=sea&tab=lorebooks");
+    await user.click(await screen.findByRole("button", { name: /^Sea/ }));
+    expect(screen.getByText("Also set: order 7.")).toBeInTheDocument();
+    await user.click(save());
+    await screen.findByText(
+      "Saved as version 8. Lorebook “Gullrock” saved as version 6.",
+    );
+    expect(puts().map(([path]) => path)).toEqual([BOOK(12), CARD]);
+    expect(puts()[0]?.[1]).toMatchObject({
+      book: { entries: [{ content: "Deeper.", insertion_order: 7 }, {}, {}] },
+    });
+  });
+
+  it("go back with the browser's Back, also with a change made only there", async () => {
+    site();
+    const { user, router } = await openTab();
+    await list();
+    await screen.findByRole("button", { name: /^Gullrock/ });
+    await user.click(settings("Gullrock"));
+    await user.click(await screen.findByRole("switch", { name: "Fog enabled" }));
+    act(() => router.history.back());
+    await screen.findByRole("heading", { name: "Edit Mira Vell" });
+    expect(
+      await screen.findByRole("switch", { name: "Fog enabled" }),
+    ).not.toBeChecked();
+    expect(save()).toBeEnabled();
+  });
+
+  it("go on after a reload of either page", async () => {
+    const { router, unmount, user } = await there();
+    const state = router.state.location.state;
+    unmount();
+    const again = renderApp("/");
+    await act(() =>
+      again.router.navigate({
+        to: "/posts/$id/edit",
+        params: { id: "12" },
+        state: { fromCard: state.fromCard },
+      }),
+    );
+    expect(await field("Content")).toHaveValue("Deeper.");
+    await user.click(screen.getByRole("link", { name: "Back to card" }));
+    await screen.findByRole("tab", { name: "Lorebooks (2)" });
+    const { goOn } = again.router.state.location.state;
+    again.unmount();
+    const last = renderApp("/");
+    await act(() =>
+      last.router.navigate({
+        to: "/posts/$id/edit",
+        params: { id: "5" },
+        search: { tab: "lorebooks" },
+        state: { goOn },
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: /^Sea/ }));
+    expect(await field("Content")).toHaveValue("Deeper.");
+  });
+
+  it("come back after a save there, which the card editor tells once", async () => {
+    const { user, router, puts } = await there();
+    await user.click(save());
+    expect(await screen.findByText("Lorebook saved as version 6.")).toBeInTheDocument();
+    expect(router.state.location.href).toBe("/posts/5/edit?q=sea&tab=lorebooks");
+    await waitFor(() =>
+      expect(router.state.location.state.goOn?.saved).toBeUndefined(),
+    );
+    expect(puts().map(([path]) => path)).toEqual([BOOK(12)]);
+    // the list is still to be saved, the book isn't
+    await user.click(save());
+    await screen.findByText("Saved as version 8.");
+    expect(puts()).toHaveLength(2);
+  });
+
+  it("aren't opened while the browser keeps nothing", async () => {
+    site();
+    const { user, router } = await openTab();
+    await edit(user, "Gullrock", "Sea", "Deeper.");
+    const refusing = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await user.click(settings("Gullrock"));
+    expect(
+      await screen.findByText(/^This browser can’t keep your changes/),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/posts/5/edit");
+    expect(await field("Content")).toHaveValue("Deeper.");
+    refusing.mockRestore();
+  });
+
+  it("show what is wrong in the entry", async () => {
+    const { user } = await there();
+    await fill("Order", "x");
+    await user.click(screen.getByRole("link", { name: "Back to card" }));
+    await screen.findByText(
+      "Lorebook “Gullrock”, “Sea”: Order has to be a whole number.",
+    );
+    await user.click(button("Show"));
+    await screen.findByRole("heading", { name: "Edit Gullrock" });
+    await waitFor(async () => expect(await field("Order")).toHaveFocus());
+  });
+
+  it("leave the lorebook editor as it was when it is opened directly", async () => {
+    const { unmount } = await there();
+    unmount();
+    renderApp("/posts/12/edit");
+    expect(
+      await screen.findByText(/^You have unsaved changes from/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to lorebook" })).toBeInTheDocument();
+    await userEvent.click(button("Keep editing"));
+    await userEvent.click(save());
+    expect(await screen.findByText("Saved as version 6.")).toBeInTheDocument();
+  });
+});

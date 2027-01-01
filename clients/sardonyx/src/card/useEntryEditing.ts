@@ -30,6 +30,7 @@ export function useEntryEditing({
   draft,
   setDraft,
   clearFilter,
+  opened = null,
 }: {
   base: BookBase;
   draft: BookDrafts;
@@ -37,10 +38,12 @@ export function useEntryEditing({
   setDraft: Dispatch<SetStateAction<BookDrafts>>;
   /** shows every entry, so that an added one is seen */
   clearFilter(): void;
+  /** the entry that is open at first */
+  opened?: OpenEntry | null;
 }) {
   const book = base.document?.book ?? null;
   const entries = draft.book?.entries ?? null;
-  const [open, setOpen] = useState<OpenEntry | null>(null);
+  const [open, setOpen] = useState(opened);
   const [removal, setRemoval] = useState<Removal | null>(null);
   // the actions stay the same while the draft changes, so that no row is
   // drawn for them

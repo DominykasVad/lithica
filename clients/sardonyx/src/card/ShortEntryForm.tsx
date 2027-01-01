@@ -10,17 +10,26 @@ import { type Arrival, type EntryActions, ShortField, useArrival } from "./Entry
 import { KeysField } from "./KeysField";
 import { TextEdit } from "./TextEdit";
 
+const BUTTON = {
+  type: "button",
+  variant: "outline",
+  className: "h-10 border-control-border px-2.5 md:h-[26px] md:text-xs",
+} as const;
+
 /** What is edited most of an entry; the rest is kept, and named in a line. */
 export function ShortEntryForm({
   entry,
   actions,
   arrival,
   onArrived,
+  onSettings,
 }: {
   entry: EntryDraft;
   actions: EntryActions;
   arrival: Arrival | null;
   onArrived(): void;
+  /** to the rest of the entry, in the lorebook editor */
+  onSettings(): void;
 }) {
   const { key } = entry;
   const fields = entryFields(entry);
@@ -59,13 +68,17 @@ export function ShortEntryForm({
         onChange={(content) => set({ content })}
         height="short"
       />
-      {also ? (
-        <p className="wrap-anywhere text-muted-foreground text-xs">{also}</p>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {also ? (
+          <p className="wrap-anywhere min-w-0 text-muted-foreground text-xs">{also}</p>
+        ) : null}
+        <Button {...BUTTON} onClick={onSettings}>
+          All settings…
+        </Button>
+      </div>
       <Button
-        type="button"
-        variant="outline"
-        className="h-10 self-start border-control-border px-2.5 text-destructive hover:text-destructive md:h-[26px] md:text-xs"
+        {...BUTTON}
+        className={`${BUTTON.className} self-start text-destructive hover:text-destructive`}
         onClick={() => actions.remove(key)}
       >
         Remove
