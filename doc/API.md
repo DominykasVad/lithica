@@ -820,7 +820,9 @@ the card's current document version, with `posts:view`. Unlike JSON routes, it
 answers with the built file (`image/png`, `application/x-charx`, or
 `application/json`), `Content-Disposition` named after the character,
 `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and
-`X-Lithica-Export-Skipped` counting unresolved or hidden images and references.
+`X-Lithica-Export-Skipped` counting unresolved, hidden, or (for PNG and JSON
+`embedded` text references with no original web address) library-only images
+and references.
 Errors are JSON.
 
 Body fields (all optional):
@@ -842,12 +844,21 @@ exports use the card's visible avatar as the picture (re-encoding non-PNG
 images and video thumbnails to PNG) and are refused when no visible avatar
 exists.
 
-In `embedded` mode, CHARX stores assets at `embeded://assets/<type>/<kind>/<n>.<ext>`,
-PNG writes `chara-ext-asset_:<n>.<ext>` chunks referenced as `__asset:<n>.<ext>`,
-and JSON (plus resolved images in card text) uses base64 data URIs. Exports
-that exceed the module's reader limits (PNG 32 MiB chunk total, 32 MiB per
-asset, 200 images; CHARX 8 MiB `card.json`, 16 MiB icon, 1000 entries, 512 MiB
-unpacked, 100:1 ratio; JSON `max_base64_upload_size`) are refused.
+In `embedded` mode, card texts never contain base64 data URIs. CHARX stores
+assets at `embeded://assets/<type>/<kind>/<n>.<ext>` and streams each visible
+picture named in card texts into `embeded://assets/other/<kind>/<n>.<ext>`
+(listed once per post in `assets` with type `x_lithica_text`, name `<post_id>`,
+`uri` and `ext`, even if the post is also the avatar or another asset). PNG
+writes `chara-ext-asset_:<n>.<ext>` chunks referenced as `__asset:<n>.<ext>`
+for `assets`, and JSON writes base64 data URIs for `assets`; in both PNG and
+JSON, outside addresses in card texts stay as written (downloaded or not),
+visible `lithica:post/<id>` references are rewritten to the first sorted
+archived address the card has on record for that post, and library-only or
+hidden/missing references stay as written and are counted in
+`X-Lithica-Export-Skipped`. Exports that exceed the module's reader limits (PNG
+32 MiB chunk total, 32 MiB per asset, 200 images; CHARX 8 MiB `card.json`,
+16 MiB icon, 1000 entries, 512 MiB unpacked, 100:1 ratio; JSON
+`max_base64_upload_size`) are refused.
 
 In `links` mode, `share_links:create` and a configured `domain` are required.
 Each linked image reuses the caller's non-expiring share link noted

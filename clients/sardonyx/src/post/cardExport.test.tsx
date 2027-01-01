@@ -76,6 +76,9 @@ describe("card download area and export dialog", () => {
     expect(within(dialog).getByRole("radio", { name: "V3 + V2" })).toBeChecked();
     expect(within(dialog).getByRole("radio", { name: "V3" })).toBeInTheDocument();
     expect(within(dialog).getByRole("radio", { name: "V2" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "Pictures in the texts keep their original web address. Pictures that are only in Lithica aren't included.",
+    );
 
     // Pick V2 on PNG, then switch to JSON -> resets to V3, no V3 + V2 option
     await user.click(within(dialog).getByRole("radio", { name: "V2" }));
@@ -84,11 +87,17 @@ describe("card download area and export dialog", () => {
     expect(within(dialog).getByRole("radio", { name: "V3" })).toBeChecked();
     expect(within(dialog).queryByRole("radio", { name: "V3 + V2" })).toBeNull();
     expect(within(dialog).getByRole("radio", { name: "V2" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "Pictures in the texts keep their original web address. Pictures that are only in Lithica aren't included.",
+    );
 
     // Switch to CHARX -> V3 shown, not a radio choice
     await user.click(within(dialog).getByRole("radio", { name: "CHARX" }));
     expect(within(dialog).queryByRole("radio", { name: "V3" })).toBeNull();
     expect(dialog).toHaveTextContent("V3");
+    expect(dialog).toHaveTextContent(
+      "Pictures in the texts are files inside the CHARX. Lumiverse shows them, SillyTavern doesn't.",
+    );
 
     // Switch back to PNG -> resets to V3 + V2
     await user.click(within(dialog).getByRole("radio", { name: "PNG" }));
@@ -191,7 +200,12 @@ describe("card download area and export dialog", () => {
   it("keeps the dialog open with a notice when images or references were skipped", async () => {
     cardSite({
       card: { ...CARD, avatar: AVATAR },
+      info: {
+        config: { name: "My cards", privileges: { "shareLinks:create": "regular" } },
+        shareLinksNsfw: true,
+      },
       routes: {
+        ...loginAs("regular"),
         "POST /modules/cards/post/5/export": {
           body: null,
           raw: new Uint8Array([1, 2, 3]),
@@ -209,7 +223,35 @@ describe("card download area and export dialog", () => {
     expect(saved[0]?.name).toBe("5.png");
     expect(
       await within(dialog).findByText(
-        "3 images or references were left out (hidden, missing or not archived)",
+        "3 images or references were left out (hidden, missing, or only in Lithica). Export as CHARX to include pictures that are only in Lithica.",
+      ),
+    ).toBeInTheDocument();
+
+    // JSON with embedded also suggests CHARX.
+    await user.click(within(dialog).getByRole("radio", { name: "JSON" }));
+    await user.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(
+      await within(dialog).findByText(
+        "3 images or references were left out (hidden, missing, or only in Lithica). Export as CHARX to include pictures that are only in Lithica.",
+      ),
+    ).toBeInTheDocument();
+
+    // CHARX does not suggest CHARX.
+    await user.click(within(dialog).getByRole("radio", { name: "CHARX" }));
+    await user.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(
+      await within(dialog).findByText(
+        "3 images or references were left out (hidden, missing, or only in Lithica)",
+      ),
+    ).toBeInTheDocument();
+
+    // PNG with share links does not suggest CHARX either.
+    await user.click(within(dialog).getByRole("radio", { name: "PNG" }));
+    await user.click(within(dialog).getByRole("radio", { name: /Share links/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Export" }));
+    expect(
+      await within(dialog).findByText(
+        "3 images or references were left out (hidden, missing, or only in Lithica)",
       ),
     ).toBeInTheDocument();
   });
