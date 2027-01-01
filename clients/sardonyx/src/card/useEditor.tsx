@@ -10,7 +10,14 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { infoQuery, useHasCards } from "@/app/info";
@@ -25,19 +32,31 @@ import {
   draftOf,
   type EditField,
   editableFields,
-  listed,
   savedPost,
 } from "@/post/edit";
 import { isConflict } from "@/post/PostActions";
 import { type Post, postFields } from "@/post/queries";
 import type { EditSearch } from "@/post/search";
 import { DOCUMENT_EDIT_PRIVILEGE } from "@/versions/RestoreControl";
+import type { BookBase } from "./bookDrafts";
 import { ConflictDialog } from "./ConflictDialog";
 import { draftKey, dropDraft } from "./drafts";
 import { EditorBar, KeptDraft, SaveErrors } from "./EditorBar";
 import type { PostChanges } from "./postDifferences";
-import { editQuery } from "./rawDocument";
-import { useKeptDraft } from "./useKeptDraft";
+import { editedBookKey, editQuery, putBook, staleBook } from "./rawDocument";
+import type { Json } from "./rawJson";
+import {
+  type AnyBase,
+  type Done,
+  isChanged,
+  type Part,
+  partlyText,
+  type SavedStep,
+  savedText,
+  saveInOrder,
+  withStep,
+} from "./saving";
+import { type KeptPart, useKeptDraft } from "./useKeptDraft";
 
 /** What an edit is made on, and what the fields then hold. */
 export interface EditStart<Base, Drafts> {
@@ -55,14 +74,28 @@ export interface OpenedEditor<Start> {
   initial: Start;
   /** `initial` is a draft that was kept */
   kept: boolean;
-  /** where the draft is kept */
-  draftKey: string;
+  /** where the draft of a post is kept: the account's, as it was opened */
+  keyOf(id: number): string;
   fields: readonly EditField[];
   postFieldNames: string;
   canCreateTags: boolean;
 }
 
-type AnyBase = { post: Post; document: { version: number } | null };
+/** Lorebooks edited and saved together with a card. */
+export interface WithBooks<Drafts> {
+  /** those with something to save, in the order of saving; the same function each time */
+  parts: (draft: Drafts) => readonly Part[];
+  /** the drafts stored for them; the same function each time */
+  kept: (draft: Drafts) => readonly KeptPart[];
+  /** what is left of them once a request went through */
+  leftAfter(draft: Drafts, step: SavedStep): Drafts;
+  /** go on with what the site has of the book now */
+  renewed(draft: Drafts, newest: BookBase): Drafts;
+  read(id: number): Promise<BookBase>;
+  /** how messages call it */
+  labelOf(id: number): string;
+}
+
 type DocumentOf<Base extends AnyBase> = NonNullable<Base["document"]>;
 
 /** The edit of a post and its document: its state, keeping it, saving it. */
@@ -71,7 +104,7 @@ export function useEditor<
   Drafts extends { post: Draft },
   Changed extends object,
 >({
-  opened: { id, initial, kept, draftKey: key, fields, postFieldNames },
+  opened: { id, initial, kept, keyOf, fields, postFieldNames },
   back,
   read,
   draftsOf,
@@ -80,6 +113,7 @@ export function useEditor<
   ontoNewest,
   put,
   refresh,
+  books,
 }: {
   opened: OpenedEditor<EditStart<Base, Drafts>>;
   /** the search of the post's page, to go back to */
@@ -95,7 +129,10 @@ export function useEditor<
   put(changed: Changed, version: number): Promise<{ post?: Post; version?: number }>;
   /** what else shows the document */
   refresh(): Promise<unknown>[];
+  /** the lorebooks saved with it, before it */
+  books?: WithBooks<Drafts>;
 }) {
+  const key = keyOf(id);
   const client = useQueryClient();
   const navigate = useNavigate();
   const [base, setBase] = useState(initial.base);
@@ -103,18 +140,42 @@ export function useEditor<
   // what a restored draft was made on, against what the site has
   const [{ behind, gone }, setPlace] =
     useState<Pick<EditStart<Base, Drafts>, "behind" | "gone">>(initial);
-  // the post's fields that were saved when the document then was not
-  const [savedPart, setSavedPart] = useState<string | null>(null);
+  // what was saved when something after it then was not
+  const [done, setDone] = useState<readonly Done[]>([]);
+  // what a save is at: the lorebook, or null for what the editor is about
+  const failing = useRef<number | null>(null);
+  const labelOf = books?.labelOf ?? NO_BOOK;
 
   const postChanges: PostChanges = useMemo(
     () => changes(base.post, draft.post, fields),
     [base.post, draft.post, fields],
   );
   const changed = useMemo(() => changedOf(base, draft), [changedOf, base, draft]);
-  const postChanged = Object.keys(postChanges).length > 0;
-  const dirty = postChanged || changed !== null;
+  const partsOfBooks = books?.parts;
+  const keptOfBooks = books?.kept;
+  const parts = useMemo((): Part[] => {
+    const own = { book: null, base, post: postChanges, document: changed };
+    return [...(partsOfBooks?.(draft) ?? []), ...(isChanged(own) ? [own] : [])];
+  }, [partsOfBooks, base, draft, postChanges, changed]);
+  const dirty = parts.length > 0;
 
-  const keeping = useKeptDraft(key, { base, draft }, dirty, kept, storedDraft);
+  const state = useMemo(() => ({ base, draft }), [base, draft]);
+  const partsOf = useCallback(
+    (now: { base: Base; draft: Drafts }): KeptPart[] => [
+      {
+        key,
+        of: now.draft,
+        dirty:
+          Object.keys(changes(now.base.post, now.draft.post, fields)).length > 0 ||
+          changedOf(now.base, now.draft) !== null ||
+          (partsOfBooks?.(now.draft).length ?? 0) > 0,
+        stored: (time) => storedDraft(now.base, now.draft, time),
+      },
+      ...(keptOfBooks?.(now.draft) ?? []),
+    ],
+    [key, fields, changedOf, storedDraft, partsOfBooks, keptOfBooks],
+  );
+  const keeping = useKeptDraft(state, partsOf, kept);
   // the changes are kept in this browser: leaving asks (in the app, and the
   // tab) only when they can't be; another tab of the editor is not leaving
   useBlocker({
@@ -127,52 +188,81 @@ export function useEditor<
   });
 
   const save = useMutation({
-    /** `onNewest`: over what the site has now, not over what was read. */
-    mutationFn: async ({ onNewest }: { onNewest: boolean }) => {
-      let on = base;
-      let sent = changed;
-      if (onNewest) {
-        on = await read();
-        if (sent && on.document && ontoNewest) {
-          sent = ontoNewest(sent, on.document as DocumentOf<Base>);
-        }
-      }
-      if (postChanged) {
-        setSavedPart(null);
-        const post = await unwrap(
-          api.PUT("/post/{post_id}", {
-            params: {
-              path: { post_id: String(id) },
-              query: { fields: postFieldNames },
-            },
-            body: { version: on.post.version ?? 0, ...postChanges },
-          }),
-        );
-        savedPost(client, post, postChanges);
-        // saved: if the document now fails, only that is left to send
-        const left = {
-          base: { ...base, post },
-          draft: { ...draft, post: draftOf(post) },
-        };
+    /** `over`: that one over what the site has now, not over what was read. */
+    mutationFn: async ({ over }: { over: { book: number | null } | null }) => {
+      let now = { base, draft };
+      let saved = done;
+      const tell = (next: readonly Done[]) => {
+        saved = next;
+        setDone(next);
+      };
+      const leave = (left: typeof now) => {
+        now = left;
         setBase(left.base);
         setDraft(left.draft);
-        if (sent) {
-          // at once: the page may have been left meanwhile
-          keeping.replace(left);
-        }
-        setSavedPart(listed(Object.keys(postChanges)));
-      }
-      if (!sent || !on.document) {
-        return "Saved.";
-      }
-      const saved = await put(sent, on.document.version);
-      if (saved.post) {
-        savedPost(client, saved.post);
-      }
-      return `Saved as version ${saved.version}.`;
+        // at once: the page may have been left meanwhile
+        keeping.replace(left);
+      };
+      await saveInOrder(
+        parts,
+        {
+          read: (book) => (book === null || !books ? read() : books.read(book)),
+          putPost: ({ book, post }, version) =>
+            unwrap(
+              api.PUT("/post/{post_id}", {
+                params: {
+                  path: { post_id: String(book ?? id) },
+                  query: { fields: postFieldNames },
+                },
+                body: { version, ...post },
+              }),
+            ),
+          putDocument: ({ book }, document, version) =>
+            book === null
+              ? put(document as Changed, version)
+              : putBook(book, document as Json, version, postFieldNames),
+        },
+        {
+          over,
+          ontoNewest: ({ book }, document, newest) =>
+            book === null && ontoNewest
+              ? ontoNewest(document as Changed, newest.document as DocumentOf<Base>)
+              : document,
+          onPart: ({ book, post }) => {
+            failing.current = book;
+            if (Object.keys(post).length > 0) {
+              tell(saved.filter((one) => one.book !== book));
+            }
+          },
+          onSaved: (step) => {
+            const { post, book } = step;
+            if (post) {
+              savedPost(client, post, step.what === "post" ? step.changes : undefined);
+            }
+            tell(withStep(saved, step));
+            if (book !== null && books) {
+              leave({ ...now, draft: books.leftAfter(now.draft, step) });
+              if (step.what === "document" || !step.more) {
+                keeping.drop(keyOf(book));
+                for (const queryKey of staleBook(book)) {
+                  client.invalidateQueries({ queryKey });
+                }
+                client.resetQueries({ queryKey: editedBookKey(book) });
+              }
+            } else if (step.what === "post" && step.more) {
+              // if the document now fails, only that is left to send
+              leave({
+                base: { ...now.base, post: step.post },
+                draft: { ...now.draft, post: draftOf(step.post) },
+              });
+            }
+          },
+        },
+      );
+      return savedText(saved, labelOf);
     },
     onSuccess: () => {
-      keeping.finish();
+      keeping.finish(key);
       return Promise.all([
         client.invalidateQueries({ queryKey: ["post", id] }),
         client.invalidateQueries({ queryKey: ["posts"] }),
@@ -181,15 +271,20 @@ export function useEditor<
     },
   });
 
-  // the saves that met a newer version, counted while the dialog is open
-  const [conflict, setConflict] = useState<number | null>(null);
+  // the saves that met a newer version, counted while the dialog is open,
+  // and whose version it was: a lorebook's, or null for the document's own
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
-  const submit = (onNewest: boolean) =>
+  const submit = (over: { book: number | null } | null) =>
     save.mutate(
-      { onNewest },
+      { over },
       {
         onError: (error) =>
-          setConflict((now) => (isConflict(error) ? (now ?? 0) + 1 : null)),
+          setConflict((now) =>
+            isConflict(error)
+              ? { attempt: (now?.attempt ?? 0) + 1, book: failing.current }
+              : null,
+          ),
         // not called when the page was left meanwhile
         onSuccess: (saved) => {
           // the page says what was saved at its top; a list in it would
@@ -207,14 +302,38 @@ export function useEditor<
       },
     );
 
+  /** Without the edit; what is typed in an unlinked lorebook stays its draft. */
+  const dropMine = (newest: Base) => {
+    if (books) {
+      keeping.store();
+    }
+    for (const { book } of books?.parts(draft) ?? []) {
+      if (book !== null) {
+        keeping.drop(keyOf(book));
+      }
+    }
+    setBase(newest);
+    setDraft(draftsOf(newest));
+    setDone([]);
+    save.reset();
+  };
   const discardMine = useMutation({
-    mutationFn: () => read(),
-    onSuccess: (newest) => {
-      setBase(newest);
-      setDraft(draftsOf(newest));
-      setSavedPart(null);
-      setPlace({ behind: false, gone: false });
-      save.reset();
+    mutationFn: async (book: number | null): Promise<() => void> => {
+      if (book !== null && books) {
+        const newest = await books.read(book);
+        return () => {
+          setDraft((now) => books.renewed(now, newest));
+          save.reset();
+        };
+      }
+      const newest = await read();
+      return () => {
+        dropMine(newest);
+        setPlace({ behind: false, gone: false });
+      };
+    },
+    onSuccess: (go) => {
+      go();
       setConflict(null);
     },
   });
@@ -228,11 +347,15 @@ export function useEditor<
     gone,
     changed,
     postChanges,
+    /** what a Save would send, in its order */
+    parts,
     dirty,
     busy: save.isPending || discardMine.isPending,
-    savedPart,
+    done,
     /** where the unsaved changes are */
     state: keeping.state,
+    /** Store them now; false when the browser doesn't take them. */
+    store: keeping.store,
     saving: save.isPending,
     saveError: save.error,
     discardError: discardMine.error,
@@ -241,17 +364,15 @@ export function useEditor<
     discard: () => {
       if (behind) {
         // the base is an old version: go on from the newest
-        discardMine.mutate();
+        discardMine.mutate(null);
       } else {
-        setDraft(draftsOf(base));
-        setSavedPart(null);
-        save.reset();
+        dropMine(base);
       }
     },
-    discardMine: () => discardMine.mutate(),
+    discardMine: (book: number | null) => discardMine.mutate(book),
     /** Go on from the newest version; `onLoaded` once it is read. */
     loadNewest: (onLoaded?: () => void) =>
-      discardMine.mutate(undefined, { onSuccess: onLoaded }),
+      discardMine.mutate(null, { onSuccess: onLoaded }),
     conflict,
     keepEditing: () => {
       setConflict(null);
@@ -259,8 +380,16 @@ export function useEditor<
       discardMine.reset();
     },
     read,
+    labelOf,
   };
 }
+
+interface Conflict {
+  attempt: number;
+  book: number | null;
+}
+
+const NO_BOOK = (id: number) => `lorebook ${id}`;
 
 /** The bar over the editor, and what it says; a conflict opens its dialog. */
 export function EditorTop<Base extends AnyBase>({
@@ -269,6 +398,7 @@ export function EditorTop<Base extends AnyBase>({
   what,
   problem,
   differences,
+  bookDifferences,
   children,
 }: {
   editor: Pick<
@@ -279,7 +409,9 @@ export function EditorTop<Base extends AnyBase>({
     | "gone"
     | "dirty"
     | "busy"
-    | "savedPart"
+    | "done"
+    | "parts"
+    | "labelOf"
     | "state"
     | "saving"
     | "saveError"
@@ -298,14 +430,28 @@ export function EditorTop<Base extends AnyBase>({
   problem: ReactNode;
   /** what saving mine would change of the newest version */
   differences(newest: Base): ReactNode[];
+  /** the same of a lorebook saved with it */
+  bookDifferences?: {
+    read(id: number): Promise<BookBase>;
+    differences(id: number, newest: BookBase): ReactNode[];
+  };
   /** what else there is to say in the bar */
   children?: ReactNode;
 }) {
   const { id, conflict, dirty, busy, gone } = editor;
   const canSave = problem === null;
-  const partly = editor.savedPart
-    ? `Saved: ${editor.savedPart}. Not saved: the ${what}. What you typed is still here.`
-    : null;
+  const partly = partlyText(editor.done, editor.parts, what, editor.labelOf);
+  const saved = partly ?? "Nothing was saved. Everything you typed is still here.";
+  const book = conflict?.book ?? null;
+  const dialog = {
+    busy,
+    canSave,
+    error: editor.discardError,
+    onSave: () => editor.submit({ book }),
+    onKeep: editor.keepEditing,
+    onDiscard: () => editor.discardMine(book),
+    returnFocus: () => editor.saveButton.current?.focus(),
+  };
   return (
     <>
       <EditorBar
@@ -321,7 +467,7 @@ export function EditorTop<Base extends AnyBase>({
         saveButton={editor.saveButton}
         canSave={dirty && !busy && canSave}
         saving={editor.saving}
-        onSave={() => editor.submit(false)}
+        onSave={() => editor.submit(null)}
       >
         {gone ? (
           <p role="status" className="w-full text-xs">
@@ -343,23 +489,29 @@ export function EditorTop<Base extends AnyBase>({
           />
         ) : null}
       </EditorBar>
-      {conflict !== null ? (
+      {conflict === null ? null : book !== null && bookDifferences ? (
         <ConflictDialog
+          key={book}
+          id={book}
+          attempt={conflict.attempt}
+          what="lorebook"
+          readNewest={() => bookDifferences.read(book)}
+          differences={(newest) => bookDifferences.differences(book, newest)}
+          saved={`The site has a newer version of ${editor.labelOf(book)}. ${saved}`}
+          {...dialog}
+        />
+      ) : (
+        <ConflictDialog
+          key="own"
           id={id}
-          attempt={conflict}
+          attempt={conflict.attempt}
           what={what}
           readNewest={editor.read}
           differences={differences}
-          saved={partly ?? "Nothing was saved. Everything you typed is still here."}
-          busy={busy}
-          canSave={canSave}
-          error={editor.discardError}
-          onSave={() => editor.submit(true)}
-          onKeep={editor.keepEditing}
-          onDiscard={editor.discardMine}
-          returnFocus={() => editor.saveButton.current?.focus()}
+          saved={saved}
+          {...dialog}
         />
-      ) : null}
+      )}
     </>
   );
 }
@@ -511,7 +663,7 @@ export function OpenEditor<
             setOffer(null);
           }}
           onDiscard={() => {
-            dropDraft(open.draftKey);
+            dropDraft(open.keyOf(id));
             setOffer(null);
           }}
         />
@@ -530,9 +682,7 @@ export function OpenEditor<
     return <Navigate to="/posts/$id" params={{ id: param }} search={back} replace />;
   }
   if (can && base.data) {
-    // the account it is opened as, also when the login ends meanwhile
-    const key = draftKey(id, user);
-    setOffer(keptDraft(key));
+    setOffer(keptDraft(draftKey(id, user)));
     setOpen({
       id,
       initial: {
@@ -542,7 +692,7 @@ export function OpenEditor<
         gone: false,
       },
       kept: false,
-      draftKey: key,
+      keyOf: (one) => draftKey(one, user),
       fields,
       postFieldNames: names,
       canCreateTags: can("tags:create"),

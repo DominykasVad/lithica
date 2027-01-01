@@ -61,6 +61,21 @@ export async function readBook(
   };
 }
 
+/** Save a book over this version of it. */
+export const putBook = (id: number, book: Json, version: number, fields: string) =>
+  unwrap(
+    api.PUT("/modules/cards/lorebook/{post_id}", {
+      params: { path: { post_id: String(id) }, query: { fields } },
+      body: { version, book },
+    }),
+  );
+
+/** What shows a saved book: also the cards that link it. */
+export const staleBook = (id: number) => [["lorebook", id], ["post", id], ["card"]];
+
+/** The key of a linked book as the card editor reads it, in `editQuery`. */
+export const editedBookKey = (id: number) => ["edit", "linked-lorebook", id];
+
 /** The book of an older version; null when it was pruned. */
 export async function readBookVersion(
   id: number,
