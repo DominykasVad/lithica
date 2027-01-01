@@ -4,7 +4,7 @@ import base64
 import json
 import re
 import tempfile
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
@@ -343,6 +343,54 @@ def _exported_tags(post: model.Post, creator: str) -> list[str]:
     ]
 
 
+def _can_export_with_links(
+    post: model.Post,
+    user: model.User,
+    planned_assets: list[_PlannedAsset],
+    document_data: dict[str, Any],
+    lookup_text_target: Callable[[image_links.Link], tuple[model.Post | None, bool]],
+) -> bool:
+    if "share_links:create" not in config.config[
+        "privileges"
+    ] or not auth.has_privilege(user, "share_links:create"):
+        return False
+    if not (config.config.get("domain") or "").strip().rstrip("/"):
+        return False
+    if site_settings.get("share_links_nsfw"):
+        return True
+    if visibility.is_nsfw(post):
+        return False
+    linked: dict[int, model.Post] = {}
+    for item in planned_assets:
+        if isinstance(item, _PostAsset):
+            linked[item.post.post_id] = item.post
+
+    def _collect(link: image_links.Link) -> None:
+        target, _ = lookup_text_target(link)
+        if target is not None:
+            linked[target.post_id] = target
+        return None
+
+    image_links.rewrite(document_data, _collect, include_assets=False)
+    return not any(visibility.is_nsfw(media_post) for media_post in linked.values())
+
+
+def _limit_advice(
+    message: str,
+    *,
+    fmt: ExportFormat,
+    image_mode: ImageMode,
+    can_links: bool,
+) -> str:
+    if image_mode != "embedded":
+        return message
+    if can_links:
+        return f"{message} Export with share links instead."
+    if fmt in ("png", "json"):
+        return f"{message} Export as CHARX instead."
+    return message
+
+
 def export_card(
     post: model.Post,
     user: model.User,
@@ -596,6 +644,11 @@ def export_card(
             v2_card = export_data.to_v2(v3_card) if wants_v2 else None
             name = card_format.as_text(v3_card["data"].get("name"))
 
+            def _can_links() -> bool:
+                return _can_export_with_links(
+                    post, user, planned_assets, document.data, _lookup_text_target
+                )
+
             if fmt == "json":
                 payload = v3_card if wants_v3 else v2_card
                 assert payload is not None
@@ -604,13 +657,13 @@ def export_card(
                 ).encode("utf-8")
                 if len(encoded) > max_json_size:
                     limit_mib = max_json_size // (1024 * 1024)
-                    hint = (
-                        " Export with share links instead."
-                        if image_mode == "embedded"
-                        else ""
-                    )
                     raise errors.ValidationError(
-                        f"The exported JSON exceeds the {limit_mib} MiB limit.{hint}"
+                        _limit_advice(
+                            f"The exported JSON exceeds the {limit_mib} MiB limit.",
+                            fmt=fmt,
+                            image_mode=image_mode,
+                            can_links=_can_links(),
+                        )
                     )
                 spool.write(encoded)
             elif fmt == "charx":
@@ -622,7 +675,17 @@ def export_card(
                         icon_path=charx_icon_path,
                     )
                 except charx.Rejected as ex:
-                    raise errors.ValidationError(str(ex)) from ex
+                    message = (
+                        _limit_advice(
+                            str(ex),
+                            fmt=fmt,
+                            image_mode=image_mode,
+                            can_links=_can_links(),
+                        )
+                        if ex.images_limit
+                        else str(ex)
+                    )
+                    raise errors.ValidationError(message) from ex
             else:
                 assert avatar is not None
                 try:
@@ -637,7 +700,17 @@ def export_card(
                             max_asset_size=assets.MAX_IMAGE_SIZE,
                         )
                 except png.Oversized as ex:
-                    raise errors.ValidationError(str(ex)) from ex
+                    message = (
+                        _limit_advice(
+                            str(ex),
+                            fmt=fmt,
+                            image_mode=image_mode,
+                            can_links=_can_links(),
+                        )
+                        if ex.images_limit
+                        else str(ex)
+                    )
+                    raise errors.ValidationError(message) from ex
                 except ValueError as ex:
                     raise errors.ValidationError(
                         "The card's avatar could not be used as a PNG."

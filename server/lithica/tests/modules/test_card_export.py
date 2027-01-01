@@ -1037,6 +1037,151 @@ def test_export_limits_per_format(
     assert "PNG asset limit" in r_asset.json()["description"]
 
 
+def test_export_limit_advice_conditions(
+    client: ApiClient, user: model.User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    avatar_id = _upload_media(client, user, cards.picture(130))
+    extra_id = _upload_media(client, user, cards.picture(131))
+    nsfw_pic_id = _upload_media(
+        client, user, cards.picture(132), tags=["nsfw"], safety="unsafe"
+    )
+
+    safe_card_id = ok(
+        create(
+            client,
+            user,
+            cards.v3_card(name="SafeLimit", description="x" * 1000),
+            images=[
+                {"role": "avatar", "postId": avatar_id},
+                {"role": "expression", "postId": extra_id, "label": "ok"},
+            ],
+        )
+    )["post"]["id"]
+    nsfw_card_id = ok(
+        create(
+            client,
+            user,
+            cards.v3_card(name="NsfwLimit", description="x" * 1000),
+            safety="unsafe",
+            tags=["nsfw"],
+            images=[{"role": "avatar", "postId": avatar_id}],
+        )
+    )["post"]["id"]
+    nsfw_text_card_id = ok(
+        create(
+            client,
+            user,
+            cards.v3_card(
+                name="NsfwTextLimit",
+                description="x" * 1000,
+                first_mes=f"![spicy](lithica:post/{nsfw_pic_id})",
+            ),
+            images=[{"role": "avatar", "postId": avatar_id}],
+        )
+    )["post"]["id"]
+
+    # Helper to hit JSON limit.
+    def _json_error(card_id: int) -> str:
+        resp = client.post(
+            f"/modules/cards/post/{card_id}/export",
+            user=user,
+            body={"format": "json"},
+        )
+        assert resp.status_code == 400
+        return resp.json()["description"]
+
+    monkeypatch.setitem(config.config, "max_base64_upload_size", 500)
+
+    # 1. Caller can use share links -> advises share links.
+    monkeypatch.setitem(config.config["privileges"], "share_links:create", "regular")
+    monkeypatch.setitem(config.config, "domain", "https://booru.test")
+    monkeypatch.setitem(config.config, "share_links_nsfw", False)
+    assert _json_error(safe_card_id).endswith("Export with share links instead.")
+
+    # 2. Missing share_links:create -> advises CHARX.
+    monkeypatch.setitem(config.config["privileges"], "share_links:create", "power")
+    assert _json_error(safe_card_id).endswith("Export as CHARX instead.")
+    monkeypatch.setitem(config.config["privileges"], "share_links:create", "regular")
+
+    # 3. Missing domain -> advises CHARX.
+    monkeypatch.setitem(config.config, "domain", "")
+    assert _json_error(safe_card_id).endswith("Export as CHARX instead.")
+    monkeypatch.setitem(config.config, "domain", "https://booru.test")
+
+    # 4. share_links_nsfw off + NSFW card -> advises CHARX.
+    assert _json_error(nsfw_card_id).endswith("Export as CHARX instead.")
+
+    # 5. share_links_nsfw off + safe card with NSFW text picture -> advises CHARX.
+    assert _json_error(nsfw_text_card_id).endswith("Export as CHARX instead.")
+
+    # 6. share_links_nsfw on + NSFW card -> advises share links.
+    monkeypatch.setitem(config.config, "share_links_nsfw", True)
+    assert _json_error(nsfw_card_id).endswith("Export with share links instead.")
+    assert _json_error(nsfw_text_card_id).endswith("Export with share links instead.")
+    monkeypatch.setitem(config.config, "share_links_nsfw", False)
+    monkeypatch.setitem(config.config, "max_base64_upload_size", 64 * 1024 * 1024)
+
+    # PNG limits: share links when allowed, CHARX when not.
+    monkeypatch.setattr(card_format, "MAX_CARD_SIZE", 500)
+    r_png_ok = client.post(
+        f"/modules/cards/post/{safe_card_id}/export", user=user, body={"format": "png"}
+    )
+    assert r_png_ok.status_code == 400
+    assert r_png_ok.json()["description"].endswith("Export with share links instead.")
+    r_png_nsfw = client.post(
+        f"/modules/cards/post/{nsfw_card_id}/export", user=user, body={"format": "png"}
+    )
+    assert r_png_nsfw.status_code == 400
+    assert r_png_nsfw.json()["description"].endswith("Export as CHARX instead.")
+    monkeypatch.undo()
+
+    # Re-apply privilege and domain after monkeypatch.undo().
+    monkeypatch.setitem(config.config["privileges"], "share_links:create", "regular")
+    monkeypatch.setitem(config.config, "domain", "https://booru.test")
+    monkeypatch.setitem(config.config, "share_links_nsfw", False)
+
+    # CHARX card.json limit: NEVER advises share links or CHARX.
+    monkeypatch.setattr(charx, "MAX_CARD_SIZE", 500)
+    r_charx_card = client.post(
+        f"/modules/cards/post/{safe_card_id}/export",
+        user=user,
+        body={"format": "charx"},
+    )
+    assert r_charx_card.status_code == 400
+    assert (
+        r_charx_card.json()["description"] == "card.json exceeds the 0 MiB CHARX limit."
+    )
+    monkeypatch.setattr(charx, "MAX_CARD_SIZE", 8 * 1024 * 1024)
+
+    # CHARX entry, icon, and unpacked limits: share links when allowed, else
+    # just the limit.
+    for attr, limit, needle in (
+        ("MAX_ENTRIES", 1, "entry limit."),
+        ("MAX_ICON_SIZE", 10, "icon limit."),
+        ("MAX_TOTAL_SIZE", 10, "unpacked size limit."),
+    ):
+        original = getattr(charx, attr)
+        monkeypatch.setattr(charx, attr, limit)
+        r_can = client.post(
+            f"/modules/cards/post/{safe_card_id}/export",
+            user=user,
+            body={"format": "charx"},
+        )
+        assert r_can.status_code == 400
+        assert r_can.json()["description"].endswith(
+            f"{needle} Export with share links instead."
+        )
+        r_cannot = client.post(
+            f"/modules/cards/post/{nsfw_card_id}/export",
+            user=user,
+            body={"format": "charx"},
+        )
+        assert r_cannot.status_code == 400
+        assert r_cannot.json()["description"].endswith(needle)
+        assert "Export" not in r_cannot.json()["description"]
+        monkeypatch.setattr(charx, attr, original)
+
+
 def test_share_link_mode_reuse_and_png_avatar_excluded(
     client: ApiClient, user: model.User, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -79,6 +79,10 @@ EMBEDDED_PREFIXES = ("embeded://", "embedded://", "__asset:")
 class Rejected(Exception):
     """The archive breaks a limit or is built to deceive; the message says how."""
 
+    def __init__(self, message: str, *, images_limit: bool = False) -> None:
+        super().__init__(message)
+        self.images_limit = images_limit
+
 
 class NotCharx(Exception):
     """The file is not a CHARX file, for no fault that needs naming."""
@@ -346,13 +350,12 @@ def write(
     )
     if len(card_bytes) > MAX_CARD_SIZE:
         raise Rejected(
-            f"{CARD_NAME} exceeds the {_megabytes(MAX_CARD_SIZE)} CHARX limit. "
-            "Export with share links instead."
+            f"{CARD_NAME} exceeds the {_megabytes(MAX_CARD_SIZE)} CHARX limit."
         )
     if 1 + len(entries) > MAX_ENTRIES:
         raise Rejected(
-            f"The CHARX archive exceeds the {MAX_ENTRIES} entry limit. "
-            "Export with share links instead."
+            f"The CHARX archive exceeds the {MAX_ENTRIES} entry limit.",
+            images_limit=True,
         )
     seen: set[str] = {CARD_NAME}
     total_size = len(card_bytes)
@@ -365,7 +368,8 @@ def write(
             if size > MAX_ICON_SIZE:
                 raise Rejected(
                     f"The card icon exceeds the {_megabytes(MAX_ICON_SIZE)} CHARX "
-                    "icon limit. Export with share links instead."
+                    "icon limit.",
+                    images_limit=True,
                 )
             if content_module.head(item, 8).startswith(_ARCHIVE_SIGNATURES):
                 raise Rejected("The icon of the card is an archive, not a picture.")
@@ -373,7 +377,8 @@ def write(
         if total_size > MAX_TOTAL_SIZE:
             raise Rejected(
                 f"The CHARX archive exceeds the {_megabytes(MAX_TOTAL_SIZE)} "
-                "unpacked size limit. Export with share links instead."
+                "unpacked size limit.",
+                images_limit=True,
             )
 
     with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_STORED) as zf:

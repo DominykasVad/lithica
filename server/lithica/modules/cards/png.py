@@ -86,6 +86,10 @@ class Embedded:
 class Oversized(Exception):
     """A card chunk holds more text than is read of one."""
 
+    def __init__(self, message: str = "", *, images_limit: bool = False) -> None:
+        super().__init__(message)
+        self.images_limit = images_limit
+
 
 def _inflate(data: bytes, limit: int) -> bytes | None:
     """Decompress, but never to more than `limit` bytes. None if it is not zlib."""
@@ -384,13 +388,13 @@ def write(
     if len(v3_text) + len(v2_text) > card_format.MAX_CARD_SIZE:
         limit_mib = card_format.MAX_CARD_SIZE // (1024 * 1024)
         raise Oversized(
-            f"The exported PNG card data exceeds the {limit_mib} MiB chunk limit. "
-            "Export with share links instead."
+            f"The exported PNG card data exceeds the {limit_mib} MiB chunk limit.",
+            images_limit=True,
         )
     if len(assets) > max_assets:
         raise Oversized(
-            f"The exported PNG has more than {max_assets} embedded images. "
-            "Export with share links instead."
+            f"The exported PNG has more than {max_assets} embedded images.",
+            images_limit=True,
         )
     prepared: list[tuple[bytes, ContentLike]] = []
     for path, content in assets:
@@ -401,8 +405,8 @@ def write(
         if max_asset_size is not None and size > max_asset_size:
             limit_mib = max_asset_size // (1024 * 1024)
             raise Oversized(
-                f"An embedded image exceeds the {limit_mib} MiB PNG asset limit. "
-                "Export with share links instead."
+                f"An embedded image exceeds the {limit_mib} MiB PNG asset limit.",
+                images_limit=True,
             )
         prepared.append((keyword, content))
 
