@@ -46,6 +46,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { pictureInsertion } from "@/text/insertPicture";
 import { jsonErrors } from "./jsonErrors";
 import { MACRO_START, macroRest, macroText } from "./macros";
 import { type MarkKind, textMarks } from "./marks";
@@ -70,6 +71,8 @@ export interface TextEditor {
   /** Opens the find panel, with the replacing or without, or closes it. */
   find(what: Finding | null): void;
   insertMacro(name: string): void;
+  /** Puts a picture, as Markdown writes it, where the cursor is. */
+  insertPicture(picture: string): void;
   /** Takes a text that was changed outside, the cursor in its place. */
   setText(text: string): void;
   /** Closes the innermost thing that is open; false when nothing was. */
@@ -456,6 +459,18 @@ export function createEditor({
         });
       }
       view.focus();
+    },
+    insertPicture(picture) {
+      const { from, to } = view.state.selection.main;
+      const text = view.state.doc.toString();
+      const { cursor, ...changes } = pictureInsertion(text, from, to, picture);
+      view.dispatch({
+        changes,
+        selection: { anchor: cursor },
+        scrollIntoView: true,
+        userEvent: "input",
+        annotations: isolateHistory.of("full"),
+      });
     },
     setText(changed) {
       const changes = textChanges(view.state.doc.toString(), changed);

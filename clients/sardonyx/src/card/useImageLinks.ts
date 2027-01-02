@@ -6,7 +6,8 @@ import { type Card, cardQuery } from "@/post/queries";
 
 export const ARCHIVE_POLL_MS = 5_000;
 
-const pause = (signal: AbortSignal) =>
+/** Waits this long; throws once the signal is aborted. */
+export const pause = (signal: AbortSignal, time = ARCHIVE_POLL_MS) =>
   new Promise<void>((resolve, reject) => {
     const stop = () => {
       clearTimeout(timer);
@@ -15,7 +16,7 @@ const pause = (signal: AbortSignal) =>
     const timer = setTimeout(() => {
       signal.removeEventListener("abort", stop);
       resolve();
-    }, ARCHIVE_POLL_MS);
+    }, time);
     signal.addEventListener("abort", stop, { once: true });
   });
 

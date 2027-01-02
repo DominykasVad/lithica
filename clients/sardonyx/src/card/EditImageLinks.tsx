@@ -12,6 +12,7 @@ import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { ApiErrorMessage } from "@/components/ApiErrorMessage";
 import { keepingCursor } from "@/editor/textChanges";
+import type { Picture } from "@/picker/pictures";
 import type { Card, ImageLinksAnswer } from "@/post/queries";
 import type { CardImageMap } from "@/text/CardText";
 import { buildCardImageMap } from "./CardViewer";
@@ -29,12 +30,16 @@ import { downloadOutcome, failedOf, rowCount, swapOutcome } from "./imageLinks";
 import {
   ARCHIVE_POLL_MS,
   downloadPictures,
+  pause,
   useCardPolling,
   useImageLinksRun,
 } from "./useImageLinks";
 
 /** The links are read again once typing rests this long. */
 export const LINKS_REST_MS = 1_000;
+
+/** A swap asks again about texts typed in meanwhile once they rest this long. */
+export const SWAP_REST_MS = 500;
 
 const NO_TEXTS: DraftText[] = [];
 
@@ -69,12 +74,20 @@ export function useDraftImageLinks({
 
   const [answer, setAnswer] = useState<ImageLinksAnswer | null>(null);
   const [error, setError] = useState<unknown>(null);
-  // every picture an answer named: what was typed back is known too
+  // every picture an answer named, or that was put in: what was typed back is
+  // known too
   const [pictures, setPictures] = useState<CardImageMap>(new Map());
   // the questions are counted, so that an answer that comes late is dropped
   const asked = useRef(0);
   const answered = useRef(0);
   const askedFor = useRef<DraftText[] | null>(null);
+
+  const addPictures = useCallback((more: CardImageMap) => {
+    setPictures((now) => {
+      const added = [...more].filter(([url, address]) => now.get(url) !== address);
+      return added.length > 0 ? new Map([...now, ...added]) : now;
+    });
+  }, []);
 
   const ask = useCallback(
     async (swap: boolean) => {
@@ -93,12 +106,7 @@ export function useDraftImageLinks({
           setAnswer(read);
           setError(null);
         }
-        setPictures((now) => {
-          const more = [...buildCardImageMap(read)].filter(
-            ([url, address]) => now.get(url) !== address,
-          );
-          return more.length > 0 ? new Map([...now, ...more]) : now;
-        });
+        addPictures(buildCardImageMap(read));
         return { sent, read };
       } catch (problem) {
         if (askedFor.current === sent) {
@@ -108,7 +116,16 @@ export function useDraftImageLinks({
         throw problem;
       }
     },
-    [postId],
+    [postId, addPictures],
+  );
+
+  /** A picture just put into a text: its address is known, the site isn't asked. */
+  const addPicture = useCallback(
+    (picture: Picture) =>
+      addPictures(
+        buildCardImageMap({ references: [{ id: picture.id, post: picture }] }),
+      ),
+    [addPictures],
   );
 
   /** Reads the links again; `changed`: only if the texts are others by now. */
@@ -149,6 +166,15 @@ export function useDraftImageLinks({
       return { text: downloadOutcome(urls, read.links ?? []) };
     });
 
+  /** Waits until nobody has typed for a while: not one request after the other. */
+  const textsRested = async (signal: AbortSignal) => {
+    let seen: DraftText[];
+    do {
+      seen = latest.current;
+      await pause(signal, SWAP_REST_MS);
+    } while (!sameTexts(seen, latest.current));
+  };
+
   const swap = (urls: string[]) =>
     run.start(urls.length > 0 ? "downloading" : "swapping", async (now) => {
       if (urls.length > 0) {
@@ -166,11 +192,15 @@ export function useDraftImageLinks({
           const outcome = swapOutcome(links, failedOf(urls, read.links ?? []));
           return { text: links > 0 ? `${outcome} Save keeps it.` : outcome };
         }
+        const typedIn = !sameTexts(sent, latest.current);
         for (const { key, text } of latest.current) {
           const done = swaps.get(key);
           links += done?.from === text ? done.links : 0;
         }
         keepingCursor(() => flushSync(() => setCard((one) => withSwaps(one, swaps))));
+        if (typedIn) {
+          await textsRested(now.signal);
+        }
       }
     });
 
@@ -181,6 +211,7 @@ export function useDraftImageLinks({
     answer,
     error,
     pictures,
+    addPicture,
     refresh,
     download,
     swap,

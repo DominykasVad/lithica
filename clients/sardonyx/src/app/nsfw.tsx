@@ -12,6 +12,9 @@ import { cn } from "@/lib/utils";
 import { infoQuery } from "./info";
 import { useSetting } from "./settings";
 
+/** The tag a NSFW post carries when the site does not say (`nsfwTag` of GET /info). */
+export const DEFAULT_NSFW_TAG = "nsfw";
+
 const REVEALED_KEY = "sardonyx.revealedNsfw";
 
 function storedRevealed(): Set<number> {

@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useRested } from "@/lib/rested";
+import { useSeenPart } from "@/lib/seenPart";
 import { cn } from "@/lib/utils";
 import { useWide } from "@/lib/wide";
 import type { EditorStatus, Finding, TextEditor, TextKind } from "./codeMirror";
@@ -56,6 +57,15 @@ export function useLargeEditor(value: string) {
 
 type Large = ReturnType<typeof useLargeEditor>["large"];
 
+/** What a dialog that chooses a picture for a text is given. */
+export interface PicturePicking {
+  /** takes the picture as the text shall name it */
+  onInsert(picture: string): void;
+  onClose(): void;
+  /** called once it is closed */
+  returnFocus(): void;
+}
+
 interface LargeEditorProps extends Large {
   /** what the text is called */
   name: string;
@@ -65,6 +75,8 @@ interface LargeEditorProps extends Large {
   problem?: string | null;
   /** draws the preview; without it there is none */
   preview?(text: string): ReactNode;
+  /** draws the dialog that chooses a picture; without it none can be put in */
+  pickPicture?(picking: PicturePicking): ReactNode;
 }
 
 const LENGTH = new Intl.NumberFormat("en");
@@ -90,33 +102,6 @@ function Tool({
       {...props}
     />
   );
-}
-
-/**
- * On a phone the keyboard covers the page without making it smaller: the
- * dialog takes the part that is seen, so that its toolbar and the line being
- * typed stay in it.
- */
-function useSeenPart(dialog: HTMLElement | null) {
-  useEffect(() => {
-    const seen = window.visualViewport;
-    if (!seen || !dialog) {
-      return;
-    }
-    const follow = () => {
-      // zoomed in, a part of the dialog is what one wants to see
-      const zoomed = Math.abs(seen.scale - 1) > 0.01;
-      dialog.style.setProperty("--seen-top", zoomed ? "0px" : `${seen.offsetTop}px`);
-      dialog.style.setProperty("--seen-height", zoomed ? "100dvh" : `${seen.height}px`);
-    };
-    follow();
-    seen.addEventListener("resize", follow);
-    seen.addEventListener("scroll", follow);
-    return () => {
-      seen.removeEventListener("resize", follow);
-      seen.removeEventListener("scroll", follow);
-    };
-  }, [dialog]);
 }
 
 const NOTHING: EditorStatus = { canUndo: false, canRedo: false, finding: null };
@@ -212,6 +197,7 @@ function EditorDialog({
   onChange,
   problem = null,
   preview,
+  pickPicture,
   returnFocus,
 }: LargeEditorProps & { returnFocus(): void }) {
   const id = useId();
@@ -230,6 +216,7 @@ function EditorDialog({
   });
   const [strip, setStrip] = useState(false);
   const [previewed, setPreviewed] = useState(false);
+  const [picking, setPicking] = useState(false);
   const wide = useWide();
   const rested = useRested(text);
   const restedProblem = useRested(problem);
@@ -325,6 +312,15 @@ function EditorDialog({
                 }}
               >
                 Insert macro
+              </Tool>
+            ) : null}
+            {pickPicture && !covered ? (
+              <Tool
+                off={!editor}
+                aria-haspopup="dialog"
+                onClick={() => setPicking(true)}
+              >
+                Insert picture…
               </Tool>
             ) : null}
             <Tool
@@ -437,6 +433,13 @@ function EditorDialog({
           <p role="status" className="text-destructive text-xs empty:hidden">
             {restedProblem}
           </p>
+          {picking
+            ? pickPicture?.({
+                onInsert: (picture) => editor?.insertPicture(picture),
+                onClose: () => setPicking(false),
+                returnFocus: () => editor?.focus(),
+              })
+            : null}
         </>
       )}
     </DialogContent>

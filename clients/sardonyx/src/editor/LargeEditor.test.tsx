@@ -9,6 +9,8 @@ import { LargeEditor, useLargeEditor } from "./LargeEditor";
 import { loadEditor } from "./load";
 
 vi.mock("./load");
+const wide = vi.hoisted(() => ({ is: true }));
+vi.mock("@/lib/wide", () => ({ useWide: () => wide.is }));
 
 /** In CodeMirror's place: remembers what it is asked. */
 function fakeEditor() {
@@ -38,6 +40,7 @@ function fakeEditor() {
       redo: note("redo"),
       find,
       insertMacro: note("insertMacro"),
+      insertPicture: note("insertPicture"),
       setText: note("setText"),
       escape: () => {
         const was = open;
@@ -73,6 +76,18 @@ function Field({ start = "One two" }: { start?: string }) {
         kind="text"
         onChange={setText}
         preview={(one) => <p>Previewed: {one}</p>}
+        pickPicture={({ onInsert, onClose, returnFocus }) => (
+          <button
+            type="button"
+            onClick={() => {
+              onInsert("![a](lithica:post/7)");
+              onClose();
+              returnFocus();
+            }}
+          >
+            Picture 7
+          </button>
+        )}
       />
     </>
   );
@@ -96,6 +111,7 @@ async function open(start?: string) {
 let fake: ReturnType<typeof fakeEditor>;
 beforeEach(() => {
   fake = fakeEditor();
+  wide.is = true;
 });
 
 describe("opening and closing", () => {
@@ -179,6 +195,26 @@ describe("the toolbar", () => {
     await user.click(tool("Insert macro"));
     expect(tool("Find")).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("group", { name: "Macros" })).toBeInTheDocument();
+  });
+
+  it("puts a picture in, and gives the text the focus back", async () => {
+    const user = await open();
+    const field = await screen.findByRole("textbox", { name: "Scenario" });
+    await user.click(tool("Insert picture…"));
+    await user.click(tool("Picture 7"));
+    expect(fake.calls).toEqual([["insertPicture", "![a](lithica:post/7)"]]);
+    expect(screen.queryByText("Picture 7")).toBeNull();
+    expect(field).toHaveFocus();
+  });
+
+  it("offers no picture while the preview covers the text", async () => {
+    wide.is = false;
+    const user = await open();
+    await screen.findByRole("textbox", { name: "Scenario" });
+    await user.click(tool("Preview"));
+    expect(screen.queryByRole("button", { name: "Insert picture…" })).toBeNull();
+    await user.click(tool("Preview"));
+    expect(tool("Insert picture…")).toBeInTheDocument();
   });
 
   it("offers a macro just added", async () => {

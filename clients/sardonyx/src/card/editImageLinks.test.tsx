@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST } from "@/post/fixtures";
 import { INFO, renderApp, type Sent } from "@/test-utils";
-import { LINKS_REST_MS } from "./EditImageLinks";
+import { LINKS_REST_MS, SWAP_REST_MS } from "./EditImageLinks";
 import { CARD, cardSite } from "./fixtures";
 import { ARCHIVE_POLL_MS } from "./useImageLinks";
 
@@ -334,6 +334,35 @@ describe("the editor's Image links tab", () => {
     await user.click(tab(/^Image links/));
     expect(await screen.findByText("Swapped 4 links. Save keeps it.")).toBeVisible();
     expect(reads(sent).filter((one) => one.swap)).toHaveLength(3);
+  });
+
+  it("asks again only once the typing rests", async () => {
+    const user = start();
+    let hold: (() => void) | null = null;
+    const { sent } = site({
+      downloaded: [A, B],
+      before: ({ swap }) =>
+        swap && !hold
+          ? new Promise((resolve) => {
+              hold = resolve;
+            })
+          : Promise.resolve(),
+    });
+    renderApp("/posts/5/edit?tab=image-links");
+    await user.click(await screen.findByRole("button", { name: "Swap links (2)" }));
+    await user.click(tab("Description"));
+    await waitFor(() => expect(hold).not.toBeNull());
+    const swaps = () => reads(sent).filter((one) => one.swap).length;
+    const description = await field("Description");
+    type(description, `![a](${A}) 0`);
+    await act(async () => hold?.());
+    for (let i = 1; i <= 5; i++) {
+      await pass(SWAP_REST_MS - 100);
+      type(description, `![a](${A}) ${i}`);
+    }
+    expect(swaps()).toBe(1);
+    await pass(SWAP_REST_MS * 2);
+    await waitFor(() => expect(description).toHaveValue("![a](lithica:post/41) 5"));
   });
 
   it("swaps nothing once the page is left, and offers the swap on return", async () => {
