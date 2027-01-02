@@ -1,6 +1,6 @@
 """
 The name a card is downloaded under: the character's name and the
-extension of the stored file.
+extension of the stored file. And the names of its expressions' pictures.
 
 The name comes out of an uploaded file and ends up as a file on somebody's
 disk, by way of an HTTP header. So it is made harmless for all three: no
@@ -9,6 +9,8 @@ breaks out of the header.
 """
 
 import unicodedata
+from collections import Counter
+from collections.abc import Sequence
 from urllib.parse import quote
 
 MAX_NAME_LENGTH = 100
@@ -59,26 +61,50 @@ def sanitised(name: str) -> str:
     return name
 
 
-def download_name(card_name: str, post_id: int, extension: str) -> tuple[str, str]:
+def expression_names(labels: Sequence[str]) -> list[str]:
+    """
+    The file names, without extensions, of pictures with these expressions.
+    SillyTavern reads the expression up to the first dash or dot: neither
+    stays in a label, and a dash and a number tell apart names that would be
+    the same on a file system that ignores case.
+    """
+    names: list[str] = []
+    seen: Counter[str] = Counter()
+    for label in labels:
+        text = label.strip().lower().replace("-", "_").replace(".", "_")
+        name = sanitised(text) or "expression"
+        key = name.casefold()
+        names.append(f"{name}-{seen[key]}" if seen[key] else name)
+        seen[key] += 1
+    return names
+
+
+def download_name(
+    card_name: str, post_id: int, extension: str, suffix: str = ""
+) -> tuple[str, str]:
     """
     The file name of a card's download: as it is, and in ASCII for programs
     that read nothing else. Without a usable name it is `card-<post id>`.
+    The suffix follows the name.
     """
     fallback = "card-%d" % post_id
     name = sanitised(card_name) or fallback
     ascii_name = name.encode("ascii", "replace").decode("ascii").replace("?", "_")
     if not _is_usable(ascii_name):
         ascii_name = fallback
-    return "%s.%s" % (name, extension), "%s.%s" % (ascii_name, extension)
+    ending = "%s.%s" % (suffix, extension)
+    return name + ending, ascii_name + ending
 
 
-def content_disposition(card_name: str, post_id: int, extension: str) -> str:
+def content_disposition(
+    card_name: str, post_id: int, extension: str, suffix: str = ""
+) -> str:
     """
     The `Content-Disposition` header of a card's download (RFC 6266): the
     ASCII name for every client, and the real name, encoded, for those that
     read `filename*`.
     """
-    name, ascii_name = download_name(card_name, post_id, extension)
+    name, ascii_name = download_name(card_name, post_id, extension, suffix)
     header = 'attachment; filename="%s"' % ascii_name
     if name != ascii_name:
         header += "; filename*=UTF-8''%s" % quote(name, safe="")

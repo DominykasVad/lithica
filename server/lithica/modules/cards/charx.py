@@ -337,6 +337,30 @@ def _write_card_entry(zf: zipfile.ZipFile, card_bytes: bytes) -> None:
     zf.writestr(info, card_bytes, compress_type=method)
 
 
+def _write_stored_entry(zf: zipfile.ZipFile, path: str, item: ContentLike) -> None:
+    info = zipfile.ZipInfo(path, date_time=_ZIP_TIME)
+    info.compress_type = zipfile.ZIP_STORED
+    if isinstance(item, Content):
+        with item.open() as src, zf.open(info, "w") as out:
+            while block := src.read(_COPY_BLOCK):
+                out.write(block)
+    else:
+        zf.writestr(info, item, compress_type=zipfile.ZIP_STORED)
+
+
+def write_files(dest: BinaryIO, entries: Sequence[tuple[str, ContentLike]]) -> None:
+    """Write a plain ZIP of files, without a card, within the CHARX limits."""
+    if len(entries) > MAX_ENTRIES:
+        raise Rejected(f"The ZIP archive exceeds the {MAX_ENTRIES} file limit.")
+    if sum(_content_size(item) for _, item in entries) > MAX_TOTAL_SIZE:
+        raise Rejected(
+            f"The ZIP archive exceeds the {_megabytes(MAX_TOTAL_SIZE)} size limit."
+        )
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_STORED) as zf:
+        for path, item in entries:
+            _write_stored_entry(zf, path, item)
+
+
 def write(
     dest: BinaryIO,
     card: Mapping[str, Any],
@@ -384,14 +408,7 @@ def write(
     with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_STORED) as zf:
         _write_card_entry(zf, card_bytes)
         for path, item in entries:
-            info = zipfile.ZipInfo(path, date_time=_ZIP_TIME)
-            info.compress_type = zipfile.ZIP_STORED
-            if isinstance(item, Content):
-                with item.open() as src, zf.open(info, "w") as out:
-                    while block := src.read(_COPY_BLOCK):
-                        out.write(block)
-            else:
-                zf.writestr(info, item, compress_type=zipfile.ZIP_STORED)
+            _write_stored_entry(zf, path, item)
         for info in zf.infolist():
             if info.file_size > info.compress_size * MAX_COMPRESSION_RATIO:
                 raise Rejected(

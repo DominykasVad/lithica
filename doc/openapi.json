@@ -9969,6 +9969,71 @@
         }
       }
     },
+    "/modules/cards/post/{post_id}/expressions": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Download the expressions of a character card",
+        "description": "Returns the card's expressions as a ZIP archive, which SillyTavern and\nLumiverse import: the pictures the viewer can see, as they are stored, in\nthe order a CHARX export has them in. There are no folders, and a\npicture's name is its expression in lower case: `joy.png`, and for more\nof the same `joy-1.png`, `joy-2.png`.\n\nSent as an attachment named after the character, with\n`X-Lithica-Export-Skipped` counting the expressions left out because they\nare videos or web addresses that are not downloaded.\n\nErrors:\n\n- the post does not exist\n- the post has no character card, or the card no expression pictures\n- there are more than 1000 pictures, or more than 512 MiB of them\n- privileges are too low",
+        "operationId": "download_card_expressions",
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "post_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Post Id"
+            }
+          },
+          {
+            "name": "bump-login",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Record this request as a login of the authenticated user.",
+              "default": false,
+              "title": "Bump-Login"
+            },
+            "description": "Record this request as a login of the authenticated user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A ZIP archive of the expressions' pictures.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/modules/cards/file-picture": {
       "post": {
         "tags": [

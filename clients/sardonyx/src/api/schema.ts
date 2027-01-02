@@ -2328,6 +2328,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modules/cards/post/{post_id}/expressions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the expressions of a character card
+         * @description Returns the card's expressions as a ZIP archive, which SillyTavern and
+         *     Lumiverse import: the pictures the viewer can see, as they are stored, in
+         *     the order a CHARX export has them in. There are no folders, and a
+         *     picture's name is its expression in lower case: `joy.png`, and for more
+         *     of the same `joy-1.png`, `joy-2.png`.
+         *
+         *     Sent as an attachment named after the character, with
+         *     `X-Lithica-Export-Skipped` counting the expressions left out because they
+         *     are videos or web addresses that are not downloaded.
+         *
+         *     Errors:
+         *
+         *     - the post does not exist
+         *     - the post has no character card, or the card no expression pictures
+         *     - there are more than 1000 pictures, or more than 512 MiB of them
+         *     - privileges are too low
+         */
+        get: operations["download_card_expressions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modules/cards/file-picture": {
         parameters: {
             query?: never;
@@ -8300,6 +8335,40 @@ export interface operations {
                     "image/png": string;
                     "application/x-charx": string;
                     "application/json": string;
+                };
+            };
+            /** @description The request was refused. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    download_card_expressions: {
+        parameters: {
+            query?: {
+                /** @description Record this request as a login of the authenticated user. */
+                "bump-login"?: boolean;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A ZIP archive of the expressions' pictures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             /** @description The request was refused. */

@@ -1118,6 +1118,24 @@ def _stream_export(result: export.ExportResult) -> Iterator[bytes]:
         result.file.close()
 
 
+def _export_response(
+    post: model.Post, result: export.ExportResult, suffix: str = ""
+) -> StreamingResponse:
+    return StreamingResponse(
+        _stream_export(result),
+        media_type=result.media_type,
+        headers={
+            "Content-Disposition": filename.content_disposition(
+                result.name, post.post_id, result.extension, suffix
+            ),
+            "Content-Length": str(result.size),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+            "X-Lithica-Export-Skipped": str(result.skipped),
+        },
+    )
+
+
 @downloads.post(
     "/post/{post_id}/export",
     operation_id="export_card",
@@ -1161,19 +1179,48 @@ def export_card(
     )
     if body.images == "links":
         db.session.commit()
-    return StreamingResponse(
-        _stream_export(result),
-        media_type=result.media_type,
-        headers={
-            "Content-Disposition": filename.content_disposition(
-                result.name, post.post_id, result.extension
-            ),
-            "Content-Length": str(result.size),
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-            "X-Lithica-Export-Skipped": str(result.skipped),
-        },
-    )
+    return _export_response(post, result)
+
+
+@downloads.get(
+    "/post/{post_id}/expressions",
+    response_class=StreamingResponse,
+    summary="Download the expressions of a character card",
+    responses={
+        200: {
+            "description": "A ZIP archive of the expressions' pictures.",
+            "content": {
+                export.EXPRESSIONS_MEDIA_TYPE: {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+            },
+        }
+    },
+)
+def download_card_expressions(
+    post_id: str,
+    _auth_user: Annotated[model.User, Depends(require("posts:view"))],
+) -> StreamingResponse:
+    """
+    Returns the card's expressions as a ZIP archive, which SillyTavern and
+    Lumiverse import: the pictures the viewer can see, as they are stored, in
+    the order a CHARX export has them in. There are no folders, and a
+    picture's name is its expression in lower case: `joy.png`, and for more
+    of the same `joy-1.png`, `joy-2.png`.
+
+    Sent as an attachment named after the character, with
+    `X-Lithica-Export-Skipped` counting the expressions left out because they
+    are videos or web addresses that are not downloaded.
+
+    Errors:
+
+    - the post does not exist
+    - the post has no character card, or the card no expression pictures
+    - there are more than 1000 pictures, or more than 512 MiB of them
+    - privileges are too low
+    """
+    post = _post(post_id)
+    return _export_response(post, export.export_expressions(post), " expressions")
 
 
 class CardPictureInput(RequestModel):

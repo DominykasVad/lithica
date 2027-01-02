@@ -287,4 +287,103 @@ describe("card download area and export dialog", () => {
     );
     expect(saved).toHaveLength(0);
   });
+
+  const expression = (id: number, mimeType = "image/png", type = "expression-of") => ({
+    id,
+    type,
+    label: "joy",
+    direction: "in",
+    post: { id: 200 + id, kind: "media", mimeType },
+  });
+
+  async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+    renderApp("/posts/5");
+    await user.click(await screen.findByRole("button", { name: "Export…" }));
+    return screen.findByRole("dialog", { name: "Export card" });
+  }
+
+  it("offers no expressions for a card without expression pictures", async () => {
+    cardSite({
+      card: { ...CARD, avatar: AVATAR },
+      relations: [expression(1, "image/png", "gallery-of"), expression(2, "video/mp4")],
+    });
+    const dialog = await openDialog(userEvent.setup());
+    await screen.findByRole("tab", { name: "Images (2)", hidden: true });
+    expect(within(dialog).queryByRole("region", { name: /Expressions/ })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /ZIP/ })).toBeNull();
+  });
+
+  it("saves the expressions as a ZIP and leaves the export alone", async () => {
+    const sent = cardSite({
+      card: { ...CARD, avatar: AVATAR },
+      relations: [
+        expression(1),
+        expression(2, "image/webp"),
+        expression(3, "video/mp4"),
+      ],
+      routes: {
+        ...loginAs("regular"),
+        "GET /modules/cards/post/5/expressions": {
+          body: null,
+          raw: new Uint8Array([80, 75]),
+          headers: {
+            "Content-Disposition": 'attachment; filename="Mira Vell expressions.zip"',
+            "X-Lithica-Export-Skipped": "1",
+          },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    const section = await within(dialog).findByRole("region", {
+      name: "Expressions 2",
+    });
+    expect(section).toHaveTextContent(
+      "For SillyTavern's sprite pack upload and Lumiverse.",
+    );
+    expect(section.closest("form")).toBeNull();
+    await user.click(
+      within(section).getByRole("button", { name: "Download as ZIP (2)" }),
+    );
+
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]?.name).toBe("Mira Vell expressions.zip");
+    const request = sent.find((one) => one.path.endsWith("/expressions"));
+    expect(request?.method).toBe("GET");
+    expect(request?.authorization).toMatch(/^Token /);
+    expect(sent.some((one) => one.path.endsWith("/export"))).toBe(false);
+    // the dialog stays, without the export's notice
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the expressions' error with them, and the card can still be exported", async () => {
+    cardSite({
+      card: { ...CARD, avatar: AVATAR },
+      relations: [expression(1)],
+      routes: {
+        "GET /modules/cards/post/5/expressions": {
+          status: 400,
+          body: {
+            name: "ValidationError",
+            title: "Validation error",
+            description: "The ZIP archive exceeds the 512 MiB size limit.",
+          },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    const section = await within(dialog).findByRole("region", {
+      name: "Expressions 1",
+    });
+    await user.click(within(section).getByRole("button", { name: /ZIP/ }));
+
+    expect(await within(section).findByRole("alert")).toHaveTextContent(
+      "The ZIP archive exceeds the 512 MiB size limit.",
+    );
+    expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
+    expect(within(dialog).getByRole("button", { name: "Export" })).toBeEnabled();
+    expect(saved).toHaveLength(0);
+  });
 });
