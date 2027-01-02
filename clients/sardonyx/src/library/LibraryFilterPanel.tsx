@@ -8,6 +8,7 @@ import {
   type Safety,
   writeLibraryFilter,
 } from "@/search/libraryFilters";
+import { CardFilter } from "./CardFilter";
 
 const TYPE_OPTIONS: readonly [MediaType, string][] = [
   ["image", "Images"],
@@ -22,14 +23,16 @@ const SAFETY_OPTIONS: readonly [Safety, string][] = [
 ];
 
 /**
- * The Library filters (Type and Safety). They read the search line and write
+ * The Library filters (Type, Safety and, with the cards module, Card). They read the search line and write
  * into it: changing one replaces only the tokens it owns, and is a new search.
  */
 export function LibraryFilterPanel({
   query,
+  hasCards,
   onChange,
 }: {
   query: string;
+  hasCards: boolean;
   onChange(next: string): void;
 }) {
   const id = useId();
@@ -114,6 +117,9 @@ export function LibraryFilterPanel({
           </option>
         ))}
       </Select>
+      {hasCards ? (
+        <CardFilter control={filters.card} onChange={(card) => set("card", card)} />
+      ) : null}
     </aside>
   );
 }

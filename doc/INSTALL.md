@@ -415,9 +415,10 @@ programs. With it on:
   entries; one that breaks a limit is refused with a message that says
   which. It is never unpacked to disk.
 - **Tags.** A post gets its card's creator and the card's own tags as tags.
-- **Search.** `card-creator:`, `card-spec:`, `card-format:`,
+- **Search.** `card-name:`, `card-creator:`, `card-spec:`, `card-format:`,
   `card-lorebook:` and `card-greetings:` find posts by their card,
-  `lorebook-name:` lorebooks by their name.
+  `lorebook-name:` lorebooks by their name, `card:` the pictures of a card
+  by its post number.
 - **Download.** `api/modules/cards/post/<id>/download` hands out the stored
   file under the character's name.
 

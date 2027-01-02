@@ -1,8 +1,8 @@
 """Search current card projections without reading document JSON.
 
-Creator, spec, greetings, linked entry totals and a lorebook's name come from
-module tables;
-file format remains a fact of the extracted content.
+Names, creator, spec, greetings and linked entry totals come from module
+tables; file format remains a fact of the extracted content; a card's pictures
+are the posts with a typed relation to it.
 """
 
 from typing import Any
@@ -87,6 +87,16 @@ _entries = (
 
 
 FILTERS: dict[str, Filter] = {
+    # card:<post number>, the posts with a typed relation of any type to it;
+    # a relation with an end the viewer can't see is left out by the engine
+    "card": search_util.create_subquery_filter(
+        model.Post.post_id,
+        model.PostTypedRelation.from_post_id,
+        model.PostTypedRelation.to_post_id,
+        search_util.create_num_filter,
+    ),
+    # card-name:<pattern>, as the card has it, wildcards allowed
+    "card-name": _current(Card.name, search_util.create_str_filter),
     # card-creator:<pattern>, as the card has it, wildcards allowed
     "card-creator": _current(Card.creator, search_util.create_str_filter),
     # card-spec:v1|v2|v3

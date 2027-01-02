@@ -479,11 +479,18 @@ adds:
   and `fixed` (`true` for the NSFW tag, also when it does not exist yet, and
   for every tag that implies it). Two names of one tag are one entry. Names
   the site does not accept as a tag have no entry.
-- **Search tokens.** `card-creator:<pattern>`, `card-spec:v1|v2|v3`,
-  `card-format:png|charx`, `card-lorebook:yes|no` and
+- **Search tokens.** `card-name:<pattern>`, `card-creator:<pattern>`,
+  `card-spec:v1|v2|v3`, `card-format:png|charx`, `card-lorebook:yes|no` and
   `card-greetings:<number or range>` find cards. `lorebook-name:<pattern>`
-  finds lorebooks by their current name, in any case. Both patterns take
+  finds lorebooks. Names are the current ones, in any case. The patterns take
   wildcards (`*`), several values separated by commas, and a leading `-`.
+- **Search token `card:<post number>`** finds the posts with a
+  [typed relation](#typed-relations-and-external-ids) of any type to that
+  card (its pictures), each once; several numbers separated by commas and a
+  leading `-` work too. A value that is no number is a search error. Most of
+  these pictures are unlisted, and the token keeps the default of `listed:`:
+  `card:12 listed:any` finds them all. A card the viewer can't see is like
+  one that doesn't exist: `card:` finds nothing, `-card:` leaves nothing out.
 - **Post field `card`**, returned only when `fields` names it: `name`,
   `creator`, `spec`, `format`, `avatar` (`{id, thumbnailUrl, contentUrl,
   mimeType, listed}` or `null`), `greetingCount` and `lorebookEntryCount`, or `null`
@@ -2263,7 +2270,8 @@ More than one `listed:` token, `-listed:any`, and values other than
 `yes`, `no`, `any` are search errors. The query returned by the API is the
 query supplied by the caller; the implicit default is not added to that text.
 Other tokens keep the default: for example, `fav:alice listed:any`,
-`uploader:alice listed:any`, or `pool:12 listed:any` includes unlisted
+`uploader:alice listed:any`, `pool:12 listed:any`, or (with the cards module)
+`card:12 listed:any` includes unlisted
 matches, while those searches without `listed:` exclude them.
 
 The listed default applies only to post searches. It does **not** filter:

@@ -68,10 +68,11 @@ where they stay until someone moves them. As with every automatic tag,
 tags are added when the file is uploaded or replaced and never taken away,
 and `lithica-admin reextract` does not tag.
 
-Search. `card-creator:<pattern>`, `card-spec:v1|v2|v3`,
-`card-format:png|charx`, `card-lorebook:yes|no` and
+Search. `card-name:<pattern>`, `card-creator:<pattern>`,
+`card-spec:v1|v2|v3`, `card-format:png|charx`, `card-lorebook:yes|no` and
 `card-greetings:<number or range>` find posts by their card,
-`lorebook-name:<pattern>` lorebooks by their name.
+`lorebook-name:<pattern>` lorebooks by their name, and `card:<post number>`
+the posts with a typed relation to that card: its pictures.
 
 Documents. Uploads create card version 0 without the embedded book and
 link a separate lorebook document. The file and post_content remain what
