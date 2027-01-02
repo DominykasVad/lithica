@@ -140,6 +140,8 @@ test("goes to all settings of an entry and back with unsaved changes, on a phone
   expect(await scrollsSideways(page)).toBe(false);
 
   await page.getByRole("link", { name: "Back to card" }).click();
+  // the lorebook's editor has a "Fog" too: not that one
+  await expect(page.getByRole("tab", { name: "Lorebooks (2)" })).toBeVisible();
   await page.getByRole("button", { name: /^Fog/ }).click();
   await expect(page.getByText("Also set: at depth 2 as user, sticky 5.")).toBeVisible();
   await save(page);

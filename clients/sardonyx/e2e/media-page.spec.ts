@@ -37,12 +37,19 @@ async function firstRowPostIds(page: Page): Promise<number[]> {
 }
 
 async function stepNext(page: Page, times: number): Promise<number> {
+  // the page before stays until the next one is drawn: a list has a "Next page"
+  // too, a post its own "Next" and "Back to …"
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
   for (let i = 0; i < times; i++) {
     const before = page.url();
     const next = page.getByRole("link", { name: "Next" });
     await expect(next).toBeVisible();
     await next.click();
     await expect(page).not.toHaveURL(before);
+    await expect(page.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      new RegExp(`${new URL(before).pathname}(\\?|$)`),
+    );
   }
   const match = page.url().match(/\/posts\/(\d+)/);
   expect(match).not.toBeNull();
