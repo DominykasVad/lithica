@@ -5,7 +5,7 @@
  * can't see too.
  */
 import { changes, draftOf, type EditField } from "@/post/edit";
-import { escapeValue } from "@/search/query";
+import { wordTokens } from "@/search/query";
 import {
   type BookBase,
   bookDraftsOf,
@@ -252,14 +252,7 @@ export function alsoSet(entry: EntryDraft): string {
 
 /** What a field of words searches the linkable lorebooks with. */
 export const lorebookSearch = (typed: string) =>
-  [
-    "kind:lorebook",
-    "listed:any",
-    ...typed
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((word) => `lorebook-name:*${escapeValue(word)}*`),
-  ].join(" ");
+  ["kind:lorebook", "listed:any", ...wordTokens("lorebook-name", typed)].join(" ");
 
 /** Said where discarding the card's changes takes those of lorebooks with it. */
 export const discardNote = (books: number) =>

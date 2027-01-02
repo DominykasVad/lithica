@@ -56,6 +56,13 @@ export function escapeValue(text: string): string {
     .replace(/^-/, "\\-");
 }
 
+/** One `key:*word*` token for each word typed: each is somewhere in the value. */
+export const wordTokens = (key: string, typed: string): string[] =>
+  typed
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => `${key}:*${escapeValue(word)}*`);
+
 /** What `escapeValue` made, back as text. */
 export function unescapeValue(text: string): string {
   return text.replace(/\\(.)/gs, "$1");
