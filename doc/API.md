@@ -848,27 +848,33 @@ exists.
 
 In `embedded` mode, card texts never contain base64 data URIs. CHARX stores
 assets at `embeded://assets/<type>/<kind>/<n>.<ext>` and streams each visible
-picture named in card texts into `embeded://assets/other/<kind>/<n>.<ext>`
-(listed once per post in `assets` with type `x_lithica_text`, name `<post_id>`,
-`uri` and `ext`, even if the post is also the avatar or another asset). PNG
-holds the card's main picture only (its `ccdefault:` entry in `assets`) and
-never writes `chara-ext-asset_:` chunks; in PNG, outside addresses in `assets`
-and card texts stay as written (downloaded or not), visible `lithica:post/<id>`
-references and related images (alternate avatars, expressions) take the first
-sorted archived address the card has on record for that post, and entries or
-text references without one (including pictures from the card's own file) are
-left out of `assets` or stay as written in texts and are counted in
-`X-Lithica-Export-Skipped`. JSON writes base64 data URIs for `assets`, and
-handles card texts as PNG does. Exports that exceed the module's reader limits
-(PNG 32 MiB chunk total; CHARX 8 MiB `card.json`, 16 MiB icon, 1000 entries,
-512 MiB unpacked, 100:1 ratio; JSON `max_base64_upload_size`) are refused.
+picture named in card texts (whether as `lithica:post/<id>`, an archived web
+address, or an `embeded://` / `embedded://` address matching a current-file
+image in `images`) into `embeded://assets/other/<kind>/<n>.<ext>` (listed once
+per post in `assets` with type `x_lithica_text`, name `<post_id>`, `uri` and
+`ext`, even if the post is also the avatar or another asset; stored
+`x_lithica_text` entries from `assets` are rebuilt from the texts rather than
+carried over, and new archive entry names avoid any unresolved `embeded://` /
+`embedded://` address left in a text). PNG holds the card's main picture only
+(its `ccdefault:` entry in `assets`) and never writes `chara-ext-asset_:`
+chunks; in PNG, outside addresses in `assets` and card texts stay as written
+(downloaded or not), visible `lithica:post/<id>` references, resolved
+`embeded://` / `embedded://` text addresses and related images (alternate
+avatars, expressions) take the first sorted archived address the card has on
+record for that post, and entries or text references without one (including
+pictures from the card's own file) are left out of `assets` or stay as written
+in texts and are counted in `X-Lithica-Export-Skipped`. JSON writes base64 data
+URIs for `assets`, and handles card texts as PNG does. Exports that exceed the
+module's reader limits (PNG 32 MiB chunk total; CHARX 8 MiB `card.json`, 16 MiB
+icon, 1000 entries, 512 MiB unpacked, 100:1 ratio; JSON
+`max_base64_upload_size`) are refused.
 
 In `links` mode, `share_links:create` and a configured `domain` are required.
-Each linked image reuses the caller's non-expiring share link noted
-`Card export`, or creates one (committed before sending the file; refused
-exports create none). The PNG's own picture never gets a share link. While
-`share_links_nsfw` is off, exporting with links is refused if the card or any
-linked image is NSFW.
+Each linked image (including resolved `embeded://` / `embedded://` text
+addresses) reuses the caller's non-expiring share link noted `Card export`, or
+creates one (committed before sending the file; refused exports create none).
+The PNG's own picture never gets a share link. While `share_links_nsfw` is off,
+exporting with links is refused if the card or any linked image is NSFW.
 
 ### Deleting a card's original file
 

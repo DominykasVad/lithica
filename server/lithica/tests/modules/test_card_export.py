@@ -8,7 +8,7 @@ import struct
 import zlib
 from collections.abc import Callable
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from PIL import Image
@@ -1961,3 +1961,405 @@ def test_exported_card_uploaded_again_gets_the_same_tags(
         )
     )
     assert [tag["names"][0] for tag in again["tags"]] == names
+
+
+def test_export_embedded_text_links_all_formats_and_modes(
+    client: ApiClient, user: model.User
+) -> None:
+    from lithica.modules.cards import export as export_mod
+    from lithica.modules.cards import file_images, image_links
+
+    config.config["domain"] = "https://booru.test"
+    config.config["privileges"]["share_links:create"] = "regular"
+    config.config["privileges"]["posts:edit:document"] = "regular"
+
+    avatar = cards.picture(10)
+    pic_a = cards.picture(20)
+    pic_b = cards.picture(30)
+    pic_c = cards.picture(40)
+    text = (
+        '![md](embeded://assets/other/images/a.png "t") '
+        "![alt](embedded://assets/other/images/b.png) "
+        "![up](EMBEDED://assets/other/images/a.png) "
+        "![ent](embeded://assets/other/a&amp;b.png) "
+        '<img src="EMBEDDED://assets/other/images/b.png" '
+        'srcset="embeded://assets/other/images/a.png 1x, '
+        'embedded://assets/other/a&amp;b.png 2x"> '
+        "<div style=\"background: url('embeded://assets/other/images/a.png')\"></div>"
+        "<style>p { background: url(embedded://assets/other/images/b.png) }</style>"
+    )
+    raw_card = cards.charx_card(
+        name="EmbeddedText",
+        first_mes=text,
+        assets=[
+            {
+                "type": "icon",
+                "uri": "embeded://assets/icon/images/main.png",
+                "name": "main",
+                "ext": "png",
+            },
+            {
+                "type": "x_lithica_text",
+                "uri": "embeded://assets/other/images/a.png",
+                "name": "1",
+                "ext": "png",
+            },
+            {
+                "type": "x_lithica_text",
+                "uri": "embedded://assets/other/images/b.png",
+                "name": "2",
+                "ext": "png",
+            },
+            {
+                "type": "x_lithica_text",
+                "uri": "embeded://assets/other/a&b.png",
+                "name": "3",
+                "ext": "png",
+            },
+        ],
+    )
+    archive_bytes = cards.archive(
+        {
+            charx.CARD_NAME: json.dumps(raw_card).encode("utf-8"),
+            "assets/icon/images/main.png": avatar,
+            "assets/other/images/a.png": pic_a,
+            "assets/other/images/b.png": pic_b,
+            "assets/other/a&b.png": pic_c,
+        }
+    )
+    card_id = ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={"safety": "safe"},
+            files={"content": archive_bytes},
+        )
+    )["id"]
+    file_images.read_all(posts.get_post_by_id(card_id), user)
+    db.session.commit()
+
+    # Nothing new in links, references, untrackedLinks (card route and image-links).
+    card_info = ok(client.get(f"/modules/cards/post/{card_id}", user=user))
+    assert card_info["links"] == []
+    assert card_info["references"] == []
+    assert card_info["untrackedLinks"] == 0
+    draft_links = ok(
+        client.post(
+            f"/modules/cards/post/{card_id}/image-links",
+            user=user,
+            body={"texts": [text]},
+        )
+    )
+    assert draft_links["links"] == []
+    assert draft_links["references"] == []
+    assert draft_links["untrackedLinks"] == 0
+
+    # CHARX embedded: all 9 occurrences rewritten, 3 text files + 1 icon = 4 entries.
+    charx_resp = client.post(
+        f"/modules/cards/post/{card_id}/export",
+        user=user,
+        body={"format": "charx", "spec": "v3", "images": "embedded"},
+    )
+    assert charx_resp.status_code == 200
+    assert charx_resp.headers["x-lithica-export-skipped"] == "0"
+    with charx.opened(io.BytesIO(charx_resp.content)) as opened:
+        non_card = [e.filename for e in opened.entries if e.filename != charx.CARD_NAME]
+        assert len(non_card) == 4
+        data = cast(dict[str, Any], opened.card["data"])
+        exported_text = cast(str, data["first_mes"])
+        found = list(image_links.in_text(exported_text, embedded=True))
+        assert len(found) == 9
+        bytes_by_order = [
+            opened.archive.read(link.embedded)
+            for link in found
+            if link.embedded is not None
+        ]
+        assert bytes_by_order == [
+            pic_a,
+            pic_b,
+            pic_a,
+            pic_c,
+            pic_b,
+            pic_a,
+            pic_c,
+            pic_a,
+            pic_b,
+        ]
+
+    # PNG and JSON embedded without original URLs: text stays, all 9 skipped.
+    for fmt, spec in (("png", "v3+v2"), ("png", "v2"), ("json", "v3"), ("json", "v2")):
+        resp = client.post(
+            f"/modules/cards/post/{card_id}/export",
+            user=user,
+            body={"format": fmt, "spec": spec, "images": "embedded"},
+        )
+        assert resp.status_code == 200
+        assert resp.headers["x-lithica-export-skipped"] == "9"
+        for exported_card in _exported_cards(resp.content, fmt):
+            assert exported_card["data"]["first_mes"] == text
+
+    # Record an original URL for pic_a's post -> PNG and JSON use it for its 4 uses.
+    row_a = (
+        db.session.query(CardImage)
+        .filter(
+            CardImage.card_post_id == card_id,
+            CardImage.uri == "embeded://assets/other/images/a.png",
+        )
+        .one()
+    )
+    origin_url = "https://origin.test/pic_a.png"
+    db.session.add(
+        ArchivedLink(
+            card_post_id=card_id,
+            url=origin_url,
+            url_hash=archived_links.url_hash(origin_url),
+            status="archived",
+            reason=None,
+            post_id=row_a.post_id,
+            attempts=1,
+            last_attempt_time=util.utcnow(),
+        )
+    )
+    db.session.commit()
+    for fmt, spec in (("png", "v3+v2"), ("json", "v3")):
+        resp = client.post(
+            f"/modules/cards/post/{card_id}/export",
+            user=user,
+            body={"format": fmt, "spec": spec, "images": "embedded"},
+        )
+        assert resp.status_code == 200
+        assert resp.headers["x-lithica-export-skipped"] == "5"
+        for exported_card in _exported_cards(resp.content, fmt):
+            out_text = exported_card["data"]["first_mes"]
+            assert out_text.count(origin_url) == 4
+            assert "embedded://assets/other/images/b.png" in out_text
+
+    # Links mode: all 9 become share links across formats.
+    for fmt, spec in (("charx", "v3"), ("png", "v3"), ("json", "v3")):
+        resp = client.post(
+            f"/modules/cards/post/{card_id}/export",
+            user=user,
+            body={"format": fmt, "spec": spec, "images": "links"},
+        )
+        assert resp.status_code == 200
+        assert resp.headers["x-lithica-export-skipped"] == "0"
+        out_text = _exported_cards(resp.content, fmt)[0]["data"]["first_mes"]
+        assert out_text.count("https://booru.test/share/") == 9
+
+    # Mark pic_a NSFW with share_links_nsfw off: links mode refused, advice omits links.
+    _set_tags(client, user, row_a.post_id, ["nsfw"])
+
+    refused = client.post(
+        f"/modules/cards/post/{card_id}/export",
+        user=user,
+        body={"format": "charx", "spec": "v3", "images": "links"},
+    )
+    assert refused.status_code == 400
+    assert "NSFW" in refused.json()["description"]
+
+    with pytest.raises(Exception) as exc_info:
+        export_mod.export_card(
+            posts.get_post_by_id(card_id),
+            user,
+            fmt="json",
+            spec="v3",
+            image_mode="embedded",
+            max_json_size=10,
+        )
+    assert "Export with share links instead." not in str(exc_info.value)
+    assert "Export as CHARX instead." in str(exc_info.value)
+
+
+def test_export_embedded_text_hidden_missing_collision_and_replaced_file(
+    client: ApiClient, user: model.User
+) -> None:
+    from lithica.modules.cards import file_images
+
+    avatar = cards.picture(11)
+    visible_pic = cards.picture(21)
+    hidden_pic = cards.picture(31)
+
+    # Text names:
+    # - a valid picture (pic)
+    # - a hidden picture (hid)
+    # - two missing pictures whose paths match what the new CHARX would pick
+    #   for the avatar (assets/icon/images/0.png) and first text picture
+    #   (assets/other/images/1.png).
+    text = (
+        "![ok](embeded://assets/other/images/ok.png) "
+        "![hid](embeded://assets/other/images/hid.png) "
+        "![miss0](embeded://assets/icon/images/0.png) "
+        "![miss1](embedded://assets/other/images/1.png)"
+    )
+    raw_card = cards.charx_card(
+        name="Collisions",
+        first_mes=text,
+        assets=[
+            {
+                "type": "icon",
+                "uri": "embeded://assets/icon/images/main.png",
+                "name": "main",
+                "ext": "png",
+            },
+            {
+                "type": "x_lithica_text",
+                "uri": "embeded://assets/other/images/ok.png",
+                "name": "ok",
+                "ext": "png",
+            },
+            {
+                "type": "x_lithica_text",
+                "uri": "embeded://assets/other/images/hid.png",
+                "name": "hid",
+                "ext": "png",
+            },
+        ],
+    )
+    archive_bytes = cards.archive(
+        {
+            charx.CARD_NAME: json.dumps(raw_card).encode("utf-8"),
+            "assets/icon/images/main.png": avatar,
+            "assets/other/images/ok.png": visible_pic,
+            "assets/other/images/hid.png": hidden_pic,
+        }
+    )
+    card_id = ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={"safety": "safe"},
+            files={"content": archive_bytes},
+        )
+    )["id"]
+    file_images.read_all(posts.get_post_by_id(card_id), user)
+    # Hide hid.png from anonymous under nsfw-login.
+    hid_row = (
+        db.session.query(CardImage)
+        .filter(
+            CardImage.card_post_id == card_id,
+            CardImage.uri == "embeded://assets/other/images/hid.png",
+        )
+        .one()
+    )
+    _set_tags(client, user, hid_row.post_id, ["nsfw"])
+
+    # Export as anonymous: hid, miss0, miss1 are unresolved (skipped == 3).
+    resp = client.post(
+        f"/modules/cards/post/{card_id}/export",
+        body={"format": "charx", "spec": "v3", "images": "embedded"},
+    )
+    assert resp.status_code == 200
+    assert resp.headers["x-lithica-export-skipped"] == "3"
+    with charx.opened(io.BytesIO(resp.content)) as opened:
+        names = {e.filename for e in opened.entries if e.filename != charx.CARD_NAME}
+        assert "assets/icon/images/0.png" not in names
+        assert "assets/other/images/1.png" not in names
+        assert "assets/other/images/hid.png" not in names
+        data = cast(dict[str, Any], opened.card["data"])
+        out_text = cast(str, data["first_mes"])
+        assert "![hid](embeded://assets/other/images/hid.png)" in out_text
+        assert "![miss0](embeded://assets/icon/images/0.png)" in out_text
+        assert "![miss1](embedded://assets/other/images/1.png)" in out_text
+        ok_match = re.search(r"!\[ok\]\(embeded://([^)]+)\)", out_text)
+        assert ok_match is not None
+        assert opened.archive.read(ok_match[1]) == visible_pic
+        assert charx.main_icon(opened) == avatar
+
+    # Replace the card's file with a PNG (different CardImage rows): the text's
+    # embeded:// paths are not guessed by position; all 4 stay and are skipped.
+    config.config["privileges"]["posts:edit:content"] = "regular"
+    version = ok(client.get(f"/post/{card_id}", user=user))["version"]
+    new_png = cards.png_card(cards.v3_card(name="Collisions", first_mes=text), shade=55)
+    ok(
+        client.put(
+            f"/modules/cards/post/{card_id}/file",
+            user=user,
+            body={"version": version},
+            files={"content": new_png},
+        )
+    )
+    resp_after = client.post(
+        f"/modules/cards/post/{card_id}/export",
+        user=user,
+        body={"format": "charx", "spec": "v3", "images": "embedded"},
+    )
+    assert resp_after.status_code == 200
+    assert resp_after.headers["x-lithica-export-skipped"] == "4"
+    with charx.opened(io.BytesIO(resp_after.content)) as opened:
+        data = cast(dict[str, Any], opened.card["data"])
+        assert data["first_mes"] == text
+        names = {e.filename for e in opened.entries if e.filename != charx.CARD_NAME}
+        assert "assets/icon/images/0.png" not in names
+        assert "assets/other/images/1.png" not in names
+
+
+def test_export_charx_embedded_text_round_trips_three_times(
+    client: ApiClient, user: model.User
+) -> None:
+    from lithica.modules.cards import file_images, image_links
+
+    pic_avatar = cards.picture(15)
+    pic_other = cards.picture(25)
+    avatar_id = _upload_media(client, user, pic_avatar)
+    other_id = _upload_media(client, user, pic_other)
+
+    card_id = ok(
+        create(
+            client,
+            user,
+            cards.v3_card(
+                name="ThreeRounds",
+                first_mes=(
+                    f"![av](lithica:post/{avatar_id}) ![other](lithica:post/{other_id})"
+                ),
+            ),
+            images=[{"role": "avatar", "postId": avatar_id}],
+        )
+    )["post"]["id"]
+
+    current_id = card_id
+    for _ in range(3):
+        resp = client.post(
+            f"/modules/cards/post/{current_id}/export",
+            user=user,
+            body={"format": "charx", "spec": "v3", "images": "embedded"},
+        )
+        assert resp.status_code == 200
+        assert resp.headers["x-lithica-export-skipped"] == "0"
+        charx_bytes = resp.content
+        with charx.opened(io.BytesIO(charx_bytes)) as opened:
+            non_card = [
+                e.filename for e in opened.entries if e.filename != charx.CARD_NAME
+            ]
+            assert len(non_card) == 3
+            data = cast(dict[str, Any], opened.card["data"])
+            assert len(data["assets"]) == 3
+            assert charx.main_icon(opened) == pic_avatar
+            found = list(
+                image_links.in_text(cast(str, data["first_mes"]), embedded=True)
+            )
+            assert len(found) == 2
+            assert found[0].embedded is not None and found[1].embedded is not None
+            assert opened.archive.read(found[0].embedded) == pic_avatar
+            assert opened.archive.read(found[1].embedded) == pic_other
+
+        # Wipe posts so the next upload starts fresh.
+        for existing in db.session.query(model.Post).all():
+            posts.delete(existing)
+        db.session.commit()
+
+        uploaded = ok(
+            client.post(
+                "/posts",
+                user=user,
+                body={"safety": "safe"},
+                files={"content": charx_bytes},
+            )
+        )
+        current_id = uploaded["id"]
+        file_images.read_all(posts.get_post_by_id(current_id), user)
+        db.session.commit()
+        info = ok(client.get(f"/modules/cards/post/{current_id}", user=user))
+        assert info["links"] == []
+        assert info["references"] == []
+        assert info["untrackedLinks"] == 0
