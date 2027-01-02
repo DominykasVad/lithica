@@ -30,6 +30,7 @@ import {
 } from "./edit";
 import { PostFields, SAFETY_LABELS } from "./PostFields";
 import { type Post, postQuery } from "./queries";
+import type { PostSearch } from "./search";
 
 /** Escape, unless something inside (the list of tags) took it first, cancels. */
 function escapeCancels(onCancel: () => void) {
@@ -273,6 +274,7 @@ function DeleteConfirmation({
   postFields,
   from,
   backTo,
+  afterDelete,
   onCancel,
 }: {
   post: Post;
@@ -280,6 +282,7 @@ function DeleteConfirmation({
   postFields: string;
   from: LibrarySearch;
   backTo: SectionPath;
+  afterDelete?: { cardId: number; search: PostSearch };
   onCancel(): void;
 }) {
   const id = useId();
@@ -301,8 +304,16 @@ function DeleteConfirmation({
         }),
       ),
     onSuccess: async () => {
-      // back to where the section list was, then the post out of what is kept
-      await navigate({ to: backTo, search: from });
+      // back to the card or section list, then the post out of what is kept
+      if (afterDelete) {
+        await navigate({
+          to: "/posts/$id",
+          params: { id: String(afterDelete.cardId) },
+          search: afterDelete.search,
+        });
+      } else {
+        await navigate({ to: backTo, search: from });
+      }
       deletedPost(client, postId);
     },
   });
@@ -372,6 +383,7 @@ export function PostActions({
   postFields,
   from,
   backTo,
+  afterDelete,
   layout = "row",
   onShare,
   beforeEdit,
@@ -386,6 +398,8 @@ export function PostActions({
   postFields: string;
   from: LibrarySearch;
   backTo: SectionPath;
+  /** return to this card instead of the section list after deleting */
+  afterDelete?: { cardId: number; search: PostSearch };
   /** "row" for media and lorebook posts, "grid" for cards with extra secondary and destructive actions */
   layout?: "row" | "grid";
   /** present when the user may open the Share links dialog from the bar */
@@ -526,6 +540,7 @@ export function PostActions({
           postFields={postFields}
           from={from}
           backTo={backTo}
+          afterDelete={afterDelete}
           onCancel={() => close("delete")}
         />
       ) : null}

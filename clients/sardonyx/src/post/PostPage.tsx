@@ -63,7 +63,9 @@ import { download, fallbackName } from "./download";
 import { DELETE_PRIVILEGE, EDIT_PRIVILEGES, editableFields } from "./edit";
 import { MediaPicture } from "./MediaPicture";
 import {
+  type CardContext,
   neighbourSearch,
+  useCardContext,
   useNeighbours,
   usePrefetchNeighbourPosts,
   usePreloadNeighbours,
@@ -83,6 +85,8 @@ import {
 } from "./queries";
 import { ShareLinksDialog, useCanShareLinks } from "./ShareLinks";
 import {
+  backToCard,
+  forCardPicture,
   formatCompare,
   fromLibrary,
   type PostSearch,
@@ -359,7 +363,7 @@ function ignoreArrows(target: EventTarget | null): boolean {
   );
 }
 
-/** Links to the post before and after in the search, and the arrow keys. */
+/** Links to the post before and after in the search (or card), and the arrow keys. */
 function PrevNext({
   id,
   section,
@@ -367,6 +371,7 @@ function PrevNext({
   from,
   aroundSearch,
   fields,
+  cardContext,
   hasCards = false,
   keysDisabled = false,
   currentLoaded = false,
@@ -377,14 +382,25 @@ function PrevNext({
   from: LibrarySearch;
   aroundSearch: string;
   fields: string;
+  cardContext?: CardContext;
   hasCards?: boolean;
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
   const navigate = useNavigate();
-  const { prev, next } = useNeighbours(id, search, aroundSearch);
+  const inCard = Boolean(cardContext?.active && cardContext.cardId !== null);
+  const libraryNeighbours = useNeighbours(id, search, aroundSearch, !inCard);
+  const { prev, next } = inCard
+    ? { prev: cardContext?.prev ?? null, next: cardContext?.next ?? null }
+    : libraryNeighbours;
+  const cardId = cardContext?.cardId ?? null;
   usePrefetchNeighbourPosts(prev, next, fields, hasCards);
   usePreloadNeighbours(currentLoaded, prev, next, siteUrl);
+
+  const searchFor = (targetPos: number | undefined): PostSearch =>
+    inCard && cardId !== null
+      ? forCardPicture(cardId, search)
+      : neighbourSearch(from, targetPos);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -407,23 +423,27 @@ function PrevNext({
             : undefined;
       if (target?.post.id !== undefined) {
         event.preventDefault();
-        if (target.pos !== undefined) {
+        if (!inCard && target.pos !== undefined) {
           writeReturnAt(section.to, from.q ?? "", target.pos);
         }
         navigate({
           to: "/posts/$id",
           params: { id: String(target.post.id) },
-          search: neighbourSearch(from, target.pos),
+          search:
+            inCard && cardId !== null
+              ? forCardPicture(cardId, search)
+              : neighbourSearch(from, target.pos),
           replace: true,
         });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prev, next, navigate, from, section.to, keysDisabled]);
+  }, [prev, next, navigate, from, section.to, keysDisabled, inCard, cardId, search]);
 
   const remember = (event: MouseEvent<HTMLAnchorElement>, pos: number | undefined) => {
     if (
+      !inCard &&
       pos !== undefined &&
       !event.defaultPrevented &&
       event.button === 0 &&
@@ -444,7 +464,7 @@ function PrevNext({
         <Link
           to="/posts/$id"
           params={{ id: String(prev.post.id) }}
-          search={neighbourSearch(from, prev.pos)}
+          search={searchFor(prev.pos)}
           replace
           onClick={(event) => remember(event, prev.pos)}
           className={pill}
@@ -457,7 +477,7 @@ function PrevNext({
         <Link
           to="/posts/$id"
           params={{ id: String(next.post.id) }}
-          search={neighbourSearch(from, next.pos)}
+          search={searchFor(next.pos)}
           replace
           onClick={(event) => remember(event, next.pos)}
           className={pill}
@@ -767,6 +787,7 @@ function CardParts({
         key={id}
         card={card.data}
         mode={mode}
+        cardSearch={search}
         relations={relations.data?.results}
         versionCount={versions.total}
         versionsPanel={versionsPanel}
@@ -806,6 +827,7 @@ function CardParts({
         avatar={card.data.avatar}
         title={namesHidden ? NSFW_CARD_NAME : card.data.name || `Post ${id}`}
         gallery={gallery}
+        pictureSearch={forCardPicture(id, search)}
         opener={activeLightbox?.opener ?? null}
         onChange={(next) =>
           setLightbox((current) =>
@@ -1223,6 +1245,7 @@ function MediaLayout({
   fields,
   from,
   section,
+  afterDelete,
   hasCards,
   onFullSizeChange,
   onLoaded,
@@ -1232,6 +1255,7 @@ function MediaLayout({
   fields: string;
   from: LibrarySearch;
   section: Section;
+  afterDelete?: { cardId: number; search: PostSearch };
   hasCards: boolean;
   onFullSizeChange(full: boolean): void;
   onLoaded(): void;
@@ -1254,6 +1278,7 @@ function MediaLayout({
             postFields={fields}
             from={from}
             backTo={section.to}
+            afterDelete={afterDelete}
             onShare={canShare ? () => setShareOpen(true) : undefined}
           />
           {canShare ? (
@@ -1289,6 +1314,7 @@ function Breadcrumb({
   aroundSearch,
   fields,
   from,
+  cardContext,
   hasCards = false,
   heading = false,
   hideNameBelowMd = false,
@@ -1302,6 +1328,7 @@ function Breadcrumb({
   aroundSearch?: string;
   fields?: string;
   from: LibrarySearch;
+  cardContext?: CardContext;
   hasCards?: boolean;
   /** render the post title as the page's h1 (media post layout) */
   heading?: boolean;
@@ -1310,18 +1337,40 @@ function Breadcrumb({
   keysDisabled?: boolean;
   currentLoaded?: boolean;
 }) {
+  const inCard = Boolean(
+    cardContext?.active && cardContext.cardId !== null && search !== undefined,
+  );
   return (
     <nav
       aria-label="Breadcrumb"
       className="flex flex-nowrap items-center gap-x-1.5 text-muted-foreground"
     >
-      <Link
-        to={section ? section.to : "/posts"}
-        search={from}
-        className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap text-link underline-offset-4 hover:underline md:min-h-0 md:py-0.5"
-      >
-        {section ? `Back to ${section.name}` : "Back"}
-      </Link>
+      {inCard && cardContext && cardContext.cardId !== null && search !== undefined ? (
+        <Link
+          to="/posts/$id"
+          params={{ id: String(cardContext.cardId) }}
+          search={backToCard(search)}
+          className="inline-flex min-h-10 min-w-0 max-w-full items-center gap-1 whitespace-nowrap text-link underline-offset-4 hover:underline md:min-h-0 md:py-0.5"
+        >
+          {cardContext.name ? (
+            <>
+              <span className="shrink-0">Back to</span>{" "}
+              <span className="min-w-0 truncate">{cardContext.name}</span>{" "}
+              <span className="shrink-0">card</span>
+            </>
+          ) : (
+            "Back to card"
+          )}
+        </Link>
+      ) : (
+        <Link
+          to={section ? section.to : "/posts"}
+          search={from}
+          className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap text-link underline-offset-4 hover:underline md:min-h-0 md:py-0.5"
+        >
+          {section ? `Back to ${section.name}` : "Back"}
+        </Link>
+      )}
       <span
         aria-hidden
         className={cn("shrink-0", hideNameBelowMd && "hidden md:inline")}
@@ -1329,7 +1378,14 @@ function Breadcrumb({
         /
       </span>
       {heading ? (
-        <h1 className="min-w-0 flex-1 truncate font-normal text-foreground">{title}</h1>
+        <h1
+          className={cn(
+            "font-normal text-foreground",
+            inCard ? "shrink-0 whitespace-nowrap" : "min-w-0 flex-1 truncate",
+          )}
+        >
+          {title}
+        </h1>
       ) : (
         <span
           className={cn(
@@ -1352,6 +1408,7 @@ function Breadcrumb({
           from={from}
           aroundSearch={aroundSearch}
           fields={fields}
+          cardContext={cardContext}
           hasCards={hasCards}
           keysDisabled={keysDisabled}
           currentLoaded={currentLoaded}
@@ -1387,6 +1444,14 @@ export function PostPage() {
   const { hidden: nsfwHidden } = useNsfwHidden(post.data);
   const namesHidden = useNsfwNamesHidden(post.data);
   const isLorebook = hasCards && post.data?.kind === "lorebook";
+  const hasCard = Boolean(hasCards && post.data?.card != null);
+  const isMedia = Boolean(post.data && !isLorebook && !hasCard);
+  const cardContext = useCardContext(
+    id,
+    search.card,
+    fields,
+    valid && hasCards && isMedia && search.card !== undefined,
+  );
   const title = post.data
     ? isLorebook
       ? namesHidden
@@ -1432,10 +1497,12 @@ export function PostPage() {
   const data = post.data;
   const section = sectionOfPost(data, modules);
   const aroundSearch = scopedQuery(from.q ?? "", section, hasCards);
-  const hasCard = hasCards && data.card != null;
-  const isMedia = !isLorebook && !hasCard;
   const comparing = parseCompare(search.compare) !== null;
   const pageShowsNameHeading = hasCard || (isLorebook && !nsfwHidden && !comparing);
+  const afterDelete =
+    cardContext.active && cardContext.cardId !== null
+      ? { cardId: cardContext.cardId, search: backToCard(search) }
+      : undefined;
   return (
     <main className="flex flex-col gap-2 px-4 pt-2 pb-4 text-sm md:text-xs">
       <Breadcrumb
@@ -1446,6 +1513,7 @@ export function PostPage() {
         aroundSearch={aroundSearch}
         fields={fields}
         from={from}
+        cardContext={cardContext}
         hasCards={hasCards}
         heading={isMedia}
         hideNameBelowMd={pageShowsNameHeading}
@@ -1481,6 +1549,7 @@ export function PostPage() {
           fields={fields}
           from={from}
           section={section}
+          afterDelete={afterDelete}
           hasCards={hasCards}
           onFullSizeChange={onFullSizeChange}
           onLoaded={onLoaded}

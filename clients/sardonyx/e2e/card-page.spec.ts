@@ -319,7 +319,7 @@ test.describe("card lightbox, live listed update and Source code blocks", () => 
     await expect(dialog).toContainText("Gallery picture 1 of 3");
     await expect(dialog.getByRole("link", { name: "Open in Library" })).toHaveAttribute(
       "href",
-      `/posts/${galNormalId}`,
+      new RegExp(`^/posts/${galNormalId}\\?.*card=${card1Id}`),
     );
     await expect(
       dialog.getByRole("button", { name: "Previous picture" }),
@@ -368,26 +368,54 @@ test.describe("card lightbox, live listed update and Source code blocks", () => 
     await expect(dialog).toBeHidden();
     await expect(thumb1).toBeFocused();
 
-    // 3) List the avatar post via Images tab -> return to card -> Open in Library appears without reload!
+    // 3) Open avatar via Images tab -> list it -> step Next -> back to card on Images tab -> Open in Library appears without reload!
     await page.getByRole("tab", { name: /^Images/ }).click();
-    await page
+    const avatarLink = page
       .getByRole("region", { name: "Avatar" })
-      .locator(`a[href="/posts/${avatarId}"]`)
-      .click();
+      .locator(`a[href^="/posts/${avatarId}?"]`);
+    await expect(avatarLink).toBeVisible();
+    await avatarLink.click();
     await expect(page.getByRole("heading", { name: `Post ${avatarId}` })).toBeVisible();
+    const backToCardLink = page.getByRole("link", {
+      name: `Back to Lightbox Card ${seed} card`,
+    });
+    await expect(backToCardLink).toBeVisible();
     await page.getByRole("button", { name: /^Edit/ }).click();
     await page.getByRole("switch", { name: "Listed" }).click();
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("form")).toBeHidden();
 
-    await page.goBack();
+    // Verify breadcrumb layout without sideways scroll at 390 and 1440 px
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(backToCardLink).toBeVisible();
+      expect(await scrollsSideways(page), `${width}px picture-from-card sideways`).toBe(
+        false,
+      );
+    }
+
+    // Step Next to the first gallery picture, then follow breadcrumb back to the card's Images tab
+    await page.getByRole("link", { name: "Next" }).click();
+    await expect(
+      page.getByRole("heading", { name: `Post ${galNormalId}` }),
+    ).toBeVisible();
+    await expect(backToCardLink).toBeVisible();
+    await backToCardLink.click();
     await expect(
       page.getByRole("heading", { name: `Lightbox Card ${seed}`, level: 1 }),
     ).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Images/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(
+      page.getByRole("tabpanel").locator(`a[data-post-id="${galNormalId}"]`).first(),
+    ).toBeFocused();
+
     await page.getByRole("button", { name: "Enlarge the picture" }).click();
     await expect(
       page.getByRole("dialog").getByRole("link", { name: "Open in Library" }),
-    ).toHaveAttribute("href", `/posts/${avatarId}`);
+    ).toHaveAttribute("href", new RegExp(`^/posts/${avatarId}\\?.*card=${card1Id}`));
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
 

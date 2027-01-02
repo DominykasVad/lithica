@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -11,6 +11,7 @@ import {
   type TypedRelation,
   typedRelationsQuery,
 } from "@/post/queries";
+import { forCardPicture, type PostSearch } from "@/post/search";
 import {
   type CardImageMap,
   CardImageMapProvider,
@@ -29,6 +30,7 @@ import { CardImagesTab, groupImages } from "./CardImagesTab";
 import { EntryRow } from "./EntryRow";
 import { greetingName, groupGreetingName } from "./greetings";
 import { cardTexts, countsOf, formatNumber, notePlacement } from "./lorebook";
+import { clearReturnImage } from "./returnImage";
 import { useImageLinksRun } from "./useImageLinks";
 
 // how many lorebook entries the tab shows before the lorebook page
@@ -511,6 +513,7 @@ export function CardViewer({
   mode,
   tab,
   onTab,
+  cardSearch,
   isVersion = false,
   versionCount = 0,
   versionsPanel,
@@ -522,6 +525,7 @@ export function CardViewer({
   mode: TextMode;
   tab: string | undefined;
   onTab(tab: string): void;
+  cardSearch?: PostSearch;
   isVersion?: boolean;
   versionCount?: number;
   versionsPanel?: ReactNode;
@@ -542,6 +546,11 @@ export function CardViewer({
     ...typedRelationsQuery(card.postId ?? 0),
     enabled: !isVersion && passedRelations === undefined && card.postId != null,
   });
+  const relationsSettled =
+    isVersion ||
+    passedRelations !== undefined ||
+    fetchedRelations.isSuccess ||
+    fetchedRelations.isError;
   const relationList = passedRelations ?? fetchedRelations.data?.results ?? [];
   const { groups: imageGroups, count: imageCount } = useMemo(
     () =>
@@ -550,6 +559,20 @@ export function CardViewer({
   );
   const tabs = tabsOf(card, imageCount, versionCount, isVersion);
   const current = tabs.find((one) => one.id === tab) ?? tabs[0];
+  const currentTabId = current?.id;
+  const cardPostId = card.postId;
+
+  useEffect(() => {
+    if (relationsSettled && currentTabId !== "images" && cardPostId != null) {
+      clearReturnImage(cardPostId);
+    }
+  }, [relationsSettled, currentTabId, cardPostId]);
+
+  const pictureSearch =
+    !isVersion && cardPostId != null
+      ? forCardPicture(cardPostId, cardSearch ?? {})
+      : undefined;
+
   if (!current) {
     return <p className="py-4 text-muted-foreground">This card has no text to show.</p>;
   }
@@ -614,7 +637,11 @@ export function CardViewer({
                 <LorebookTab card={card} />
               </TabsContent>
               <TabsContent value="images">
-                <CardImagesTab groups={imageGroups} />
+                <CardImagesTab
+                  groups={imageGroups}
+                  cardId={cardPostId}
+                  pictureSearch={pictureSearch}
+                />
               </TabsContent>
               {!isVersion ? (
                 <TabsContent value="image-links">

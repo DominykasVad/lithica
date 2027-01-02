@@ -78,7 +78,7 @@ describe("card enlarged picture lightbox", () => {
     expect(openBtn).toHaveFocus();
     unlistedView.unmount();
 
-    // Listed avatar -> Open in Library links to /posts/91
+    // Listed avatar -> Open in Library links to /posts/91?card=5
     cardSite({
       card: {
         ...CARD,
@@ -98,7 +98,7 @@ describe("card enlarged picture lightbox", () => {
     const listedDialog = await screen.findByRole("dialog");
     expect(
       within(listedDialog).getByRole("link", { name: "Open in Library" }),
-    ).toHaveAttribute("href", "/posts/91");
+    ).toHaveAttribute("href", "/posts/91?card=5");
   });
 
   it("navigates gallery pictures with arrows and keys, stops at ends, closes on backdrop click and returns focus", async () => {
@@ -117,7 +117,7 @@ describe("card enlarged picture lightbox", () => {
     expect(dialog).toHaveTextContent("Gallery picture 2 of 3");
     expect(
       within(dialog).getByRole("link", { name: "Open in Library" }),
-    ).toHaveAttribute("href", "/posts/202");
+    ).toHaveAttribute("href", "/posts/202?card=5");
 
     // ArrowLeft -> 1 of 3, Previous disabled and ArrowLeft stops at first
     await user.keyboard("{ArrowLeft}");
@@ -138,7 +138,7 @@ describe("card enlarged picture lightbox", () => {
     expect(dialog).toHaveTextContent("Gallery picture 3 of 3");
     expect(
       within(dialog).getByRole("link", { name: "Open in Library" }),
-    ).toHaveAttribute("href", "/posts/203");
+    ).toHaveAttribute("href", "/posts/203?card=5");
 
     // Clicking the image itself does NOT close the lightbox
     await user.click(within(dialog).getByRole("img"));
@@ -364,11 +364,11 @@ describe("card enlarged picture lightbox", () => {
     );
     expect(
       await screen.findByRole("link", { name: "Open in Library" }),
-    ).toHaveAttribute("href", "/posts/91");
+    ).toHaveAttribute("href", "/posts/91?card=5");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    // 3) Open gallery picture, follow Open in Library to post 202, delete it, return -> gallery gone!
+    // 3) Open gallery picture, follow Open in Library to post 202, delete it -> back on card, gallery gone!
     await user.click(
       await screen.findByRole("button", { name: "Enlarge gallery picture 1" }),
     );
@@ -380,9 +380,7 @@ describe("card enlarged picture lightbox", () => {
         name: "Delete post 202",
       }),
     );
-    await waitFor(() => expect(view.router.state.location.pathname).toBe("/library"));
-
-    await view.router.navigate({ to: "/posts/$id", params: { id: "5" } });
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/posts/5"));
     await screen.findByRole("heading", { name: "Mira Vell", level: 1 });
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Gallery" })).toBeNull(),

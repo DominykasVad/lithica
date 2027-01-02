@@ -19,6 +19,7 @@ export type LorebookVersion = components["schemas"]["LorebookVersion"];
 export type LorebookDocumentVersion = components["schemas"]["LorebookDocumentVersion"];
 export type LorebookEntry = components["schemas"]["LorebookEntry"];
 export type TypedRelation = components["schemas"]["TypedRelation"];
+export type TypedRelationPost = components["schemas"]["TypedRelationPost"];
 export type DocumentVersion = components["schemas"]["DocumentVersion"];
 
 /** What the post page shows of a post: its card/lorebook summary only where there are cards. */
