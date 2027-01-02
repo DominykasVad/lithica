@@ -470,19 +470,19 @@ describe("the card viewer", () => {
     const expressions = within(panel).getByRole("region", { name: "Expressions" });
     expect(within(expressions).getByText("happy")).toBeInTheDocument();
     const exprLink = within(expressions).getByRole("link", { name: "happy" });
-    expect(exprLink).toHaveAttribute("href", "/posts/203");
+    expect(exprLink).toHaveAttribute("href", "/posts/203?q=sea&tab=images&card=5");
     expect(exprLink.querySelector("img")).toHaveAttribute("loading", "lazy");
 
     // Post 202 appears in both Alternate avatars and Gallery
     const alts = within(panel).getByRole("region", { name: "Alternate avatars" });
     expect(within(alts).getByRole("link", { name: "Post 202" })).toHaveAttribute(
       "href",
-      "/posts/202",
+      "/posts/202?q=sea&tab=images&card=5",
     );
     const gallery = within(panel).getByRole("region", { name: "Gallery" });
     expect(within(gallery).getByRole("link", { name: "Post 202" })).toHaveAttribute(
       "href",
-      "/posts/202",
+      "/posts/202?q=sea&tab=images&card=5",
     );
 
     // NSFW image in Archived from the text is blurred until revealed

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { Card, Post, TypedRelation } from "@/post/queries";
+import type { PostSearch } from "@/post/search";
 import { cardMainMedia } from "./CardPictures";
 
 const SITE = new URL(import.meta.env.BASE_URL, document.baseURI);
@@ -102,6 +103,7 @@ export function CardLightbox({
   avatar,
   title,
   gallery,
+  pictureSearch,
   opener,
   onChange,
   onClose,
@@ -111,6 +113,7 @@ export function CardLightbox({
   avatar: Card["avatar"] | undefined;
   title: string;
   gallery: readonly TypedRelation[];
+  pictureSearch?: PostSearch;
   opener: HTMLElement | null;
   onChange(next: LightboxState): void;
   onClose(): void;
@@ -255,6 +258,7 @@ export function CardLightbox({
             <Link
               to="/posts/$id"
               params={{ id: String(item.libraryPostId) }}
+              search={pictureSearch}
               onClick={onClose}
               className="inline-flex min-h-11 shrink-0 items-center px-1 text-[#8fb8d3] text-xs underline-offset-4 hover:text-[#f2f2f2] hover:underline focus-visible:outline-2 focus-visible:outline-[#f2f2f2]"
             >

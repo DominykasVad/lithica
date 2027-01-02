@@ -8,11 +8,13 @@ export type Kind = (typeof KINDS)[number];
  * Where a post page is: the library's search and place it was opened
  * from (`q`, `at`: the way back), the post's 0-based position in those
  * results (`pos`, for Previous/Next in the search's own order), the card
- * viewer's tab, and (for a lorebook post) its entry filter and entry kind.
+ * viewer's tab, the card a picture was opened from (`card`), and (for a
+ * lorebook post) its entry filter and entry kind.
  */
 export interface PostSearch extends LibrarySearch {
   pos?: number;
   tab?: string;
+  card?: number;
   filter?: string;
   kind?: Exclude<Kind, "all">;
   version?: number;
@@ -58,9 +60,15 @@ function parseNonNegativeInt(value: unknown): number | undefined {
   return undefined;
 }
 
+function parsePositiveInt(value: unknown): number | undefined {
+  const parsed = parseNonNegativeInt(value);
+  return parsed !== undefined && parsed > 0 ? parsed : undefined;
+}
+
 export function validatePostSearch(search: Record<string, unknown>): PostSearch {
   const pos = parseNonNegativeInt(search.pos);
   const tab = typeof search.tab === "string" && search.tab ? search.tab : undefined;
+  const card = parsePositiveInt(search.card);
   const filter =
     typeof search.filter === "string" && search.filter ? search.filter : undefined;
   const kind = KINDS.find((one) => one !== "all" && one === search.kind) as
@@ -73,6 +81,7 @@ export function validatePostSearch(search: Record<string, unknown>): PostSearch 
     ...validateLibrarySearch(search),
     pos,
     tab,
+    card,
     filter,
     kind,
     version,
@@ -123,4 +132,17 @@ export interface GoOn {
 /** The library's part of a search: where "back" goes. */
 export function fromLibrary({ q, at }: LibrarySearch): LibrarySearch {
   return { q, at };
+}
+
+/** Search params for a picture opened from a card: keeps the card's own way back and tab. */
+export function forCardPicture(
+  cardId: number,
+  { q, at, pos, tab }: PostSearch,
+): PostSearch {
+  return { q, at, pos, tab, card: cardId };
+}
+
+/** Search params for returning from a card's picture back to that card. */
+export function backToCard({ q, at, pos, tab }: PostSearch): PostSearch {
+  return { q, at, pos, tab };
 }
