@@ -415,4 +415,147 @@ describe("archived card image map", () => {
     await waitFor(() => expect(frames().length).toBeGreaterThan(0));
     expect(screen.queryByRole("button", { name: /Load images/ })).toBeNull();
   });
+
+  it("maps CHARX embedded images under both spellings, skipping videos and version views", () => {
+    const cardWithImages = {
+      ...CARD,
+      images: [
+        {
+          uri: "embeded://assets/other/images/1.png",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 20,
+            thumbnailUrl: "/data/generated-thumbnails/20.jpg",
+            contentUrl: "/data/posts/20.png",
+            mimeType: "image/png",
+          },
+        },
+        {
+          uri: "embedded://assets/other/images/2.webp",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 21,
+            thumbnailUrl: "/data/generated-thumbnails/21.jpg",
+            contentUrl: "data/posts/21.webp",
+            mimeType: "image/webp",
+          },
+        },
+        {
+          uri: "embeded://assets/other/videos/3.mp4",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 22,
+            thumbnailUrl: "/data/generated-thumbnails/22.jpg",
+            contentUrl: "/data/posts/22.mp4",
+            mimeType: "video/mp4",
+          },
+        },
+        {
+          uri: "__asset:0",
+          assetType: "icon",
+          relation: "avatar-of",
+          label: "main",
+          post: {
+            id: 23,
+            thumbnailUrl: "/data/generated-thumbnails/23.jpg",
+            contentUrl: "/data/posts/23.png",
+            mimeType: "image/png",
+          },
+        },
+      ],
+    };
+    const map = buildCardImageMap(cardWithImages, false);
+    expect([...map.entries()]).toEqual([
+      ["embeded://assets/other/images/1.png", "/data/posts/20.png"],
+      ["embedded://assets/other/images/1.png", "/data/posts/20.png"],
+      ["embeded://assets/other/images/2.webp", "/data/posts/21.webp"],
+      ["embedded://assets/other/images/2.webp", "/data/posts/21.webp"],
+    ]);
+    expect(buildCardImageMap(cardWithImages, true).size).toBe(0);
+  });
+
+  it("shows CHARX embedded pictures in Readable and Styled without a Load images bar", async () => {
+    const embeddedCard = {
+      ...CARD,
+      creatorNotes:
+        "![Scene](embeded://assets/other/images/1.png)\n\n" +
+        '<img src="embedded://assets/other/images/1.png" alt="Styled scene">',
+      alternateGreetings: [],
+      lorebook: null,
+      images: [
+        {
+          uri: "embeded://assets/other/images/1.png",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 20,
+            thumbnailUrl: "/data/generated-thumbnails/20.jpg",
+            contentUrl: "/data/posts/20.png",
+            mimeType: "image/png",
+          },
+        },
+      ],
+      links: [],
+      references: [],
+      untrackedLinks: 0,
+    };
+    const routes = {
+      "GET /info": { body: INFO },
+      "GET /post/5": {
+        body: {
+          ...POST,
+          card: {
+            name: "Mira",
+            creator: null,
+            spec: "v3",
+            format: "charx",
+            greetingCount: 1,
+            lorebookEntryCount: 0,
+          },
+        },
+      },
+      "GET /post/5/around": { body: { prev: null, next: null } },
+      "GET /tag-categories": { body: CATEGORIES },
+      "GET /modules/cards/post/5": { body: embeddedCard },
+    } as never;
+
+    // Readable mode: renders the image directly from /data/posts/20.png.
+    localStorage.setItem("sardonyx.cardText", "readable");
+    fakeSite(routes);
+    const view = renderApp("/posts/5");
+    const img = await screen.findByRole("img", { name: "Scene" });
+    expect(img).toHaveAttribute("src", "/data/posts/20.png");
+    expect(screen.queryByRole("tab", { name: /Image links/ })).toBeNull();
+    view.unmount();
+
+    // Styled mode: sends both spellings to the frame, no Load images bar.
+    localStorage.setItem("sardonyx.cardText", "styled");
+    fakeSite(routes);
+    renderApp("/posts/5");
+    await screen.findByRole("tabpanel");
+    await waitFor(() => expect(frames().length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: /Load images/ })).toBeNull();
+    const sent = frames().map((frame) => {
+      const postMessage = vi.fn();
+      Object.defineProperty(frame, "contentWindow", {
+        value: { postMessage },
+        configurable: true,
+      });
+      fireEvent.load(frame);
+      return postMessage.mock.calls.at(-1)?.[0] as {
+        images: Record<string, string>;
+      };
+    });
+    expect(sent[0]?.images).toEqual({
+      "embeded://assets/other/images/1.png": "/data/posts/20.png",
+      "embedded://assets/other/images/1.png": "/data/posts/20.png",
+    });
+  });
 });

@@ -60,6 +60,7 @@ function site({
   privileges = ALL as Record<string, string>,
   raw = RAW as Record<string, unknown>,
   post = {},
+  card = {},
   info = {},
   tagField = "text" as "text" | "clouds",
   user = "ada",
@@ -107,6 +108,7 @@ function site({
         body: { values: tagField === "text" ? { "sardonyx.tagField": "text" } : {} },
       },
       "GET /post/5": () => ({ body: postBody() }),
+      "GET /modules/cards/post/5": { body: { ...CARD, ...card } },
       "GET /post/5/document": () =>
         documentAnswer() ?? {
           body: {
@@ -953,4 +955,60 @@ it("edits tags as clouds in the default mode and focuses the input from Edit tag
   expect(puts(sent)).toEqual([
     ["/post/5", { version: 3, tags: ["coastal", "lighthouse"] }],
   ]);
+});
+
+it("previews CHARX embedded text pictures from the card, including with a kept draft", async () => {
+  const embeddedRaw = {
+    ...RAW,
+    data: {
+      ...RAW.data,
+      creator_notes: "![Scene](embedded://assets/other/images/1.png)",
+    },
+  };
+  const cardWithEmbedded = {
+    ...CARD,
+    images: [
+      {
+        uri: "embeded://assets/other/images/1.png",
+        assetType: "x_lithica_text",
+        relation: "embedded-in",
+        label: null,
+        post: {
+          id: 20,
+          thumbnailUrl: "/data/generated-thumbnails/20.jpg",
+          contentUrl: "/data/posts/20.png",
+          mimeType: "image/png",
+        },
+      },
+    ],
+  };
+  const setup = () =>
+    site({
+      raw: embeddedRaw,
+      card: cardWithEmbedded,
+    });
+
+  setup();
+  const first = renderApp("/posts/5/edit");
+  const preview = await screen.findByRole("region", {
+    name: "Preview of Creator notes",
+  });
+  const img = await within(preview).findByRole("img", { name: "Scene" });
+  expect(img).toHaveAttribute("src", "/data/posts/20.png");
+  expect(screen.queryByText(/outside picture/)).toBeNull();
+
+  // Edit to create a draft, unmount, and reopen with the kept draft.
+  fireEvent.change(await screen.findByRole("textbox", { name: "Creator notes" }), {
+    target: { value: "Edited\n![Scene](embeded://assets/other/images/1.png)" },
+  });
+  first.unmount();
+
+  setup();
+  renderApp("/posts/5/edit");
+  await userEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+  const keptPreview = await screen.findByRole("region", {
+    name: "Preview of Creator notes",
+  });
+  const keptImg = await within(keptPreview).findByRole("img", { name: "Scene" });
+  expect(keptImg).toHaveAttribute("src", "/data/posts/20.png");
 });

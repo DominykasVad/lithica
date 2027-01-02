@@ -14,7 +14,7 @@
  */
 import http from "node:http";
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { picture, pngCard, v3Card } from "./cards.ts";
+import { picture, pngCard, v3Card, zip } from "./cards.ts";
 import { ADMIN, api, logIn, SITE, upload } from "./support.ts";
 
 /** An address the server's container can download this post's file from. */
@@ -302,4 +302,67 @@ test("the card editor downloads a picture and swaps its link in the draft", asyn
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/^Saved as version/)).toBeVisible();
   expect(await document()).toContain(reference);
+});
+
+test("CHARX embedded picture in a greeting loads on the card page", async ({
+  page,
+  request,
+}) => {
+  const seed = Math.floor(Math.random() * 1_000_000) + 3_000_000;
+  const base = v3Card({
+    name: `Charx Greeting Pic ${seed}`,
+    creator: "E2E Archivist",
+  });
+  const card = {
+    ...base,
+    data: {
+      ...base.data,
+      first_mes:
+        "Welcome aboard!\n\n![Cabin view](embeded://assets/other/images/scene.png)",
+      assets: [
+        {
+          type: "icon",
+          uri: "embeded://assets/icon/images/main.png",
+          name: "main",
+          ext: "png",
+        },
+        {
+          type: "x_lithica_text",
+          uri: "embeded://assets/other/images/scene.png",
+          name: "scene",
+          ext: "png",
+        },
+      ],
+    },
+  };
+  const archive = zip([
+    { name: "card.json", data: Buffer.from(JSON.stringify(card)) },
+    { name: "assets/icon/images/main.png", data: picture(seed, 96, 128), method: 0 },
+    {
+      name: "assets/other/images/scene.png",
+      data: picture(seed + 1, 72, 48),
+      method: 0,
+    },
+  ]);
+
+  const { id } = await upload(request, `e2e-charx-text-${seed}.charx`, archive);
+  // Wait for the background images job to extract assets/other/images/scene.png.
+  await expect
+    .poll(async () => {
+      const res = await api(request, "GET", `/modules/cards/post/${id}`, {
+        user: ADMIN,
+      });
+      return Boolean(res.body.imagesRead);
+    })
+    .toBe(true);
+
+  await logIn(page, ADMIN);
+  await page.goto(`/posts/${id}?tab=greetings`);
+  const greetingImg = page.getByRole("img", { name: "Cabin view" });
+  await expect(greetingImg).toHaveAttribute("src", /^\/data\/posts\//);
+  await expect
+    .poll(() =>
+      greetingImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth),
+    )
+    .toBeGreaterThan(0);
 });
