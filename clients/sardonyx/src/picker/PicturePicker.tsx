@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useId, useState } from "react";
-import { ApiErrorMessage } from "@/components/ApiErrorMessage";
+import { type ReactNode, useId, useRef, useState } from "react";
+import { useCanUpload } from "@/app/privileges";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,8 +13,12 @@ import { cn } from "@/lib/utils";
 import { fetchPosts } from "@/library/posts";
 import { SearchBox } from "@/library/SearchBox";
 import { typedRelationsQuery } from "@/post/queries";
+import type { Batch } from "@/upload/send";
+import { Failed } from "./Failed";
 import { PictureTiles } from "./PictureTiles";
 import { PICTURE_FIELDS, type Picture, pictureQuery, picturesOf } from "./pictures";
+import { UploadPicture } from "./UploadPicture";
+import { usePictureUpload } from "./usePictureUpload";
 
 /** Pictures of the Library asked for at a time. */
 export const PAGE = 60;
@@ -22,32 +26,6 @@ export const MAX_DESCRIPTION = 200;
 
 const BUTTON = "h-10 md:h-8";
 const NOTE = "text-muted-foreground text-sm";
-
-/** What went wrong, and the way to ask again. */
-function Failed({
-  error,
-  busy,
-  onRetry,
-}: {
-  error: unknown;
-  busy: boolean;
-  onRetry(): void;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <ApiErrorMessage error={error} />
-      <Button
-        type="button"
-        variant="outline"
-        className={BUTTON}
-        aria-disabled={busy || undefined}
-        onClick={() => busy || onRetry()}
-      >
-        Try again
-      </Button>
-    </div>
-  );
-}
 
 interface Choosing {
   chosen: number | null;
@@ -135,22 +113,26 @@ function CardPictures({ card, ...choosing }: Choosing & { card: number }) {
 const SOURCES = [
   { id: "library", label: "Library" },
   { id: "card", label: "This card's" },
+  { id: "upload", label: "Upload" },
 ] as const;
 
 type Source = (typeof SOURCES)[number]["id"];
 
 /**
- * The dialog to choose one picture: of the Library or of a card's own. It
- * says which, and knows nothing of what the picture is for.
+ * The dialog to choose one picture: of the Library, of a card's own, or a new
+ * file. It says which, and knows nothing of what the picture is for.
  */
 export function PicturePicker({
   card,
+  batch,
   onInsert,
   onClose,
   returnFocus,
 }: {
   /** the post of the card whose own pictures are offered */
   card: number;
+  /** the safety and the tags an uploaded picture gets */
+  batch: Pick<Batch, "safety" | "tags">;
   onInsert(picture: Picture, description: string): void;
   onClose(): void;
   /** called once the dialog is closed */
@@ -165,12 +147,31 @@ export function PicturePicker({
   // what is typed, and what was searched for
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
+  const canUpload = useCanUpload() === true;
+  // a picture chosen while the file was on its way is meant
+  const before = useRef<Picture | null>(null);
+  const uploading = usePictureUpload(batch, (picture) =>
+    setChosen((now) => (now === before.current ? picture : now)),
+  );
   const choosing: Choosing = { chosen: chosen?.id ?? null, onChoose: setChosen };
 
   const shown: Record<Source, () => ReactNode> = {
     library: () => <LibraryPictures query={query} {...choosing} />,
     card: () => <CardPictures card={card} {...choosing} />,
+    upload: () => (
+      <UploadPicture
+        uploading={{
+          ...uploading,
+          upload: (file) => {
+            before.current = chosen;
+            return uploading.upload(file);
+          },
+        }}
+        {...choosing}
+      />
+    ),
   };
+  const sources = SOURCES.filter((one) => one.id !== "upload" || canUpload);
 
   return (
     <Dialog open onOpenChange={onClose}>
@@ -202,7 +203,7 @@ export function PicturePicker({
           aria-label="Pictures from"
           className="inline-flex shrink-0 self-start overflow-hidden rounded-md border border-control-border"
         >
-          {SOURCES.map((one, i) => (
+          {sources.map((one, i) => (
             <button
               key={one.id}
               type="button"
