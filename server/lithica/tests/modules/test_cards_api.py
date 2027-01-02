@@ -284,6 +284,10 @@ def test_tokens_work_together_and_with_the_engine_s(library):
         "card-lorebook:yes,no",
         "card-lorebook:1..2",
         "card-greetings:many",
+        "card:ada",
+        "card:1,ada",
+        "-card:ada",
+        "card:",
     ],
 )
 def test_value_a_token_does_not_know(site, user, query):
@@ -301,6 +305,8 @@ def test_tokens_are_unknown_without_the_module(site, user):
         "card-format:png",
         "card-lorebook:yes",
         "card-greetings:1",
+        "card-name:x",
+        "card:1",
         "lorebook-name:x",
     ]:
         assert_error(
@@ -311,10 +317,12 @@ def test_tokens_are_unknown_without_the_module(site, user):
 def test_token_names_keep_clear_of_the_engine():
     registry.load(["cards"])
     assert sorted(registry.post_search_filters()) == [
+        "card",
         "card-creator",
         "card-format",
         "card-greetings",
         "card-lorebook",
+        "card-name",
         "card-spec",
         "lorebook-name",
     ]

@@ -115,6 +115,25 @@ describe("/posts redirect", () => {
     expect(probeRequests(sent)).toEqual([]);
   });
 
+  it("goes to /library for a card's pictures, and to /cards for a card's name", async () => {
+    fakeSite({
+      "GET /info": { body: INFO },
+      // what `card:` finds is neither a card nor a lorebook
+      "GET /posts": {
+        body: { query: "", offset: 0, limit: 100, total: 0, results: [] },
+      },
+    });
+    const pictures = renderApp("/posts?q=card%3A12%20listed%3Aany");
+    await waitFor(() =>
+      expect(pictures.router.state.location.pathname).toBe("/library"),
+    );
+    expect(searchOf(pictures)).toEqual({ q: "card:12 listed:any" });
+    pictures.unmount();
+
+    const named = renderApp("/posts?q=card-name%3A*ada*");
+    await waitFor(() => expect(named.router.state.location.pathname).toBe("/cards"));
+  });
+
   it("rule 4: probes Cards then Lorebooks in order, showing Opening the search while waiting", async () => {
     // Cards has a result -> stops without asking Lorebooks
     let releaseCards = () => {};

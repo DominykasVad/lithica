@@ -32,6 +32,7 @@ from lithica.modules.cards import (
     archived_links,
     charx,
     export_data,
+    filename,
     image_links,
     png,
     reading,
@@ -62,10 +63,16 @@ MEDIA_TYPES: dict[ExportFormat, str] = {
     "json": "application/json",
 }
 
+EXPRESSIONS_MEDIA_TYPE = "application/zip"
+
 _REFERENCE = re.compile(r"lithica:post/([0-9]+)\Z")
 _SAFE_SEGMENT = re.compile(r"[^a-z0-9_-]+")
 _SPOOL_MAX_SIZE = 4 * 1024 * 1024
 EXPORT_LINK_NOTE = "Card export"
+
+
+class NoExpressionsError(errors.NotFoundError):
+    pass
 
 
 @dataclass
@@ -407,6 +414,38 @@ def _limit_advice(
     return message
 
 
+def _card_document(post: model.Post) -> model.PostDocument:
+    if post.kind != "card":
+        raise replacement.CardNotFoundError(
+            "Post %d has no character card." % post.post_id
+        )
+    try:
+        return documents.get(post)
+    except documents.DocumentNotFoundError:
+        raise replacement.CardNotFoundError("The card hasn't been converted.") from None
+
+
+def _linked_media(
+    post: model.Post, document: model.PostDocument
+) -> tuple[list[str], list[int], dict[str, Any], dict[int, model.Post]]:
+    """
+    The web addresses and the posts the card names, what is archived of the
+    addresses, and the media posts among all of them the viewer can see.
+    """
+    tracked_urls, ref_ids, _untracked = image_links.collect(document.data)
+    archived_rows = archived_links.current(post.post_id, tracked_urls)
+    candidate_ids = [
+        *ref_ids,
+        *(row.post_id for row in archived_rows.values() if row.post_id is not None),
+    ]
+    visible_media = {
+        pid: media_post
+        for pid, media_post in archived_links.visible_posts(candidate_ids).items()
+        if media_post.kind == "media" and posts.has_file(media_post)
+    }
+    return tracked_urls, ref_ids, archived_rows, visible_media
+
+
 def export_card(
     post: model.Post,
     user: model.User,
@@ -433,14 +472,7 @@ def export_card(
                 "Exports with share links need 'domain' to be set."
             )
 
-    if post.kind != "card":
-        raise replacement.CardNotFoundError(
-            "Post %d has no character card." % post.post_id
-        )
-    try:
-        document = documents.get(post)
-    except documents.DocumentNotFoundError:
-        raise replacement.CardNotFoundError("The card hasn't been converted.") from None
+    document = _card_document(post)
 
     skipped = 0
     avatar_id = document.data.get("avatar")
@@ -455,18 +487,8 @@ def export_card(
         raise errors.ValidationError("The card has no avatar to export as a PNG.")
 
     books = [book["book"] for _, book in reading.visible_books(post.post_id)]
-    tracked_urls, ref_ids, _untracked = image_links.collect(document.data)
+    tracked_urls, ref_ids, archived_rows, visible_media = _linked_media(post, document)
     tracked_set = set(tracked_urls)
-    archived_rows = archived_links.current(post.post_id, tracked_urls)
-    candidate_ids = [
-        *ref_ids,
-        *(row.post_id for row in archived_rows.values() if row.post_id is not None),
-    ]
-    visible_media = {
-        pid: media_post
-        for pid, media_post in archived_links.visible_posts(candidate_ids).items()
-        if media_post.kind == "media" and posts.has_file(media_post)
-    }
 
     work_doc = deepcopy(document.data)
     fields = card_format.fields_of(work_doc["spec"], work_doc["card"])
@@ -779,6 +801,59 @@ def export_card(
             media_type=MEDIA_TYPES[fmt],
             extension=fmt,
             name=name,
+            skipped=skipped,
+        )
+    except Exception:
+        spool.close()
+        raise
+
+
+def export_expressions(post: model.Post) -> ExportResult:
+    """
+    The card's expressions as a ZIP of pictures named after their labels:
+    the ones a CHARX export has as `emotion` assets, in its order. Skipped
+    are those that are no stored picture: videos, and web addresses nobody
+    downloaded.
+    """
+    document = _card_document(post)
+    fields = card_format.fields_of(document.data["spec"], document.data["card"])
+    _urls, _ids, archived_rows, visible_media = _linked_media(post, document)
+    planned, _skipped = _plan_assets(
+        post.post_id, fields, "charx", "embedded", None, archived_rows, visible_media
+    )
+    pictures: list[_PostAsset] = []
+    skipped = 0
+    for item in planned:
+        if isinstance(item, _PostAsset) and item.asset_type == "emotion":
+            if mime.is_image(item.post.mime_type or ""):
+                pictures.append(item)
+            else:
+                skipped += 1
+        elif isinstance(item, _KeepAsset) and item.entry.get("type") == "emotion":
+            skipped += 1
+    if not pictures:
+        raise NoExpressionsError("The card has no expression pictures.")
+    names = filename.expression_names([item.name for item in pictures])
+    spool = tempfile.SpooledTemporaryFile(max_size=_SPOOL_MAX_SIZE)
+    try:
+        try:
+            charx.write_files(
+                cast(BinaryIO, spool),
+                [
+                    (f"{name}.{_ext_for(item.post)}", _stored_content(item.post))
+                    for name, item in zip(names, pictures, strict=True)
+                ],
+            )
+        except charx.Rejected as ex:
+            raise errors.ValidationError(str(ex)) from ex
+        size = spool.tell()
+        spool.seek(0)
+        return ExportResult(
+            file=spool,
+            size=size,
+            media_type=EXPRESSIONS_MEDIA_TYPE,
+            extension="zip",
+            name=card_format.as_text(fields.get("name")),
             skipped=skipped,
         )
     except Exception:

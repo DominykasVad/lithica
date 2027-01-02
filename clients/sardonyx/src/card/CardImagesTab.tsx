@@ -2,8 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { BLURRED, NsfwCover, useNsfwHidden } from "@/app/nsfw";
 import { cn } from "@/lib/utils";
+import { librarySearch } from "@/library/search";
 import type { TypedRelation, TypedRelationPost } from "@/post/queries";
 import type { PostSearch } from "@/post/search";
+import { writeLibraryFilter } from "@/search/libraryFilters";
 import { clearReturnImage, peekReturnImage } from "./returnImage";
 
 const SITE = new URL(import.meta.env.BASE_URL, document.baseURI);
@@ -191,6 +193,15 @@ export function CardImagesTab({
 
   return (
     <div ref={containerRef} className="flex flex-col gap-7">
+      {cardId != null && groups.length > 0 ? (
+        <Link
+          to="/library"
+          search={librarySearch(writeLibraryFilter("", "card", cardId))}
+          className="-mb-5 inline-flex min-h-10 items-center self-end text-link underline-offset-4 hover:underline md:min-h-0"
+        >
+          View in Library
+        </Link>
+      ) : null}
       {groups.map((group) => (
         <section
           key={group.key}

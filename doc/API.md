@@ -479,11 +479,18 @@ adds:
   and `fixed` (`true` for the NSFW tag, also when it does not exist yet, and
   for every tag that implies it). Two names of one tag are one entry. Names
   the site does not accept as a tag have no entry.
-- **Search tokens.** `card-creator:<pattern>`, `card-spec:v1|v2|v3`,
-  `card-format:png|charx`, `card-lorebook:yes|no` and
+- **Search tokens.** `card-name:<pattern>`, `card-creator:<pattern>`,
+  `card-spec:v1|v2|v3`, `card-format:png|charx`, `card-lorebook:yes|no` and
   `card-greetings:<number or range>` find cards. `lorebook-name:<pattern>`
-  finds lorebooks by their current name, in any case. Both patterns take
+  finds lorebooks. Names are the current ones, in any case. The patterns take
   wildcards (`*`), several values separated by commas, and a leading `-`.
+- **Search token `card:<post number>`** finds the posts with a
+  [typed relation](#typed-relations-and-external-ids) of any type to that
+  card (its pictures), each once; several numbers separated by commas and a
+  leading `-` work too. A value that is no number is a search error. Most of
+  these pictures are unlisted, and the token keeps the default of `listed:`:
+  `card:12 listed:any` finds them all. A card the viewer can't see is like
+  one that doesn't exist: `card:` finds nothing, `-card:` leaves nothing out.
 - **Post field `card`**, returned only when `fields` names it: `name`,
   `creator`, `spec`, `format`, `avatar` (`{id, thumbnailUrl, contentUrl,
   mimeType, listed}` or `null`), `greetingCount` and `lorebookEntryCount`, or `null`
@@ -875,6 +882,26 @@ addresses) reuses the caller's non-expiring share link noted `Card export`, or
 creates one (committed before sending the file; refused exports create none).
 The PNG's own picture never gets a share link. While `share_links_nsfw` is off,
 exporting with links is refused if the card or any linked image is NSFW.
+
+#### Expressions as a ZIP
+
+`GET modules/cards/post/<id>/expressions` (`download_card_expressions`), with
+`posts:view`, answers with the card's expressions as an `application/zip`
+attachment named `<character's name> expressions.zip`, with the headers of an
+export. SillyTavern's "Upload sprite pack (ZIP)" and Lumiverse read it.
+
+- It has the pictures a CHARX export has as `emotion` in `assets`, in that
+  order: the ones the caller can see, as they are stored. Videos, and web
+  addresses that are not downloaded, are left out and counted in
+  `X-Lithica-Export-Skipped`. Hidden pictures are left out and not counted.
+- There are no folders. A file's name is the expression in lower case, safe as
+  a file name, with the picture's extension: `joy.png`. A dash or a dot in the
+  expression becomes `_`, because SillyTavern reads the name only up to there.
+  An expression without a letter or a digit is `expression`.
+- More pictures with the same name are numbered: `joy.png`, `joy-1.png`,
+  `joy-2.png`.
+- More than 1000 pictures, or more than 512 MiB of them, are refused. A card
+  without any is a 404, `NoExpressionsError`.
 
 ### Deleting a card's original file
 
@@ -2249,7 +2276,8 @@ More than one `listed:` token, `-listed:any`, and values other than
 `yes`, `no`, `any` are search errors. The query returned by the API is the
 query supplied by the caller; the implicit default is not added to that text.
 Other tokens keep the default: for example, `fav:alice listed:any`,
-`uploader:alice listed:any`, or `pool:12 listed:any` includes unlisted
+`uploader:alice listed:any`, `pool:12 listed:any`, or (with the cards module)
+`card:12 listed:any` includes unlisted
 matches, while those searches without `listed:` exclude them.
 
 The listed default applies only to post searches. It does **not** filter:

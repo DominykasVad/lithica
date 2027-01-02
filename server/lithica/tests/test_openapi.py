@@ -18,6 +18,7 @@ COMMITTED = os.path.join(
 FILE_DOWNLOADS = {
     "download_card": ("application/octet-stream",),
     "export_card": ("image/png", "application/x-charx", "application/json"),
+    "download_card_expressions": ("application/zip",),
     "get_card_file_picture": ("image/*", "video/*"),
 }
 
@@ -115,6 +116,7 @@ def test_document_describes_the_whole_api(document):
         "/modules/cards/post/{post_id}/document-version/{number}",
         "/modules/cards/post/{post_id}/download",
         "/modules/cards/post/{post_id}/export",
+        "/modules/cards/post/{post_id}/expressions",
         "/modules/cards/post/{post_id}/file",
         "/modules/cards/post/{post_id}/file/compare",
         "/modules/cards/post/{post_id}/file/deletion",

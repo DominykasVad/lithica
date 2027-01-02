@@ -177,6 +177,7 @@ def test_walk(
         "/modules/cards/post/{post_id}/document-version/{number}",
         "/modules/cards/post/{post_id}/download",
         "/modules/cards/post/{post_id}/export",
+        "/modules/cards/post/{post_id}/expressions",
         "/modules/cards/post/{post_id}/file",
         "/modules/cards/post/{post_id}/file/compare",
         "/modules/cards/post/{post_id}/file/deletion",

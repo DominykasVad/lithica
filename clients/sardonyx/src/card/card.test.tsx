@@ -467,6 +467,18 @@ describe("the card viewer", () => {
       "custom-role",
     ]);
 
+    // above the first group: all of them in the Library, the unlisted ones too
+    const inLibrary = within(panel).getByRole("link", { name: "View in Library" });
+    expect(
+      new URL(inLibrary.getAttribute("href") ?? "", "http://x").searchParams.get("q"),
+    ).toBe("card:5 listed:any");
+    expect(inLibrary.getAttribute("href")).toMatch(/^\/library\?/);
+    expect(
+      inLibrary.compareDocumentPosition(
+        within(panel).getByRole("region", { name: "Avatar" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     const expressions = within(panel).getByRole("region", { name: "Expressions" });
     expect(within(expressions).getByText("happy")).toBeInTheDocument();
     const exprLink = within(expressions).getByRole("link", { name: "happy" });
@@ -492,6 +504,47 @@ describe("the card viewer", () => {
     expect(archived.querySelector("img")).toHaveClass("blur-2xl");
     await user.click(within(archived).getByRole("button", { name: "Show this post" }));
     expect(archived.querySelector("img")).not.toHaveClass("blur-2xl");
+  });
+
+  it("has no View in Library without pictures, nor in an old version", async () => {
+    cardSite();
+    const without = renderApp("/posts/5?tab=images");
+    await screen.findByRole("tab", { name: "Overview" });
+    expect(screen.queryByRole("link", { name: "View in Library" })).toBeNull();
+    without.unmount();
+
+    cardSite({
+      relations: [
+        {
+          id: 1,
+          type: "gallery-of",
+          label: null,
+          direction: "in",
+          post: { id: 202, kind: "media", type: "image", nsfw: false },
+        },
+      ],
+      versions: {
+        results: [
+          { number: 1, creationTime: "2026-10-21T10:00:00Z", note: "Edit 1" },
+          { number: 0, creationTime: "2026-10-20T10:00:00Z", note: "Orig" },
+        ],
+        total: 2,
+      },
+      routes: {
+        "GET /modules/cards/post/5/document-version/0": {
+          body: { version: { number: 0 }, card: CARD },
+        },
+      },
+    });
+    const now = renderApp("/posts/5?tab=images");
+    expect(
+      await screen.findByRole("link", { name: "View in Library" }),
+    ).toBeInTheDocument();
+    now.unmount();
+    renderApp("/posts/5?version=0&tab=images");
+    await screen.findByRole("region", { name: "Viewing version 0" });
+    await screen.findByRole("tab", { name: "Overview" });
+    expect(screen.queryByRole("link", { name: "View in Library" })).toBeNull();
   });
 
   it("orders pictures, text and details in the document and omits the picture column without media", async () => {
