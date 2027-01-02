@@ -30,12 +30,16 @@ import { downloadOutcome, failedOf, rowCount, swapOutcome } from "./imageLinks";
 import {
   ARCHIVE_POLL_MS,
   downloadPictures,
+  pause,
   useCardPolling,
   useImageLinksRun,
 } from "./useImageLinks";
 
 /** The links are read again once typing rests this long. */
 export const LINKS_REST_MS = 1_000;
+
+/** A swap asks again about texts typed in meanwhile once they rest this long. */
+export const SWAP_REST_MS = 500;
 
 const NO_TEXTS: DraftText[] = [];
 
@@ -162,6 +166,15 @@ export function useDraftImageLinks({
       return { text: downloadOutcome(urls, read.links ?? []) };
     });
 
+  /** Waits until nobody has typed for a while: not one request after the other. */
+  const textsRested = async (signal: AbortSignal) => {
+    let seen: DraftText[];
+    do {
+      seen = latest.current;
+      await pause(signal, SWAP_REST_MS);
+    } while (!sameTexts(seen, latest.current));
+  };
+
   const swap = (urls: string[]) =>
     run.start(urls.length > 0 ? "downloading" : "swapping", async (now) => {
       if (urls.length > 0) {
@@ -179,11 +192,15 @@ export function useDraftImageLinks({
           const outcome = swapOutcome(links, failedOf(urls, read.links ?? []));
           return { text: links > 0 ? `${outcome} Save keeps it.` : outcome };
         }
+        const typedIn = !sameTexts(sent, latest.current);
         for (const { key, text } of latest.current) {
           const done = swaps.get(key);
           links += done?.from === text ? done.links : 0;
         }
         keepingCursor(() => flushSync(() => setCard((one) => withSwaps(one, swaps))));
+        if (typedIn) {
+          await textsRested(now.signal);
+        }
       }
     });
 
