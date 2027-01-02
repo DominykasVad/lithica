@@ -3,6 +3,7 @@ import {
   availableSections,
   CARDS_SECTION,
   hasCardToken,
+  hasLorebookToken,
   kindRedirect,
   LIBRARY_SECTION,
   LOREBOOKS_SECTION,
@@ -70,6 +71,13 @@ describe("kindRedirect (rule 2)", () => {
     expect(kindRedirect("sea", SECTIONS)).toBeNull();
     expect(kindRedirect("kind:card", [LIBRARY_SECTION])).toBeNull();
   });
+});
+
+it("hasLorebookToken matches a non-negated lorebook-name token", () => {
+  expect(hasLorebookToken("sea lorebook-name:*gull*")).toBe(true);
+  expect(hasLorebookToken("-lorebook-name:gull lorebook-name")).toBe(false);
+  expect(hasLorebookToken("card-lorebook:yes")).toBe(false);
+  expect(hasCardToken("lorebook-name:gull")).toBe(false);
 });
 
 describe("hasCardToken (rule 3)", () => {

@@ -210,7 +210,10 @@ describe("a draft of a lorebook", () => {
 });
 
 describe("the kinds of drafts", () => {
-  const card = { post: POST, document: { version: 7, card: { name: "Mira" } } };
+  const card = {
+    post: POST,
+    document: { version: 7, card: { name: "Mira" }, lorebooks: [] },
+  };
   const cardDraft = draftsOf(card);
   const stored = storedDraft(
     card,

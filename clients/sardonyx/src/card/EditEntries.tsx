@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import { memo, type ReactNode, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { imageHosts } from "@/text/styled";
 import {
   type EntryDraft,
   entryFields,
@@ -21,8 +22,14 @@ import {
 } from "./EntryList";
 import { EntryLine } from "./EntryRow";
 import { entryTitle, formatNumber, modeOf, searchText } from "./lorebook";
+import { ShortEntryForm } from "./ShortEntryForm";
 
 const textOf = remembered((entry: EntryDraft) => searchText(listedEntry(entry)));
+
+/** The hosts of the pictures in an entry's content. */
+export const hostsOf = remembered((entry: EntryDraft) =>
+  imageHosts([entryFields(entry).content]),
+);
 
 export interface Listed extends Indexed {
   draft: EntryDraft;
@@ -53,6 +60,7 @@ interface RowProps {
   filtered: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
+  onSettings?(key: number): void;
   actions: EntryActions;
   onOpen(open: OpenEntry | null): void;
 }
@@ -66,6 +74,7 @@ const EditRow = memo(function EditRow({
   filtered,
   canMoveUp,
   canMoveDown,
+  onSettings,
   actions,
   onOpen,
 }: RowProps) {
@@ -121,7 +130,15 @@ const EditRow = memo(function EditRow({
           </span>
         </button>
       </div>
-      {open ? (
+      {!open ? null : onSettings ? (
+        <ShortEntryForm
+          entry={draft}
+          actions={actions}
+          arrival={arrival}
+          onArrived={() => onOpen({ key, arrival: null })}
+          onSettings={() => onSettings(key)}
+        />
+      ) : (
         <EntryForm
           entry={draft}
           actions={actions}
@@ -131,7 +148,7 @@ const EditRow = memo(function EditRow({
           arrival={arrival}
           onArrived={() => onOpen({ key, arrival: null })}
         />
-      ) : null}
+      )}
     </div>
   );
 });
@@ -144,6 +161,7 @@ export function EditEntries({
   onOpen,
   onAdd,
   entryFilter,
+  onSettings,
   children,
 }: {
   entries: readonly EntryDraft[];
@@ -153,6 +171,11 @@ export function EditEntries({
   onOpen(open: OpenEntry | null): void;
   onAdd(): void;
   entryFilter: ReturnType<typeof useEntryFilter>;
+  /**
+   * The open entry's form is the card editor's short one, and this leads to
+   * the rest of it; the same function each time.
+   */
+  onSettings?(key: number): void;
   /** beside "Add entry" */
   children?: ReactNode;
 }) {
@@ -213,6 +236,7 @@ export function EditEntries({
               filtered={isOpen && filtered}
               canMoveUp={isOpen && neighbour(entries, draft.key, -1) !== null}
               canMoveDown={isOpen && neighbour(entries, draft.key, 1) !== null}
+              onSettings={onSettings}
               actions={actions}
               onOpen={onOpen}
             />

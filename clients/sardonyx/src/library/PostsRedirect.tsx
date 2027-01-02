@@ -8,6 +8,7 @@ import {
   availableSections,
   CARDS_SECTION,
   hasCardToken,
+  hasLorebookToken,
   kindRedirect,
   LOREBOOKS_SECTION,
   type SectionPath,
@@ -59,10 +60,11 @@ export function PostsRedirect({ search }: { search: LibrarySearch }) {
       return;
     }
 
-    // 3. Any non-negated card-* token.
-    if (hasCardToken(q)) {
+    // 3. Any non-negated token that only finds cards, or only lorebooks.
+    const isCards = hasCardToken(q);
+    if (isCards || hasLorebookToken(q)) {
       void navigate({
-        to: "/cards",
+        to: isCards ? CARDS_SECTION.to : LOREBOOKS_SECTION.to,
         search: librarySearch(q, at),
         replace: true,
       });

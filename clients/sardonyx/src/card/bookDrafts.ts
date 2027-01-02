@@ -14,6 +14,7 @@ import {
   bookOtherEdit,
   type EntryDraft,
   type EntryFields,
+  editedBook,
   entryFields,
   isEntry,
   withEntryOther,
@@ -55,6 +56,10 @@ export const bookDraftsOf = ({ post, document }: BookBase): BookDrafts => ({
   post: draftOf(post),
   book: document ? bookDraftOf(document.book) : null,
 });
+
+/** The book to save, or null when nothing of it changed. */
+export const changedBook = ({ document }: BookBase, { book }: BookDrafts) =>
+  document && book ? editedBook(document.book, book) : null;
 
 const FORMAT = 1;
 const KIND = "lorebook";

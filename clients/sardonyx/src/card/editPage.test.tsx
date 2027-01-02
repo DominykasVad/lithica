@@ -194,6 +194,7 @@ describe("getting there", () => {
       "Greetings (3)",
       "Examples",
       "Prompts",
+      "Lorebooks (0)",
       "Image links",
       "Other data",
     ]);

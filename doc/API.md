@@ -481,7 +481,9 @@ adds:
   the site does not accept as a tag have no entry.
 - **Search tokens.** `card-creator:<pattern>`, `card-spec:v1|v2|v3`,
   `card-format:png|charx`, `card-lorebook:yes|no` and
-  `card-greetings:<number or range>`.
+  `card-greetings:<number or range>` find cards. `lorebook-name:<pattern>`
+  finds lorebooks by their current name, in any case. Both patterns take
+  wildcards (`*`), several values separated by commas, and a leading `-`.
 - **Post field `card`**, returned only when `fields` names it: `name`,
   `creator`, `spec`, `format`, `avatar` (`{id, thumbnailUrl, contentUrl,
   mimeType, listed}` or `null`), `greetingCount` and `lorebookEntryCount`, or `null`

@@ -182,47 +182,9 @@ export interface EntryActions {
   remove(key: number): void;
 }
 
-/** Every setting of one entry. */
-export function EntryForm({
-  entry,
-  actions,
-  canMoveUp,
-  canMoveDown,
-  filtered,
-  arrival,
-  onArrived,
-}: {
-  entry: EntryDraft;
-  actions: EntryActions;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  /** the list leaves entries out: there is no telling where one would move */
-  filtered: boolean;
-  arrival: Arrival | null;
-  onArrived(): void;
-}) {
-  const { key } = entry;
-  const id = useId();
+/** Brings an entry's form, this element, into view and the focus into it, as it comes up. */
+export function useArrival(arrival: Arrival | null, onArrived: () => void) {
   const form = useRef<HTMLDivElement>(null);
-  const fields = entryFields(entry);
-  const problems = numberProblems(entry);
-  const set = (part: Partial<EntryFields>) =>
-    actions.change(key, (now) => withFields(now, part));
-  const number = (
-    name: "order" | "depth" | "sticky" | "cooldown" | "delay" | "groupWeight",
-    label: string,
-    note?: string,
-  ) => (
-    <ShortField
-      label={label}
-      inputMode={name === "order" ? "text" : "numeric"}
-      value={fields[name]}
-      problem={problems[name]}
-      note={note}
-      onChange={(event) => set({ [name]: event.target.value })}
-    />
-  );
-
   // once, as it comes up
   // biome-ignore lint/correctness/useExhaustiveDependencies: it follows the arrival only
   useEffect(() => {
@@ -246,7 +208,14 @@ export function EntryForm({
     field?.focus({ preventScroll: true });
     (field ?? node).scrollIntoView?.({ block: "center" });
   }, [arrival]);
+  return form;
+}
 
+/**
+ * The buttons that move something up and down a list: the focus stays on the
+ * one pressed, or goes to the other one at the end of the list.
+ */
+export function useMoveButtons(onMove: (by: -1 | 1) => void) {
   // moving the row in the page takes the focus from the button
   const moved = useRef<-1 | 1 | null>(null);
   const up = useRef<HTMLButtonElement>(null);
@@ -258,10 +227,59 @@ export function EntryForm({
       (same.current?.disabled ? other : same).current?.focus();
     }
   });
-  const move = (by: -1 | 1) => {
-    moved.current = by;
-    actions.move(key, by);
+  return {
+    up,
+    down,
+    move: (by: -1 | 1) => {
+      moved.current = by;
+      onMove(by);
+    },
   };
+}
+
+/** Every setting of one entry. */
+export function EntryForm({
+  entry,
+  actions,
+  canMoveUp,
+  canMoveDown,
+  filtered,
+  arrival,
+  onArrived,
+}: {
+  entry: EntryDraft;
+  actions: EntryActions;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  /** the list leaves entries out: there is no telling where one would move */
+  filtered: boolean;
+  arrival: Arrival | null;
+  onArrived(): void;
+}) {
+  const { key } = entry;
+  const id = useId();
+  const fields = entryFields(entry);
+  const problems = numberProblems(entry);
+  const set = (part: Partial<EntryFields>) =>
+    actions.change(key, (now) => withFields(now, part));
+  const number = (
+    name: "order" | "depth" | "sticky" | "cooldown" | "delay" | "groupWeight",
+    label: string,
+    note?: string,
+  ) => (
+    <ShortField
+      label={label}
+      inputMode={name === "order" ? "text" : "numeric"}
+      value={fields[name]}
+      problem={problems[name]}
+      note={note}
+      onChange={(event) => set({ [name]: event.target.value })}
+    />
+  );
+
+  const form = useArrival(arrival, onArrived);
+
+  const { up, down, move } = useMoveButtons((by) => actions.move(key, by));
 
   const otherNames = entryOtherNames(entry);
   const button = {

@@ -137,17 +137,24 @@ const CARD_TOKEN_KEYS = new Set([
   "card-greetings",
 ]);
 
-/**
- * Rule 3 for `/posts` redirects: true when `query` has any non-negated
- * card-* search token (including `-min` or `-max` range forms).
- */
-export function hasCardToken(query: string): boolean {
+const LOREBOOK_TOKEN_KEYS = new Set(["lorebook-name"]);
+
+/** Whether `query` has a non-negated token of these keys, `-min` and `-max` forms too. */
+function hasToken(query: string, keys: ReadonlySet<string>): boolean {
   return tokens(query).some((token) => {
     const { negated, key } = parts(token.text);
     if (negated || key === null) {
       return false;
     }
     const base = key.replace(/-(?:min|max)$/, "");
-    return CARD_TOKEN_KEYS.has(base);
+    return keys.has(base);
   });
 }
+
+/** Rule 3 for `/posts` redirects: a token that only finds cards. */
+export const hasCardToken = (query: string): boolean =>
+  hasToken(query, CARD_TOKEN_KEYS);
+
+/** The same for lorebooks. */
+export const hasLorebookToken = (query: string): boolean =>
+  hasToken(query, LOREBOOK_TOKEN_KEYS);
