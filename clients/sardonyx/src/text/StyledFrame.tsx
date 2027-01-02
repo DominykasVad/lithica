@@ -72,11 +72,14 @@ function useMaxHeight(): number {
 export function StyledFrame({ text, className }: { text: string; className?: string }) {
   const images = useContext(ImagesContext);
   const imageMap = useCardImageMap();
-  const frameImages = useMemo(() => frameImageMap(imageMap), [imageMap]);
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   const max = useMaxHeight();
   const html = useMemo(() => styledHtml(text), [text]);
+  const frameImages = useMemo(
+    () => frameImageMap(imageMap, window.location.origin, html),
+    [imageMap, html],
+  );
   const src = images ? FRAME_URL.images : FRAME_URL.plain;
 
   // the frame's window is opaque: it can only be posted to as "*"

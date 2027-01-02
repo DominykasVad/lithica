@@ -291,3 +291,94 @@ def test_long_hostile_css_is_bounded(prefix: str, part: str) -> None:
     start = monotonic()
     assert list(image_links.in_text(text)) == []
     assert monotonic() - start < 8
+
+
+EMBEDDED_TEXT = """![md](embeded://assets/other/images/1.png "title")
+![md2](embedded://assets/other/images/2.png)
+![upper](EMBEDED://assets/Other/Upper.PNG)
+![entity](embeded://assets/other/a&amp;b.png)
+![ref][pic]
+[pic]: <EMBEDDED://assets/other/ref.png>
+<img src="  embeded://assets/other/img.png  "
+ srcset="embedded://assets/other/s1.png 1x, EMBEDED://assets/other/s2.png 2x">
+<source srcset="embeded://assets/other/src.png 400w">
+<div style="background: url('embedded://assets/other/style.png')"></div>
+<style>p { background: url(embeded://assets/other/css.png) }</style>
+![ignore-asset](__asset:0)
+![empty](embeded://)
+"""
+
+EMBEDDED_PATHS = [
+    "assets/other/images/1.png",
+    "assets/other/images/2.png",
+    "assets/Other/Upper.PNG",
+    "assets/other/a&b.png",
+    "assets/other/ref.png",
+    "assets/other/img.png",
+    "assets/other/s1.png",
+    "assets/other/s2.png",
+    "assets/other/src.png",
+    "assets/other/style.png",
+    "assets/other/css.png",
+]
+
+
+def test_embedded_links_found_only_when_requested() -> None:
+    assert list(image_links.in_text(EMBEDDED_TEXT)) == []
+    found = list(image_links.in_text(EMBEDDED_TEXT, embedded=True))
+    assert [link.embedded for link in found] == EMBEDDED_PATHS
+    assert all(link.reference is None for link in found)
+
+    data = {"spec": card.KIND_V3, "card": cards.v3_card(first_mes=EMBEDDED_TEXT)}
+    assert image_links.collect(data) == ([], [], 0)
+    assert image_links.collect_texts([EMBEDDED_TEXT]) == ([], [], 0)
+    assert image_links.all_urls(data) == []
+    assert not image_links.is_external("embeded://assets/other/images/1.png")
+    assert not image_links.is_external("embedded://assets/other/images/1.png")
+    assert not image_links.is_external("EMBEDED://assets/other/images/1.png")
+
+    replaced = image_links.rewrite(
+        data,
+        lambda link: f"embeded://new/{link.embedded}" if link.embedded else None,
+        include_assets=False,
+        embedded=True,
+    )
+    assert replaced == len(EMBEDDED_PATHS)
+    text = data["card"]["data"]["first_mes"]
+    assert "embeded://new/assets/other/a&b.png" in text
+    assert "embeded://new/assets/Other/Upper.PNG" in text
+    assert "![ignore-asset](__asset:0)" in text
+    assert "![empty](embeded://)" in text
+
+
+def test_embedded_entity_in_scheme_and_attributes() -> None:
+    text = (
+        "![e](&#101;mbeded://assets/1.png) "
+        '<img src="embeded://assets/a&amp;b.png" '
+        'srcset="embedded://assets/c&amp;d.png&#32;1x" '
+        'style="background: url(&quot;embeded://assets/e&amp;f.png&quot;)">'
+    )
+    assert list(image_links.in_text(text)) == []
+    found = list(image_links.in_text(text, embedded=True))
+    assert [link.embedded for link in found] == [
+        "assets/1.png",
+        "assets/a&b.png",
+        "assets/c&d.png",
+        "assets/e&f.png",
+    ]
+    data = {"spec": card.KIND_V1, "card": {"description": text}}
+    assert (
+        image_links.rewrite(
+            data,
+            lambda link: f"embeded://x/{link.embedded}" if link.embedded else None,
+            include_assets=False,
+            embedded=True,
+        )
+        == 4
+    )
+    assert data["card"]["description"] == (
+        "![e](embeded://x/assets/1.png) "
+        '<img src="embeded://x/assets/a&b.png" '
+        'srcset="embeded://x/assets/c&d.png&#32;1x" '
+        'style="background: url(&quot;embeded://x/assets/e&f.png&quot;)">'
+    )

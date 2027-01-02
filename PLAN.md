@@ -191,7 +191,7 @@ Settled in phase 7.
 | 7.5b | Deleting a card's original file is refused until its images are read from the file. |
 | 7.6a | A lorebook's page is its post's page (`/posts/<id>`); the card-scoped `/posts/<id>/lorebook` route is removed. |
 | 7.6b | Card and lorebook versions are read through cards routes in their answers' shape; a card version's books show their current content. |
-| 7.6c | Archived card images load from this site's `/data/posts/` only, swapped in by the frame's own script from a map the page sends; outside hosts still need Load images. |
+| 7.6c | Archived card images, `lithica:post/<id>` references and current-file CHARX `embeded://` / `embedded://` `images` load from this site's `/data/posts/` only, swapped in by the frame's own script from a map the page sends; outside hosts still need Load images. |
 | 7.6d | Export and file replacement open in modal dialogs (file replacement offers the new file's tags the post lacks, starting previously left-out tags in Left out); deleting the original stays an inline confirmation in the card page's aside. The original is offered for download only while the post has a file. |
 
 ### Later

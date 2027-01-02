@@ -79,9 +79,12 @@ function normalizeContentUrl(contentUrl: string): string {
   return `/${trimmed}`;
 }
 
+const EMBEDDED_PREFIX = /^embedd?ed:\/\//i;
+
 /**
  * Per-card map from card-text URL to the site's `contentUrl`, covering
- * archived image links and visible `lithica:post/<id>` image references.
+ * archived image links, visible `lithica:post/<id>` image references, and
+ * current-file CHARX `embeded://` / `embedded://` images.
  * Version views get an empty map.
  */
 export function buildCardImageMap(
@@ -92,6 +95,28 @@ export function buildCardImageMap(
     return EMPTY_IMAGE_MAP;
   }
   const map = new Map<string, string>();
+  if ("images" in card) {
+    for (const image of card.images ?? []) {
+      if (
+        !image.uri ||
+        !image.post?.contentUrl ||
+        !image.post.mimeType?.startsWith("image/")
+      ) {
+        continue;
+      }
+      const match = EMBEDDED_PREFIX.exec(image.uri);
+      if (!match) {
+        continue;
+      }
+      const path = image.uri.slice(match[0].length);
+      if (!path) {
+        continue;
+      }
+      const url = normalizeContentUrl(image.post.contentUrl);
+      map.set(`embeded://${path}`, url);
+      map.set(`embedded://${path}`, url);
+    }
+  }
   if ("links" in card) {
     for (const link of card.links ?? []) {
       if (

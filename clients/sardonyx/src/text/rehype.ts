@@ -161,6 +161,56 @@ export const SANITIZE_SCHEMA = {
   },
 };
 
+const EMBEDDED_PREFIX = /^embedd?ed:\/\//i;
+
+function decodePath(path: string): string | null {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Look up a card-text image address in the card's image map.
+ * Non-embedded addresses match exactly. For `embeded://` / `embedded://`
+ * addresses (any prefix case), also checks the canonical lowercase prefix and
+ * the percent-decoded path so Markdown-encoded non-ASCII, spaces, and literal
+ * `%` names resolve without throwing on malformed `%` sequences.
+ */
+export function lookupCardImage(
+  rawSrc: string,
+  images: ReadonlyMap<string, string>,
+): string | undefined {
+  const src = rawSrc.trim();
+  if (!src) {
+    return undefined;
+  }
+  const direct = images.get(src);
+  if (direct !== undefined) {
+    return direct;
+  }
+  const match = EMBEDDED_PREFIX.exec(src);
+  if (!match) {
+    return undefined;
+  }
+  const path = src.slice(match[0].length);
+  if (!path) {
+    return undefined;
+  }
+  const byRawPath = images.get(`embeded://${path}`);
+  if (byRawPath !== undefined) {
+    return byRawPath;
+  }
+  if (path.includes("%")) {
+    const decoded = decodePath(path);
+    if (decoded !== null && decoded !== path) {
+      return images.get(`embeded://${decoded}`);
+    }
+  }
+  return undefined;
+}
+
 /**
  * Resolve `img` nodes whose trimmed `src` is in the card's archived-image map
  * to the site's `contentUrl`, keeping only `alt` and safe loading attributes.
@@ -175,9 +225,8 @@ export function archivedImages(images: ReadonlyMap<string, string>) {
       if (!isElement(node) || node.tagName !== "img") {
         return null;
       }
-      const rawSrc =
-        typeof node.properties.src === "string" ? node.properties.src.trim() : "";
-      const resolved = rawSrc ? images.get(rawSrc) : undefined;
+      const rawSrc = typeof node.properties.src === "string" ? node.properties.src : "";
+      const resolved = lookupCardImage(rawSrc, images);
       if (!resolved) {
         return null;
       }

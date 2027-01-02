@@ -158,7 +158,7 @@ def _main_icon_index(raw_assets: list[object]) -> int | None:
 
 def _visible_card_images(
     card_id: int,
-) -> tuple[dict[str, model.Post], dict[int, model.Post]]:
+) -> tuple[dict[str, model.Post], dict[int, model.Post], dict[str, model.Post]]:
     rows = db.session.execute(
         sa.select(CardImage.uri, CardImage.position, model.Post)
         .join(model.Post, model.Post.post_id == CardImage.post_id)
@@ -172,11 +172,14 @@ def _visible_card_images(
     )
     by_uri: dict[str, model.Post] = {}
     by_data_pos: dict[int, model.Post] = {}
+    by_embedded: dict[str, model.Post] = {}
     for row_uri, position, media_post in rows:
         by_uri[row_uri] = media_post
         if row_uri.startswith("data:"):
             by_data_pos.setdefault(position, media_post)
-    return by_uri, by_data_pos
+        if (embedded := image_links.embedded_path(row_uri)) is not None:
+            by_embedded.setdefault(embedded, media_post)
+    return by_uri, by_data_pos, by_embedded
 
 
 def _visible_related_assets(
@@ -241,6 +244,9 @@ def _plan_assets(
     avatar: model.Post | None,
     archived_rows: dict[str, Any],
     visible_media: dict[int, model.Post],
+    by_uri: dict[str, model.Post],
+    by_data_pos: dict[int, model.Post],
+    by_embedded: dict[str, model.Post],
 ) -> tuple[list[_PlannedAsset], int]:
     planned: list[_PlannedAsset] = []
     skipped = 0
@@ -258,7 +264,6 @@ def _plan_assets(
     if isinstance(raw_assets, list):
         items = cast(list[object], raw_assets)
         main_idx = _main_icon_index(items)
-        by_uri, by_data_pos = _visible_card_images(card_id)
         for idx, item in enumerate(items):
             if idx == main_idx or not isinstance(item, dict):
                 continue
@@ -269,12 +274,20 @@ def _plan_assets(
                 if isinstance(entry.get("type"), str)
                 else "x-lithica"
             )
+            if asset_type == "x_lithica_text":
+                continue
             asset_name = (
                 cast(str, entry["name"]) if isinstance(entry.get("name"), str) else ""
             )
             resolved: model.Post | None = None
             if isinstance(uri, str) and uri in by_uri:
                 resolved = by_uri[uri]
+            elif (
+                isinstance(uri, str)
+                and (embedded := image_links.embedded_path(uri)) is not None
+                and embedded in by_embedded
+            ):
+                resolved = by_embedded[embedded]
             elif export_data.is_embedded_marker(uri) and idx in by_data_pos:
                 resolved = by_data_pos[idx]
             elif isinstance(uri, str) and uri.strip().lower().startswith("https://"):
@@ -381,7 +394,7 @@ def _can_export_with_links(
             linked[target.post_id] = target
         return None
 
-    image_links.rewrite(document_data, _collect, include_assets=False)
+    image_links.rewrite(document_data, _collect, include_assets=False, embedded=True)
     return not any(visibility.is_nsfw(media_post) for media_post in linked.values())
 
 
@@ -485,16 +498,29 @@ def export_card(
     wants_v3 = chosen_spec in ("v3", "v3+v2")
     wants_v2 = chosen_spec in ("v2", "v3+v2")
 
+    by_uri, by_data_pos, by_embedded = _visible_card_images(post.post_id)
     planned_assets: list[_PlannedAsset] = []
     if wants_v3:
         planned_assets, asset_skipped = _plan_assets(
-            post.post_id, fields, fmt, image_mode, avatar, archived_rows, visible_media
+            post.post_id,
+            fields,
+            fmt,
+            image_mode,
+            avatar,
+            archived_rows,
+            visible_media,
+            by_uri,
+            by_data_pos,
+            by_embedded,
         )
         skipped += asset_skipped
 
     def _lookup_text_target(link: image_links.Link) -> tuple[model.Post | None, bool]:
         if link.reference is not None:
             target = visible_media.get(link.reference)
+            return target, target is None
+        if (embedded := link.embedded) is not None:
+            target = by_embedded.get(embedded)
             return target, target is None
         if link.url not in tracked_set:
             return None, False
@@ -516,7 +542,9 @@ def export_card(
                 linked_posts[target.post_id] = target
             return None
 
-        image_links.rewrite(work_doc, _collect_text_post, include_assets=False)
+        image_links.rewrite(
+            work_doc, _collect_text_post, include_assets=False, embedded=True
+        )
 
         if not site_settings.get("share_links_nsfw"):
             if visibility.is_nsfw(post):
@@ -551,11 +579,43 @@ def export_card(
             charx_icon_path: str | None = None
             embedded_uris: dict[int, str] = {}
             next_asset_index = 0
+            reserved_paths: set[str] = set()
+            if image_mode == "embedded" and fmt == "charx":
+
+                def _collect_unresolved(link: image_links.Link) -> None:
+                    if (
+                        embedded := link.embedded
+                    ) is not None and embedded not in by_embedded:
+                        reserved_paths.add(embedded.lower())
+                    return None
+
+                image_links.rewrite(
+                    work_doc, _collect_unresolved, include_assets=False, embedded=True
+                )
+                for item in planned_assets:
+                    if isinstance(item, _KeepAsset):
+                        keep_uri = item.entry.get("uri")
+                        if isinstance(keep_uri, str) and (
+                            embedded := image_links.embedded_path(keep_uri)
+                        ):
+                            reserved_paths.add(embedded.lower())
+
+            def _next_charx_path(asset_type: str, kind: str, ext: str) -> str:
+                nonlocal next_asset_index
+                while True:
+                    path = f"assets/{asset_type}/{kind}/{next_asset_index}.{ext}"
+                    next_asset_index += 1
+                    if path.lower() not in reserved_paths:
+                        return path
+
             original_urls: dict[int, list[str]] = {}
             if image_mode == "embedded" and fmt in ("png", "json"):
                 original_targets: list[int] = [
                     id_ for id_ in ref_ids if id_ in visible_media
                 ]
+                original_targets.extend(
+                    media_post.post_id for media_post in by_embedded.values()
+                )
                 if fmt == "png":
                     original_targets.extend(
                         item.post.post_id
@@ -595,11 +655,9 @@ def export_card(
                             uri = embedded_uris.get(item.post.post_id)
                             if uri is None:
                                 kind = _charx_kind(item.post.mime_type)
-                                path = (
-                                    f"assets/{_safe_type(item.asset_type)}/"
-                                    f"{kind}/{next_asset_index}.{ext}"
+                                path = _next_charx_path(
+                                    _safe_type(item.asset_type), kind, ext
                                 )
-                                next_asset_index += 1
                                 uri = f"embeded://{path}"
                                 embedded_uris[item.post.post_id] = uri
                                 charx_entries.append((path, _stored_content(item.post)))
@@ -619,11 +677,14 @@ def export_card(
             charx_text_uris: dict[int, str] = {}
 
             def _resolve_text_link(link: image_links.Link) -> str | None:
-                nonlocal skipped, next_asset_index
+                nonlocal skipped
                 if image_mode == "embedded" and fmt in ("png", "json"):
-                    if link.reference is None:
+                    if link.reference is not None:
+                        target = visible_media.get(link.reference)
+                    elif (embedded := link.embedded) is not None:
+                        target = by_embedded.get(embedded)
+                    else:
                         return None
-                    target = visible_media.get(link.reference)
                     if target is None:
                         skipped += 1
                         return None
@@ -644,8 +705,7 @@ def export_card(
                 if uri is None:
                     ext = _ext_for(target)
                     kind = _charx_kind(target.mime_type)
-                    path = f"assets/other/{kind}/{next_asset_index}.{ext}"
-                    next_asset_index += 1
+                    path = _next_charx_path("other", kind, ext)
                     uri = f"embeded://{path}"
                     charx_text_uris[target.post_id] = uri
                     charx_entries.append((path, _stored_content(target)))
@@ -659,7 +719,9 @@ def export_card(
                     )
                 return uri
 
-            image_links.rewrite(work_doc, _resolve_text_link, include_assets=False)
+            image_links.rewrite(
+                work_doc, _resolve_text_link, include_assets=False, embedded=True
+            )
 
             v3_card = export_data.build_v3(
                 work_doc["spec"],
@@ -756,8 +818,18 @@ def export_expressions(post: model.Post) -> ExportResult:
     document = _card_document(post)
     fields = card_format.fields_of(document.data["spec"], document.data["card"])
     _urls, _ids, archived_rows, visible_media = _linked_media(post, document)
+    by_uri, by_data_pos, by_embedded = _visible_card_images(post.post_id)
     planned, _skipped = _plan_assets(
-        post.post_id, fields, "charx", "embedded", None, archived_rows, visible_media
+        post.post_id,
+        fields,
+        "charx",
+        "embedded",
+        None,
+        archived_rows,
+        visible_media,
+        by_uri,
+        by_data_pos,
+        by_embedded,
     )
     pictures: list[_PostAsset] = []
     skipped = 0
