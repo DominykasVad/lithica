@@ -19,12 +19,12 @@ import {
 } from "./completion";
 
 // typing rests this long before the site is asked for tags
-const DEBOUNCE_MS = 150;
+export const DEBOUNCE_MS = 150;
 // a multi-line field grows with its text up to this many pixels, then scrolls
 export const MAX_FIELD_HEIGHT = 192;
 const SUGGESTIONS = 10;
 
-function useDebounced<T>(value: T, delay: number): T {
+export function useDebounced<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), delay);
@@ -66,6 +66,10 @@ export function useTagSuggestions(prefix: string) {
 }
 
 export type SuggestedTag = ReturnType<typeof useTagSuggestions>[number];
+
+/** The option an arrow key goes to: round from the last to the first, and back. */
+export const nextOption = (key: "ArrowDown" | "ArrowUp", now: number, count: number) =>
+  key === "ArrowDown" ? (now + 1) % count : now <= 0 ? count - 1 : now - 1;
 
 /** Dropdown listbox of tag suggestions owned by a combobox input. */
 export function CompletionListbox({
@@ -213,15 +217,8 @@ export function CompletionInput({
     const chosen = suggestions[active]?.names?.[0];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const count = suggestions.length;
-      // round from the last to the first, and back
-      setActive((current) =>
-        event.key === "ArrowDown"
-          ? (current + 1) % count
-          : current <= 0
-            ? count - 1
-            : current - 1,
-      );
+      const { key } = event;
+      setActive((current) => nextOption(key, current, suggestions.length));
     } else if ((event.key === "Enter" || event.key === "Tab") && chosen) {
       event.preventDefault();
       choose(chosen);

@@ -135,6 +135,65 @@ def test_search_reads_document_and_restore(site, user):
     assert hits("card-creator:New*") == []
 
 
+def test_search_by_lorebook_name(site, user, user_factory):
+    client = site(["cards"])
+    anon = user_factory(rank=model.User.RANK_ANONYMOUS)
+    names = {
+        "ledger": "The Gullrock Ledger",
+        "odd": "100%_sure: a,b\\c..",
+        "plain": "100 is sure",
+        "nsfw": "Gullrock at Night",
+    }
+    ids = {}
+    for key, name in names.items():
+        post = posts.create_fileless_post("lorebook", user)
+        db.session.flush()
+        documents.create(
+            post, "lorebook", {"spec": "card_v3", "book": {"name": name}}, user
+        )
+        ids[key] = post.post_id
+    posts.update_post_tags(posts.get_post_by_id(ids["nsfw"]), ["nsfw"])
+    card_id = upload(client, user, cards.v2_card(character_book=None))
+    db.session.commit()
+
+    def hits(query, viewer=user):
+        rows = ok(
+            client.get("/posts", user=viewer, query={"query": query, "fields": "id"})
+        )["results"]
+        return sorted(
+            key
+            for key, post_id in {**ids, "card": card_id}.items()
+            if post_id in [row["id"] for row in rows]
+        )
+
+    assert hits("lorebook-name:gullrock*") == ["nsfw"]
+    assert hits("lorebook-name:*GULLROCK*") == ["ledger", "nsfw"]
+    assert hits("lorebook-name:*gullrock* lorebook-name:*ledger*") == ["ledger"]
+    assert hits("lorebook-name:gullrock") == []
+    assert hits("lorebook-name:*ledger,100*") == ["ledger", "odd", "plain"]
+    # `%` and `_` are themselves, and the rest can be escaped
+    assert hits("lorebook-name:*0%_s*") == ["odd"]
+    assert hits(r"lorebook-name:*sure\:* lorebook-name:*a\,b\\c\.\.") == ["odd"]
+    assert hits("-lorebook-name:*gullrock* kind:lorebook") == ["odd", "plain"]
+    # what is no lorebook has no such name
+    assert hits("-lorebook-name:*") == ["card"]
+
+    # a renamed one is found by its name now
+    renamed = posts.get_post_by_id(ids["plain"])
+    documents.write(renamed, {"spec": "card_v3", "book": {"name": "Fog"}}, 0, user)
+    db.session.commit()
+    assert hits("lorebook-name:fog") == ["plain"]
+    assert hits("lorebook-name:100*") == ["odd"]
+
+    # an anonymous viewer isn't told of a hidden one, by neither token
+    config.config["visibility"] = "nsfw-login"
+    config.config["privileges"]["posts:list"] = model.User.RANK_ANONYMOUS
+    config.config["privileges"]["posts:view"] = model.User.RANK_ANONYMOUS
+    assert hits("lorebook-name:*gullrock*", anon) == ["ledger"]
+    assert hits("-lorebook-name:*ledger*", anon) == ["card", "odd", "plain"]
+    assert hits("lorebook-name:*gullrock*") == ["ledger", "nsfw"]
+
+
 def test_unconverted_card_and_successful_reextract(site, user):
     from dataclasses import replace
 

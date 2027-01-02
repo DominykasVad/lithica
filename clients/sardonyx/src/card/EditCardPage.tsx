@@ -1,11 +1,12 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
-import { unwrap } from "@/api/errors";
+import { asApiError, unwrap } from "@/api/errors";
 import {
   HiddenText,
   NSFW_CARD_NAME,
+  NSFW_LOREBOOK_NAME,
   useNsfwHidden,
   useNsfwNamesHidden,
 } from "@/app/nsfw";
@@ -17,22 +18,36 @@ import { type EditSearch, placeInList } from "@/post/search";
 import { CardImageMapProvider, TextModeProvider, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
 import { imageHosts } from "@/text/styled";
+import { bookDifferences } from "./bookDifferences";
+import { keptBookDraft } from "./bookDrafts";
+import { isEntry } from "./bookEditing";
 import { buildCardImageMap } from "./CardViewer";
+import {
+  linkBook,
+  moveBook,
+  type ProblemOfBook,
+  problemOfBooks,
+  restoredBooks,
+  unlinkBook,
+} from "./cardBooks";
 import { cardDifferences } from "./cardDifferences";
 import {
   type Base,
+  changedList,
   type Drafts,
   draftsOf,
   keptDraft,
   type RawCard,
   type Restored,
   restored,
-  storedDraft,
+  type StoredDraft,
 } from "./drafts";
 import { EditDetails, FIELD } from "./EditDetails";
 import { EditGreetings } from "./EditGreetings";
 import { EditImageLinks, useDraftImageLinks } from "./EditImageLinks";
+import { EditLorebooks } from "./EditLorebooks";
 import { EditOther } from "./EditOther";
+import { UndoNotice } from "./EditorBar";
 import {
   type CardDraft,
   cardProblem,
@@ -45,7 +60,9 @@ import {
   type TextField,
   withAssetsOf,
 } from "./editing";
-import { readRaw, readRawVersion } from "./rawDocument";
+import { LinkedBook } from "./LinkedBook";
+import { readBook, readBookVersion, readRaw, readRawVersion } from "./rawDocument";
+import { asList, type Json } from "./rawJson";
 import {
   OutsidePicturesProvider,
   TextEdit,
@@ -53,6 +70,7 @@ import {
   TextViewSwitch,
   useTextView,
 } from "./TextEdit";
+import { useCardBooks } from "./useCardBooks";
 import {
   type EditorTab,
   EditorTabs,
@@ -62,6 +80,13 @@ import {
   useEditor,
   useEditSearch,
 } from "./useEditor";
+import { useLinkedBooks } from "./useLinkedBooks";
+
+/** The card in the document's data, and the lorebooks it links. */
+const cardOf = (data: Json) => ({
+  card: data.card as RawCard,
+  lorebooks: asList(data.lorebooks) as number[],
+});
 
 /** The post and its card as they are now. */
 async function readBase(
@@ -76,7 +101,7 @@ async function readBase(
     post,
     document: document && {
       version: document.version,
-      card: document.data.card as RawCard,
+      ...cardOf(document.data),
     },
   };
 }
@@ -147,9 +172,58 @@ function NoteFields({
   );
 }
 
-/** The card to save, or null when nothing of it changed. */
-const changedCard = (base: Base, draft: Drafts) =>
-  base.document && draft.card ? editedCard(base.document.card, draft.card) : null;
+interface ChangedCard {
+  card?: RawCard;
+  lorebooks?: readonly number[];
+}
+
+/** The card and the list of its lorebooks, each if it changed; null when neither did. */
+function changedCard(base: Base, draft: Drafts): ChangedCard | null {
+  const card =
+    base.document && draft.card ? editedCard(base.document.card, draft.card) : null;
+  const lorebooks = changedList(base, draft);
+  return card || lorebooks
+    ? { ...(card ? { card } : {}), ...(lorebooks ? { lorebooks } : {}) }
+    : null;
+}
+
+interface Unlinking {
+  book: number;
+  before: Drafts;
+  after: Drafts;
+}
+
+/** Why an edited lorebook can't be saved. */
+function BookProblemText({
+  problem,
+  label,
+  onShow,
+}: {
+  problem: ProblemOfBook;
+  label: string;
+  onShow(): void;
+}) {
+  const entry = !problem.entry
+    ? ""
+    : label === NSFW_LOREBOOK_NAME
+      ? ", an entry"
+      : `, “${problem.entry.title}”`;
+  return (
+    <span className="flex flex-wrap items-center gap-x-2">
+      <span className="wrap-anywhere min-w-0">
+        {label.slice(0, 1).toUpperCase() + label.slice(1)}
+        {entry}: {problem.text}
+      </span>
+      <button
+        type="button"
+        onClick={onShow}
+        className="min-h-10 cursor-pointer px-1 text-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring md:min-h-0"
+      >
+        Show
+      </button>
+    </span>
+  );
+}
 
 function Editor({
   opened,
@@ -158,8 +232,18 @@ function Editor({
   opened: OpenedEditor<Restored>;
   search: EditSearch;
 }) {
-  const { id, kept, fields, postFieldNames, canCreateTags } = opened;
+  const { id, kept, fields, postFieldNames, canCreateTags, keyOf } = opened;
   const client = useQueryClient();
+  const navigate = useNavigate();
+  // the draft's own list, known here before the editor has it
+  const [ids, setIds] = useState(opened.initial.draft.lorebooks);
+  const linked = useLinkedBooks(ids ?? []);
+  const { books, storedDraft } = useCardBooks({
+    fields,
+    postFieldNames,
+    keyOf,
+    labelOf: linked.label,
+  });
   const focusTags = useLocation({ select: (one) => one.state.focusTags === true });
   const editor = useEditor({
     opened,
@@ -175,17 +259,22 @@ function Editor({
     draftsOf,
     storedDraft,
     changedOf: changedCard,
-    ontoNewest: (card, newest) => withAssetsOf(card, newest.card),
-    put: (card, version) =>
+    ontoNewest: ({ card, ...list }, newest) => ({
+      ...list,
+      ...(card ? { card: withAssetsOf(card, newest.card) } : {}),
+    }),
+    books,
+    put: ({ card, lorebooks }, version) =>
       unwrap(
         api.PUT("/modules/cards/post/{post_id}", {
           params: { path: { post_id: String(id) }, query: { fields: postFieldNames } },
-          body: { version, card },
+          body: { version, card, lorebooks: lorebooks && [...lorebooks] },
         }),
       ),
     refresh: () => [
-      client.invalidateQueries({ queryKey: ["card", id] }),
-      client.invalidateQueries({ queryKey: ["lorebook", id] }),
+      // the others that link a lorebook show it too, and the lorebooks their cards
+      client.invalidateQueries({ queryKey: ["card"] }),
+      client.invalidateQueries({ queryKey: ["lorebook"] }),
       // the pictures the card's texts name say which cards use them
       client.invalidateQueries({
         predicate: ({ queryKey }) =>
@@ -193,7 +282,8 @@ function Editor({
       }),
     ],
   });
-  const { base, draft, setDraft, changed: newCard, busy } = editor;
+  const { base, draft, setDraft, changed, busy } = editor;
+  const newCard = changed?.card;
   const [greeting, setGreeting] = useState<number | null>(null);
   const [images, setImages] = useState(false);
   const [mode] = useTextMode();
@@ -203,8 +293,42 @@ function Editor({
   // for what isn't in the raw card: where archived pictures are
   const card = useQuery(cardQuery(id)).data;
 
+  if (draft.lorebooks !== ids) {
+    setIds(draft.lorebooks);
+  }
+  const goOn = useLocation({ select: (one) => one.state.goOn });
+  const [openBook, setOpenBook] = useState(goOn?.book ?? null);
+  const [focusedBook, setFocusedBook] = useState<number | null>(null);
+  // an unlinked lorebook can come back until something else is changed
+  const [unlinking, setUnlinking] = useState<Unlinking | null>(null);
+  const unlinked = unlinking && unlinking.after === draft ? unlinking : null;
+  const undoUnlink = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (unlinked) {
+      undoUnlink.current?.focus({ preventScroll: true });
+    }
+  }, [unlinked]);
+  // where the open lorebook says what there is to say
+  const [notices, setNotices] = useState<HTMLElement | null>(null);
+
   const raw = base.document?.card ?? null;
-  const problem = raw && draft.card && newCard ? cardProblem(raw, draft.card) : null;
+  const ofCard = raw && draft.card && newCard ? cardProblem(raw, draft.card) : null;
+  const ofBook = ofCard ? null : problemOfBooks(draft, editor.parts);
+  const problem =
+    ofCard ??
+    (ofBook ? (
+      <BookProblemText
+        problem={ofBook}
+        label={linked.label(ofBook.book)}
+        onShow={() =>
+          openSettings(ofBook.book, {
+            tab: ofBook.tab,
+            entry: ofBook.index,
+            problem: true,
+          })
+        }
+      />
+    ) : null);
   const v3 =
     raw && draft.card
       ? needsV3(raw, draft.card)
@@ -220,6 +344,54 @@ function Editor({
       ),
     [setDraft],
   );
+  // what the lorebook editor saved: said once, a reload doesn't say it again
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => {
+    if (goOn?.saved) {
+      setSaved(goOn.saved);
+      navigate({
+        to: "/posts/$id/edit",
+        params: { id: String(id) },
+        search,
+        state: { goOn: { book: goOn.book } },
+        replace: true,
+        resetScroll: false,
+      });
+    }
+  }, [goOn, navigate, id, search]);
+
+  // the browser doesn't take the drafts the lorebook editor would open
+  const [refused, setRefused] = useState(false);
+  /** The lorebook editor, on what is typed here; this history entry goes on with it. */
+  const openSettings = async (
+    book: number,
+    {
+      tab = "entries",
+      ...entry
+    }: { tab?: string; entry?: number; problem?: boolean } = {},
+  ) => {
+    if (!editor.store()) {
+      setRefused(true);
+      return;
+    }
+    const back = { ...search, tab: "lorebooks" };
+    await navigate({
+      to: "/posts/$id/edit",
+      params: { id: String(id) },
+      search: back,
+      state: { goOn: { book } },
+      replace: true,
+      resetScroll: false,
+    });
+    navigate({
+      to: "/posts/$id/edit",
+      params: { id: String(book) },
+      search: { tab },
+      state: { fromCard: { id, search: back, ...entry } },
+    });
+  };
+
+  const focusDone = useCallback(() => setFocusedBook(null), []);
   const setText = (field: TextField, value: string) =>
     setCard(({ texts }) => ({ texts: { ...texts, [field]: value } }));
 
@@ -237,7 +409,7 @@ function Editor({
     [card, links.pictures],
   );
   const rested = useRested(draft.card);
-  const linked = useMemo(
+  const outside = useMemo(
     () => imageHosts(styled ? previewed(rested) : [], imageMap),
     [styled, rested, imageMap],
   );
@@ -270,7 +442,7 @@ function Editor({
       <EditDetails
         texts={draft.card?.texts ?? null}
         onText={setText}
-        nameProblem={newCard !== null && draft.card?.texts.name.trim() === ""}
+        nameProblem={newCard !== undefined && draft.card?.texts.name.trim() === ""}
         savedAsV3={v3.nickname}
         post={draft.post}
         onPost={(part) =>
@@ -335,6 +507,53 @@ function Editor({
         ),
       },
       {
+        id: "lorebooks",
+        label: `Lorebooks (${draft.lorebooks?.length ?? 0})`,
+        content: (
+          <EditLorebooks
+            ids={draft.lorebooks ?? []}
+            linked={linked}
+            entryCount={(book) =>
+              draft.books.get(book)?.draft.book?.entries?.filter(isEntry).length
+            }
+            open={openBook}
+            onOpen={setOpenBook}
+            focused={focusedBook}
+            onFocused={focusDone}
+            onMove={(book, by) => setDraft((now) => moveBook(now, book, by))}
+            onSettings={(book) => openSettings(book)}
+            onUnlink={(book) => {
+              // what was typed in it stays, as its own draft
+              editor.store();
+              const after = unlinkBook(draft, book);
+              setDraft(after);
+              setUnlinking({ book, before: draft, after });
+            }}
+            onLink={(book) => {
+              editor.store();
+              setDraft((now) => linkBook(now, book));
+              setOpenBook(book);
+              setFocusedBook(book);
+            }}
+          >
+            {(book) => (
+              <LinkedBook
+                key={book}
+                id={book}
+                cardId={id}
+                postFieldNames={postFieldNames}
+                draftKey={keyOf(book)}
+                edited={draft.books.get(book)}
+                setDraft={setDraft}
+                busy={busy}
+                notices={notices}
+                onSettings={(entry) => openSettings(book, { entry })}
+              />
+            )}
+          </EditLorebooks>
+        ),
+      },
+      {
         id: "image-links",
         label: links.count === null ? "Image links" : `Image links (${links.count})`,
         content: raw ? <EditImageLinks links={links} raw={raw} card={card} /> : null,
@@ -359,7 +578,9 @@ function Editor({
   const current = tabs.find((one) => one.id === search.tab) ?? tabs[0];
 
   // the tabs of fields, not of texts beside their preview
-  const plain = ["details", "image-links", "other"].includes(current?.id ?? "");
+  const plain =
+    ["details", "image-links", "other"].includes(current?.id ?? "") ||
+    (current?.id === "lorebooks" && openBook === null);
 
   return (
     <>
@@ -369,9 +590,48 @@ function Editor({
         what="card"
         problem={problem}
         differences={(newest) =>
-          cardDifferences(newest, { card: newCard, post: editor.postChanges })
+          cardDifferences(newest, { ...changed, post: editor.postChanges })
         }
-      />
+        bookDifferences={{
+          read: books.read,
+          differences: (book, newest) => {
+            const mine = editor.parts.find((part) => part.book === book);
+            return bookDifferences(newest, {
+              book: (mine?.document ?? null) as Json | null,
+              post: mine?.post ?? {},
+            });
+          },
+        }}
+      >
+        {hidden ? null : (
+          <>
+            {saved ? (
+              <p role="status" className="w-full text-xs">
+                {saved}
+              </p>
+            ) : null}
+            {refused && editor.state === "refused" ? (
+              <p role="alert" className="w-full text-destructive text-xs">
+                This browser can&rsquo;t keep your changes, so the lorebook editor
+                can&rsquo;t go on with them. Save them first.
+              </p>
+            ) : null}
+            {unlinked ? (
+              <UndoNotice
+                button={undoUnlink}
+                disabled={busy}
+                onUndo={() => {
+                  setDraft(unlinked.before);
+                  setFocusedBook(unlinked.book);
+                }}
+              >
+                Lorebook unlinked.
+              </UndoNotice>
+            ) : null}
+            <div ref={setNotices} className="contents" />
+          </>
+        )}
+      </EditorTop>
 
       {hidden ? (
         <HiddenText onReveal={reveal} />
@@ -396,12 +656,13 @@ function Editor({
                           This card is saved as V3.
                         </p>
                       ) : null}
-                      {linked.hosts.length > 0 &&
+                      {outside.hosts.length > 0 &&
                       !plain &&
+                      current?.id !== "lorebooks" &&
                       textView.view !== "write" ? (
                         <div className="border-border border-b py-2.5">
                           <ImagesBar
-                            linked={linked}
+                            linked={outside}
                             allowed={images}
                             onAllow={() => setImages(true)}
                           />
@@ -419,10 +680,47 @@ function Editor({
   );
 }
 
+/** The kept edit of the card, and those of the lorebooks edited with it. */
+async function restoredWithBooks(
+  client: QueryClient,
+  id: number,
+  /** null: none of the card */
+  stored: StoredDraft | null,
+  now: Base,
+  { keyOf, postFieldNames }: Pick<OpenedEditor<Restored>, "keyOf" | "postFieldNames">,
+  /** the lorebook that was open in its own editor since */
+  other?: number,
+): Promise<Restored> {
+  const card: Restored = stored
+    ? await restored(stored, now, async (number) => {
+        const data = await readRawVersion(id, number);
+        return data && cardOf(data);
+      })
+    : { base: now, draft: draftsOf(now), behind: false, gone: false };
+  const ids = new Set([...(stored?.books ?? []), ...(other ? [other] : [])]);
+  const books = await restoredBooks(
+    [...ids].filter((book) => card.draft.lorebooks?.includes(book)),
+    {
+      kept: (book) => keptBookDraft(keyOf(book)),
+      read: (book) =>
+        readBook(client, book, postFieldNames, true).catch((error) => {
+          // no longer there, or not for this user
+          if ([403, 404].includes(asApiError(error).status)) {
+            return null;
+          }
+          throw error;
+        }),
+      readVersion: readBookVersion,
+    },
+  );
+  return { ...card, draft: { ...card.draft, books } };
+}
+
 /** The editor of a card's texts and details, and of its post's fields, with one Save. */
 export function EditCard({ param, id }: { param: string; id: number }) {
   const client = useQueryClient();
   const search = useEditSearch();
+  const goOn = useLocation({ select: (one) => one.state.goOn });
   return (
     <OpenEditor
       param={param}
@@ -436,12 +734,11 @@ export function EditCard({ param, id }: { param: string; id: number }) {
       }
       draftsOf={draftsOf}
       keptDraft={keptDraft}
-      restored={(stored, now) =>
-        restored(stored, now, async (number) => {
-          const data = await readRawVersion(id, number);
-          return data && (data.card as RawCard);
-        })
+      restored={(stored, now, opened) =>
+        restoredWithBooks(client, id, stored, now, opened, goOn?.book)
       }
+      goOn={goOn !== undefined}
+      alongWith={(stored) => stored.books ?? []}
     >
       {(opened) => <Editor opened={opened} search={search} />}
     </OpenEditor>

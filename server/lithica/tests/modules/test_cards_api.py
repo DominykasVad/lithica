@@ -301,6 +301,7 @@ def test_tokens_are_unknown_without_the_module(site, user):
         "card-format:png",
         "card-lorebook:yes",
         "card-greetings:1",
+        "lorebook-name:x",
     ]:
         assert_error(
             client.get("/posts", user=user, query={"query": token}), errors.SearchError
@@ -315,6 +316,7 @@ def test_token_names_keep_clear_of_the_engine():
         "card-greetings",
         "card-lorebook",
         "card-spec",
+        "lorebook-name",
     ]
 
 

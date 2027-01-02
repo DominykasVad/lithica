@@ -1,6 +1,7 @@
 """Search current card projections without reading document JSON.
 
-Creator, spec, greetings and linked entry totals come from module tables;
+Creator, spec, greetings, linked entry totals and a lorebook's name come from
+module tables;
 file format remains a fact of the extracted content.
 """
 
@@ -98,4 +99,11 @@ FILTERS: dict[str, Filter] = {
     "card-lorebook": _current(_entries, _has_any),
     # card-greetings:<number or range>
     "card-greetings": _current(Card.greetings, search_util.create_num_filter),
+    # lorebook-name:<pattern>, as the lorebook has it, wildcards allowed
+    "lorebook-name": search_util.create_subquery_filter(
+        model.Post.post_id,
+        Lorebook.post_id,
+        Lorebook.name,
+        search_util.create_str_filter,
+    ),
 }

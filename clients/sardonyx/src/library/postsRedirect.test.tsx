@@ -102,6 +102,19 @@ describe("/posts redirect", () => {
     expect(probeRequests(sent)).toEqual([]);
   });
 
+  it("rule 3: goes to /lorebooks for a non-negated lorebook-name token", async () => {
+    const sent = fakeSite({
+      "GET /info": { body: INFO },
+      "GET /posts": {
+        body: { query: "", offset: 0, limit: 100, total: 0, results: [] },
+      },
+    });
+    const view = renderApp(`/posts?q=${encodeURIComponent("lorebook-name:*gull*")}`);
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/lorebooks"));
+    expect(searchOf(view)).toEqual({ q: "lorebook-name:*gull*" });
+    expect(probeRequests(sent)).toEqual([]);
+  });
+
   it("rule 4: probes Cards then Lorebooks in order, showing Opening the search while waiting", async () => {
     // Cards has a result -> stops without asking Lorebooks
     let releaseCards = () => {};

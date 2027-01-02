@@ -22,6 +22,7 @@ export function EditorBar({
   state,
   back,
   canDiscard,
+  discardNote,
   onDiscard,
   saveButton,
   canSave,
@@ -35,6 +36,8 @@ export function EditorBar({
   /** the link back to the post */
   back: ReactNode;
   canDiscard: boolean;
+  /** what else discarding takes */
+  discardNote?: string;
   /** once confirmed */
   onDiscard(): void;
   saveButton: Ref<HTMLButtonElement>;
@@ -61,10 +64,19 @@ export function EditorBar({
           variant="outline"
           className={BAR_BUTTON}
           disabled={!canDiscard}
-          onClick={() => window.confirm("Discard your changes?") && onDiscard()}
+          aria-describedby={discardNote ? "discard-note" : undefined}
+          onClick={() =>
+            window.confirm(["Discard your changes?", discardNote].join(" ").trim()) &&
+            onDiscard()
+          }
         >
           Discard changes
         </Button>
+        {discardNote ? (
+          <span id="discard-note" className="sr-only">
+            {discardNote}
+          </span>
+        ) : null}
         <Button
           ref={saveButton}
           type="button"
@@ -103,32 +115,51 @@ export function SaveErrors({
   ) : null;
 }
 
-/** Unsaved changes were kept: go on with them, or not. Nothing of them is shown. */
-export function KeptDraft({
-  id,
-  name,
-  hiddenName,
-  post,
+/** What was just taken away, with the way back. */
+export function UndoNotice({
+  button,
+  disabled,
+  onUndo,
+  children,
+}: {
+  button: Ref<HTMLButtonElement>;
+  disabled: boolean;
+  onUndo(): void;
+  children: ReactNode;
+}) {
+  return (
+    <p role="status" className="flex w-full items-center gap-2 text-xs">
+      {children}
+      <Button
+        ref={button}
+        type="button"
+        variant="outline"
+        disabled={disabled}
+        className="h-10 border-control-border px-2.5 md:h-6 md:text-xs"
+        onClick={onUndo}
+      >
+        Undo
+      </Button>
+    </p>
+  );
+}
+
+/** When the unsaved changes are from, and whether to go on with them. */
+export function KeptChoice({
   time,
+  discardNote,
   onKeep,
   onDiscard,
 }: {
-  id: number;
-  name: string | null | undefined;
-  /** said in its place while the site hides it */
-  hiddenName: string;
-  post: Post;
   time: number;
+  /** what else discarding takes */
+  discardNote?: string;
   onKeep(): Promise<void>;
   onDiscard(): void;
 }) {
-  const shown = useNsfwNamesHidden(post) ? hiddenName : name;
-  const title = `Edit ${shown || `post ${id}`}`;
-  useDocumentTitle(title);
   const keep = useMutation({ mutationFn: onKeep });
   return (
     <>
-      <h1 className="pt-2 font-semibold text-base">{title}</h1>
       <p className="text-sm">
         You have unsaved changes from{" "}
         <time dateTime={new Date(time).toISOString()}>{DATE.format(time)}</time>.
@@ -147,12 +178,55 @@ export function KeptDraft({
           type="button"
           variant="outline"
           className={BAR_BUTTON}
+          aria-describedby={discardNote ? "discard-note" : undefined}
           disabled={keep.isPending}
           onClick={onDiscard}
         >
           Discard them
         </Button>
       </div>
+      {discardNote ? (
+        <p id="discard-note" className="text-muted-foreground text-xs">
+          {discardNote}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Unsaved changes were kept: go on with them, or not. Nothing of them is shown. */
+export function KeptDraft({
+  id,
+  name,
+  hiddenName,
+  post,
+  time,
+  discardNote,
+  onKeep,
+  onDiscard,
+}: {
+  id: number;
+  name: string | null | undefined;
+  /** said in its place while the site hides it */
+  hiddenName: string;
+  post: Post;
+  time: number;
+  discardNote?: string;
+  onKeep(): Promise<void>;
+  onDiscard(): void;
+}) {
+  const shown = useNsfwNamesHidden(post) ? hiddenName : name;
+  const title = `Edit ${shown || `post ${id}`}`;
+  useDocumentTitle(title);
+  return (
+    <>
+      <h1 className="pt-2 font-semibold text-base">{title}</h1>
+      <KeptChoice
+        time={time}
+        discardNote={discardNote}
+        onKeep={onKeep}
+        onDiscard={onDiscard}
+      />
     </>
   );
 }

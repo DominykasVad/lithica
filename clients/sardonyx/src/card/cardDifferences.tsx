@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cardDiffSections, Section } from "@/versions/CardCompare";
+import { cardDiffSections, LinkedBooksSection, Section } from "@/versions/CardCompare";
 import { TextDiff } from "@/versions/TextDiff";
 import type { Base, RawCard } from "./drafts";
 import { asJson, comparedCard, otherFields, ownTags, withAssetsOf } from "./editing";
@@ -9,6 +9,8 @@ import {
   sameNames,
   TagsSection,
 } from "./postDifferences";
+import { sameList } from "./rawJson";
+import { useLinkedBooks } from "./useLinkedBooks";
 
 /** The fields no comparison of versions shows, as JSON. */
 function otherSections(newest: RawCard, mine: RawCard): ReactNode[] {
@@ -26,10 +28,22 @@ function otherSections(newest: RawCard, mine: RawCard): ReactNode[] {
     ));
 }
 
+function ListDifference({
+  before,
+  after,
+}: {
+  before: readonly number[];
+  after: readonly number[];
+}) {
+  const { name } = useLinkedBooks([...before, ...after]);
+  const named = (ids: readonly number[]) => ids.map((id) => ({ id, name: name(id) }));
+  return <LinkedBooksSection before={named(before)} after={named(after)} />;
+}
+
 /** What saving mine would change of the newest version. */
 export function cardDifferences(
   newest: Base,
-  mine: { card: RawCard | null; post: PostChanges },
+  mine: { card?: RawCard; lorebooks?: readonly number[]; post: PostChanges },
 ): ReactNode[] {
   const sections = postSections(newest.post, mine.post);
   if (mine.card && newest.document) {
@@ -49,6 +63,13 @@ export function cardDifferences(
       );
     }
     sections.push(...otherSections(theirs, card));
+  }
+  // the list only when it was changed here: else the newest one stays
+  const books = newest.document?.lorebooks;
+  if (mine.lorebooks && books && !sameList(books, mine.lorebooks)) {
+    sections.push(
+      <ListDifference key="lorebooks" before={books} after={mine.lorebooks} />,
+    );
   }
   return sections;
 }

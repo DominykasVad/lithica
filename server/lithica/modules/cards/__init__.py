@@ -70,7 +70,8 @@ and `lithica-admin reextract` does not tag.
 
 Search. `card-creator:<pattern>`, `card-spec:v1|v2|v3`,
 `card-format:png|charx`, `card-lorebook:yes|no` and
-`card-greetings:<number or range>` find posts by their card.
+`card-greetings:<number or range>` find posts by their card,
+`lorebook-name:<pattern>` lorebooks by their name.
 
 Documents. Uploads create card version 0 without the embedded book and
 link a separate lorebook document. The file and post_content remain what

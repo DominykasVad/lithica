@@ -14,6 +14,7 @@ import {
   hasLinkedImage,
   heightFrom,
   imageHosts,
+  joinHosts,
   linkedImageCount,
   MAX_HEIGHT,
   MIN_HEIGHT,
@@ -415,6 +416,28 @@ describe("the image hosts of a card", () => {
     expect(imageHosts(['<img src="https://a.example/1.png">'], archived).hosts).toEqual(
       [],
     );
+  });
+});
+
+describe("the hosts of several texts", () => {
+  it("are joined, once each and sorted, with what any of them loads", () => {
+    const pictures = {
+      hosts: ["b.example", "a.example"],
+      pictures: true,
+      fonts: false,
+    };
+    const fonts = { hosts: ["c.example", "a.example"], pictures: false, fonts: true };
+    const none = { hosts: [], pictures: false, fonts: false };
+    expect(joinHosts([])).toEqual(none);
+    expect(joinHosts([none, fonts])).toEqual({
+      ...fonts,
+      hosts: ["a.example", "c.example"],
+    });
+    expect(joinHosts([pictures, none, fonts])).toEqual({
+      hosts: ["a.example", "b.example", "c.example"],
+      pictures: true,
+      fonts: true,
+    });
   });
 });
 

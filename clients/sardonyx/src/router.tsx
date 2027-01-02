@@ -13,7 +13,12 @@ import { CARDS_SECTION, LIBRARY_SECTION, LOREBOOKS_SECTION } from "./app/section
 import { Library } from "./library/Library";
 import { PostsRedirect } from "./library/PostsRedirect";
 import { validateLibrarySearch } from "./library/search";
-import { validateEditSearch, validatePostSearch } from "./post/search";
+import {
+  type FromCard,
+  type GoOn,
+  validateEditSearch,
+  validatePostSearch,
+} from "./post/search";
 import { validateTagsSearch } from "./tags/search";
 
 const rootRoute = createRootRoute({
@@ -212,5 +217,9 @@ declare module "@tanstack/react-router" {
     saved?: string;
     /** the card editor: start in the field of tags */
     focusTags?: boolean;
+    /** the lorebook editor: the card editor it was opened from */
+    fromCard?: FromCard;
+    /** the card editor: go on with what was kept, without asking */
+    goOn?: GoOn;
   }
 }

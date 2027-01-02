@@ -416,7 +416,8 @@ programs. With it on:
   which. It is never unpacked to disk.
 - **Tags.** A post gets its card's creator and the card's own tags as tags.
 - **Search.** `card-creator:`, `card-spec:`, `card-format:`,
-  `card-lorebook:` and `card-greetings:` find posts by their card.
+  `card-lorebook:` and `card-greetings:` find posts by their card,
+  `lorebook-name:` lorebooks by their name.
 - **Download.** `api/modules/cards/post/<id>/download` hands out the stored
   file under the character's name.
 

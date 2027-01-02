@@ -241,6 +241,15 @@ export function imageHosts(
   return { hosts: [...hosts], pictures, fonts };
 }
 
+/** The hosts of several texts as one answer, in alphabetical order. */
+export function joinHosts(all: readonly LinkedHosts[]): LinkedHosts {
+  return {
+    hosts: [...new Set(all.flatMap((one) => one.hosts))].sort(),
+    pictures: all.some((one) => one.pictures),
+    fonts: all.some((one) => one.fonts),
+  };
+}
+
 /**
  * Whether any text names an http or https picture (Markdown, HTML, CSS or
  * srcset), or any asset URI is one. Nothing is fetched.
