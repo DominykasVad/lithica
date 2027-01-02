@@ -81,11 +81,13 @@ def test_png_write_limits(monkeypatch: pytest.MonkeyPatch) -> None:
 
     # Combined v3+v2 chunk size limit.
     monkeypatch.setattr(card_format, "MAX_CARD_SIZE", 500)
-    with pytest.raises(png.Oversized, match="chunk limit"):
+    with pytest.raises(png.Oversized, match="chunk limit") as exc:
         png.write(io.BytesIO(carrier), io.BytesIO(), v3=v3, v2=v2)
+    assert "Export with share links" not in str(exc.value)
+    assert exc.value.images_limit is True
 
     monkeypatch.undo()
-    with pytest.raises(png.Oversized, match="embedded images"):
+    with pytest.raises(png.Oversized, match="embedded images") as exc:
         png.write(
             io.BytesIO(carrier),
             io.BytesIO(),
@@ -93,7 +95,9 @@ def test_png_write_limits(monkeypatch: pytest.MonkeyPatch) -> None:
             assets=[("0.png", b"a"), ("1.png", b"b")],
             max_assets=1,
         )
-    with pytest.raises(png.Oversized, match="PNG asset limit"):
+    assert "Export with share links" not in str(exc.value)
+    assert exc.value.images_limit is True
+    with pytest.raises(png.Oversized, match="PNG asset limit") as exc:
         png.write(
             io.BytesIO(carrier),
             io.BytesIO(),
@@ -101,6 +105,8 @@ def test_png_write_limits(monkeypatch: pytest.MonkeyPatch) -> None:
             assets=[("0.png", b"0123456789")],
             max_asset_size=5,
         )
+    assert "Export with share links" not in str(exc.value)
+    assert exc.value.images_limit is True
 
 
 def test_charx_write_reads_back_with_assets() -> None:
@@ -158,33 +164,41 @@ def test_charx_write_repetitive_card_avoids_ratio_rejection() -> None:
 def test_charx_write_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     card = cards.v3_card(name="Limited")
     monkeypatch.setattr(charx, "MAX_CARD_SIZE", 50)
-    with pytest.raises(charx.Rejected, match="card.json"):
+    with pytest.raises(charx.Rejected, match="card.json") as exc:
         charx.write(io.BytesIO(), card)
+    assert "Export with share links" not in str(exc.value)
+    assert exc.value.images_limit is False
     monkeypatch.undo()
 
     monkeypatch.setattr(charx, "MAX_ENTRIES", 2)
-    with pytest.raises(charx.Rejected, match="entry limit"):
+    with pytest.raises(charx.Rejected, match="entry limit") as exc:
         charx.write(
             io.BytesIO(),
             card,
             [("assets/other/images/0.png", b"a"), ("assets/other/images/1.png", b"b")],
         )
+    assert "Export with share links" not in str(exc.value)
+    assert exc.value.images_limit is True
     monkeypatch.undo()
 
     monkeypatch.setattr(charx, "MAX_ICON_SIZE", 10)
-    with pytest.raises(charx.Rejected, match="icon limit"):
+    with pytest.raises(charx.Rejected, match="icon limit") as exc:
         charx.write(
             io.BytesIO(),
             card,
             [("assets/icon/images/0.png", b"0" * 20)],
             icon_path="assets/icon/images/0.png",
         )
+    assert "Export with share links" not in str(exc.value)
+    assert exc.value.images_limit is True
     monkeypatch.undo()
 
     monkeypatch.setattr(charx, "MAX_TOTAL_SIZE", 1024)
-    with pytest.raises(charx.Rejected, match="unpacked size limit"):
+    with pytest.raises(charx.Rejected, match="unpacked size limit") as exc:
         charx.write(
             io.BytesIO(),
             card,
             [("assets/other/images/0.png", b"0" * 1024)],
         )
+    assert "Export with share links" not in str(exc.value)
+    assert exc.value.images_limit is True

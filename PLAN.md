@@ -356,6 +356,7 @@ When a whole phase is finished (its last sub-phase merged), its entries are fold
 - 2026-12-30 — 9.5b — in the editor swapping links changes only the draft (Save, Discard and drafts work as for typing).
 - 2026-12-30 — 9.6a — an entry's position and case are written in `extensions` and in its own fields (programs read one or the other).
 - 2026-12-30 — 9.6c — replacing a card's file swaps only the book that came with the card; books linked by hand stay.
+- 2027-01-01 — Exports hold no base64 in the card's texts: CHARX stores those pictures as files named by embeded://, PNG and JSON name the original web address.
 - 2027-01-02 — 9.6c — a lorebook's unsaved changes are one draft under its own key, shared by both editors; saving a card saves its edited lorebooks first, then the card.
 
 ---

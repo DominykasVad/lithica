@@ -55,13 +55,15 @@ def _resource(post: model.Post | None) -> dict[str, object] | None:
     }
 
 
-def _original_urls(post_id: int, targets: Iterable[int]) -> dict[int, list[str]]:
-    """The addresses the card has on record for these posts."""
+def original_urls(post_id: int, targets: Iterable[int]) -> dict[int, list[str]]:
+    """The archived addresses the card has on record for these posts."""
     found: dict[int, list[str]] = {}
     for batch in batched(targets, 500, strict=False):
         for row in db.session.execute(
             sa.select(ArchivedLink.post_id, ArchivedLink.url).where(
-                ArchivedLink.card_post_id == post_id, ArchivedLink.post_id.in_(batch)
+                ArchivedLink.card_post_id == post_id,
+                ArchivedLink.status == "archived",
+                ArchivedLink.post_id.in_(batch),
             )
         ):
             found.setdefault(row.post_id, []).append(row.url)
@@ -81,7 +83,7 @@ def describe(
         ]
     )
     # A hidden post's addresses stay hidden with it.
-    originals = _original_urls(post_id, [id_ for id_ in references if id_ in visible])
+    originals = original_urls(post_id, [id_ for id_ in references if id_ in visible])
     links: list[dict[str, object]] = []
     for url in urls:
         row = rows.get(url)

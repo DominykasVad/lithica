@@ -76,6 +76,8 @@ function ExportForm({
   const [spec, setSpec] = useState<ExportSpec>(defaultSpec(initialFormat));
   const [images, setImages] = useState<ExportImages>("embedded");
   const [skipped, setSkipped] = useState<number | null>(null);
+  const effectiveImages: ExportImages =
+    canShareLinks && !nsfwLinksDisabled ? images : "embedded";
 
   const exportCard = useMutation({
     mutationFn: () =>
@@ -87,7 +89,7 @@ function ExportForm({
           body: {
             format,
             spec,
-            images: canShareLinks && !nsfwLinksDisabled ? images : "embedded",
+            images: effectiveImages,
           } satisfies ExportBody,
         },
       ),
@@ -194,7 +196,7 @@ function ExportForm({
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 font-semibold text-sm">Images</legend>
         <RadioGroup
-          value={canShareLinks && !nsfwLinksDisabled ? images : "embedded"}
+          value={effectiveImages}
           onValueChange={(value) => {
             setImages(value as ExportImages);
             setSkipped(null);
@@ -202,15 +204,22 @@ function ExportForm({
           }}
           className="flex flex-col gap-2"
         >
-          <div className="flex items-center gap-2">
-            <RadioGroupItem
-              id={`${id}-images-embedded`}
-              value="embedded"
-              disabled={exportCard.isPending}
-            />
-            <Label htmlFor={`${id}-images-embedded`} className="font-normal">
-              Embedded
-            </Label>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <RadioGroupItem
+                id={`${id}-images-embedded`}
+                value="embedded"
+                disabled={exportCard.isPending}
+              />
+              <Label htmlFor={`${id}-images-embedded`} className="font-normal">
+                Embedded
+              </Label>
+            </div>
+            <p className="pl-6 text-muted-foreground text-xs">
+              {format === "charx"
+                ? "Pictures in the texts are files inside the CHARX. Lumiverse shows them, SillyTavern doesn't."
+                : "Pictures in the texts keep their original web address. Pictures that are only in Lithica aren't included."}
+            </p>
           </div>
           {canShareLinks ? (
             <div className="flex flex-col gap-1">
@@ -249,8 +258,11 @@ function ExportForm({
       {skipped !== null ? (
         <Alert>
           <AlertDescription>
-            {skipped} images or references were left out (hidden, missing or not
-            archived)
+            {skipped} images or references were left out (hidden, missing, or only in
+            Lithica)
+            {format !== "charx" && effectiveImages === "embedded"
+              ? ". Export as CHARX to include pictures that are only in Lithica."
+              : null}
           </AlertDescription>
         </Alert>
       ) : null}
