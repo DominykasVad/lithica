@@ -8,6 +8,7 @@
 import type { Draft, Safety } from "@/post/edit";
 import { draftOf, parseTags } from "@/post/edit";
 import type { Post } from "@/post/queries";
+import type { RestoredBook } from "./bookDrafts";
 import {
   type CardDraft,
   cardDraftOf,
@@ -17,25 +18,39 @@ import {
   TEXT_FIELDS,
   type TextField,
 } from "./editing";
+import { sameList } from "./rawJson";
 
 export type RawCard = Record<string, unknown>;
+
+interface CardDocument {
+  version: number;
+  card: RawCard;
+  /** the ids of the linked lorebooks in order, those the user can't see too */
+  lorebooks: readonly number[];
+}
 
 /** What an edit is made on: the post, and the raw card with its version. */
 export interface Base {
   post: Post;
   /** null: this user may not edit the card */
-  document: { version: number; card: RawCard } | null;
+  document: CardDocument | null;
 }
 
 /** What the editor's fields hold. */
 export interface Drafts {
   post: Draft;
   card: CardDraft | null;
+  /** the linked lorebooks; null without the card */
+  lorebooks: readonly number[] | null;
+  /** the lorebooks edited here, by id; also ones that were unlinked since */
+  books: ReadonlyMap<number, RestoredBook>;
 }
 
 export const draftsOf = ({ post, document }: Base): Drafts => ({
   post: draftOf(post),
   card: document ? cardDraftOf(document.card) : null,
+  lorebooks: document?.lorebooks ?? null,
+  books: new Map(),
 });
 
 const FORMAT = 1;
@@ -67,7 +82,14 @@ export interface StoredDraft {
   /** when it was stored, in milliseconds */
   time: number;
   post: StoredPost | null;
-  document: { version: number; card: StoredCard } | null;
+  /** `card` and `lorebooks` only when edited, and so the whole list */
+  document: {
+    version: number;
+    card: StoredCard | null;
+    lorebooks?: readonly number[];
+  } | null;
+  /** the linked lorebooks edited with the card: their drafts are under their own keys */
+  books?: readonly number[];
 }
 
 /** The entries of `now` that aren't the same in `before`. */
@@ -117,15 +139,33 @@ export function storedPost(post: Post, edited: Draft): StoredPost | null {
     : { version: post.version ?? 0, read, edited };
 }
 
+/** The list of linked lorebooks, if it isn't the card's own any more. */
+export function changedList({ document }: Base, { lorebooks }: Drafts) {
+  return document && lorebooks && !sameList(document.lorebooks, lorebooks)
+    ? lorebooks
+    : undefined;
+}
+
 /** The draft to store: only what differs from the base. */
-export function storedDraft(base: Base, draft: Drafts, time: number): StoredDraft {
+export function storedDraft(
+  base: Base,
+  draft: Drafts,
+  time: number,
+  /** the edited lorebooks to save with it */
+  books: readonly number[] = [],
+): StoredDraft {
   const card =
     base.document && draft.card ? storedCard(base.document.card, draft.card) : null;
+  const lorebooks = changedList(base, draft);
   return {
     format: FORMAT,
     time,
     post: storedPost(base.post, draft.post),
-    document: base.document && card ? { version: base.document.version, card } : null,
+    document:
+      base.document && (card || lorebooks)
+        ? { version: base.document.version, card, lorebooks }
+        : null,
+    books: books.length > 0 ? books : undefined,
   };
 }
 
@@ -204,20 +244,21 @@ export interface Restored {
 
 /**
  * The edit on the versions it was made on. `readVersion` reads an older
- * version of the card; null when the site no longer has it.
+ * version of the card; null when the site no longer has it. The edited
+ * lorebooks have drafts of their own (`restoredBooks` in `cardBooks.ts`).
  */
 export async function restored(
   stored: StoredDraft,
   now: Base,
-  readVersion: (version: number) => Promise<RawCard | null>,
+  readVersion: (version: number) => Promise<Omit<CardDocument, "version"> | null>,
 ): Promise<Restored> {
   const edit = now.document ? stored.document : null;
   const { document, gone } = await versionOf(
     edit?.version ?? null,
     now.document,
     async (version) => {
-      const card = await readVersion(version);
-      return card && { version, card };
+      const own = await readVersion(version);
+      return own && { version, ...own };
     },
   );
   const post = postOf(now.post, stored.post);
@@ -228,7 +269,11 @@ export async function restored(
     draft: {
       post: stored.post?.edited ?? read.post,
       card:
-        document && edit ? restoredCard(document.card, edit.card, !gone) : read.card,
+        document && edit?.card
+          ? restoredCard(document.card, edit.card, !gone)
+          : read.card,
+      lorebooks: edit?.lorebooks ?? read.lorebooks,
+      books: read.books,
     },
     behind: post !== now.post || document !== now.document,
     gone,
@@ -244,6 +289,14 @@ export function keepDraft(key: string, draft: object): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(draft));
     return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isKept(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== null;
   } catch {
     return false;
   }
@@ -313,21 +366,25 @@ const isStoredDraft = shape({
   document: nullOr(
     shape({
       version: isCount,
-      card: shape({
-        texts: shape(
-          Object.fromEntries(TEXT_FIELDS.map((name) => [name, optional(isText)])),
-        ),
-        greetings: isGreetings,
-        groupGreetings: isGreetings,
-        note: shape({
-          prompt: optional(isText),
-          depth: optional(isText),
-          role: optional(isText),
+      lorebooks: optional(listOf(isCount)),
+      card: nullOr(
+        shape({
+          texts: shape(
+            Object.fromEntries(TEXT_FIELDS.map((name) => [name, optional(isText)])),
+          ),
+          greetings: isGreetings,
+          groupGreetings: isGreetings,
+          note: shape({
+            prompt: optional(isText),
+            depth: optional(isText),
+            role: optional(isText),
+          }),
+          other: listOf(shape({ 0: isText, 1: isText })),
         }),
-        other: listOf(shape({ 0: isText, 1: isText })),
-      }),
+      ),
     }),
   ),
+  books: optional(listOf(isCount)),
 });
 
 /** What is stored under the key, if it is what `check` takes. */

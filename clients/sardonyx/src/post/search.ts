@@ -104,6 +104,22 @@ export function placeInBook({ filter, kind, ...search }: EditSearch): EditSearch
   return { ...placeInList(search), filter, kind };
 }
 
+/** The card editor a lorebook editor was opened from: the way back, and what to open. */
+export interface FromCard {
+  id: number;
+  search: EditSearch;
+  /** the place of the entry to open in the list as it is edited */
+  entry?: number;
+  /** go to what is wrong in it */
+  problem?: boolean;
+}
+
+/** Back in a card editor: the lorebook that was open, and what was saved of it. */
+export interface GoOn {
+  book: number;
+  saved?: string;
+}
+
 /** The library's part of a search: where "back" goes. */
 export function fromLibrary({ q, at }: LibrarySearch): LibrarySearch {
   return { q, at };

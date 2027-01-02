@@ -117,6 +117,48 @@ function greetingSections(
   return sections;
 }
 
+export interface LinkedBook {
+  id?: number;
+  name?: string;
+}
+
+const sameBooks = (before: readonly LinkedBook[], after: readonly LinkedBook[]) =>
+  before.length === after.length &&
+  before.every((book, i) => (book.id ?? 0) === (after[i]?.id ?? 0));
+
+/** The linked lorebooks as added and removed, or the new order of the same ones. */
+export function LinkedBooksSection({
+  before,
+  after,
+}: {
+  before: readonly LinkedBook[];
+  after: readonly LinkedBook[];
+}) {
+  const labelOf = (book: LinkedBook) =>
+    `${book.name || "Unnamed lorebook"} (#${book.id ?? "?"})`;
+  const without = (books: readonly LinkedBook[], others: readonly LinkedBook[]) => {
+    const ids = new Set(others.map((book) => book.id ?? 0));
+    return books.filter((book) => !ids.has(book.id ?? 0)).map(labelOf);
+  };
+  const removed = without(before, after);
+  const added = without(after, before);
+  return (
+    <Section title="Linked lorebooks">
+      <p className="text-muted-foreground text-sm">
+        Linked books show their current content in every version.
+      </p>
+      {added.length > 0 || removed.length > 0 ? (
+        <ListDiff added={added} removed={removed} />
+      ) : (
+        <TextDiff
+          oldText={before.map(labelOf).join("\n")}
+          newText={after.map(labelOf).join("\n")}
+        />
+      )}
+    </Section>
+  );
+}
+
 /** What differs between two cards, a section for each field; the versions name their pictures. */
 export function cardDiffSections(
   oldCard: CardVersion,
@@ -227,38 +269,11 @@ export function cardDiffSections(
     );
   }
 
-  // Linked lorebooks as added / removed lists (or order diff if same IDs reordered)
   const oldBooks = oldCard.lorebooks ?? [];
   const newBooks = newCard.lorebooks ?? [];
-  const oldIds = oldBooks.map((book) => book.id ?? 0);
-  const newIds = newBooks.map((book) => book.id ?? 0);
-  const booksChanged =
-    oldIds.length !== newIds.length || oldIds.some((id, index) => id !== newIds[index]);
-  if (booksChanged) {
-    const labelOf = (book: { id?: number; name?: string }) =>
-      `${book.name || "Unnamed lorebook"} (#${book.id ?? "?"})`;
-    const oldIdSet = new Set(oldIds);
-    const newIdSet = new Set(newIds);
-    const removedBooks = oldBooks
-      .filter((book) => !newIdSet.has(book.id ?? 0))
-      .map(labelOf);
-    const addedBooks = newBooks
-      .filter((book) => !oldIdSet.has(book.id ?? 0))
-      .map(labelOf);
+  if (!sameBooks(oldBooks, newBooks)) {
     sections.push(
-      <Section key="lorebooks" title="Linked lorebooks">
-        <p className="text-muted-foreground text-sm">
-          Linked books show their current content in every version.
-        </p>
-        {addedBooks.length > 0 || removedBooks.length > 0 ? (
-          <ListDiff added={addedBooks} removed={removedBooks} />
-        ) : (
-          <TextDiff
-            oldText={oldBooks.map(labelOf).join("\n")}
-            newText={newBooks.map(labelOf).join("\n")}
-          />
-        )}
-      </Section>,
+      <LinkedBooksSection key="lorebooks" before={oldBooks} after={newBooks} />,
     );
   }
 
