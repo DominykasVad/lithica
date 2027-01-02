@@ -28,6 +28,7 @@ import { type Drafts, dropDraft } from "./drafts";
 import { EditEntries, hostsOf } from "./EditEntries";
 import { KeptChoice, UndoNotice } from "./EditorBar";
 import { useEntryFilter } from "./EntryList";
+import { PictureTargetProvider } from "./InsertPicture";
 import { editedBookKey, editQuery, readBook, readBookVersion } from "./rawDocument";
 import { OutsidePicturesProvider, useShownView } from "./TextEdit";
 import { useEntryEditing } from "./useEntryEditing";
@@ -142,23 +143,25 @@ function BookEntries({
         <CardImageMapProvider images={NO_IMAGES}>
           <CardImages allowed={images}>
             <OutsidePicturesProvider value={false}>
-              {linked.hosts.length > 0 && view !== "write" ? (
-                <ImagesBar
-                  linked={linked}
-                  allowed={images}
-                  onAllow={() => setImages(true)}
-                  what="lorebook"
+              <PictureTargetProvider value={null}>
+                {linked.hosts.length > 0 && view !== "write" ? (
+                  <ImagesBar
+                    linked={linked}
+                    allowed={images}
+                    onAllow={() => setImages(true)}
+                    what="lorebook"
+                  />
+                ) : null}
+                <EditEntries
+                  entries={entries}
+                  actions={actions}
+                  open={open}
+                  onOpen={setOpen}
+                  onAdd={add}
+                  entryFilter={entryFilter}
+                  onSettings={toSettings}
                 />
-              ) : null}
-              <EditEntries
-                entries={entries}
-                actions={actions}
-                open={open}
-                onOpen={setOpen}
-                onAdd={add}
-                entryFilter={entryFilter}
-                onSettings={toSettings}
-              />
+              </PictureTargetProvider>
             </OutsidePicturesProvider>
           </CardImages>
         </CardImageMapProvider>

@@ -275,6 +275,15 @@ const editedEntries = (content: string) => [
   ...TIDES.slice(1),
 ];
 
+it("an entry's text takes no picture of the site: exports don't resolve it", async () => {
+  site();
+  const { user } = await openTab();
+  const [entry] = TIDES;
+  await edit(user, "Gullrock", String(entry?.comment), "Typed.");
+  expect(button("Open Content in the large editor")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Insert picture…" })).toBeNull();
+});
+
 describe("the links", () => {
   it("are rows in the document's order, with those the user can't see", async () => {
     site();

@@ -10,13 +10,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { LargeEditor, useLargeEditor } from "@/editor/LargeEditor";
+import { Button } from "@/components/ui/button";
+import { LargeEditor, type PicturePicking, useLargeEditor } from "@/editor/LargeEditor";
 import { useRested } from "@/lib/rested";
 import { cn } from "@/lib/utils";
 import { useWide } from "@/lib/wide";
 import { CardText } from "@/text/CardText";
+import { pictureInsertion } from "@/text/insertPicture";
 import { linkedImageCount } from "@/text/styled";
 import { Dialogues } from "./CardViewer";
+import { InsertPicture, usePictureTarget } from "./InsertPicture";
 
 export type TextView = "write" | "both" | "preview";
 
@@ -157,6 +160,8 @@ export function TextEdit({
   const id = useId();
   const view = useContext(TextViewContext);
   const { shown, onBlur, large } = useLargeEditor(value);
+  const target = usePictureTarget();
+  const [picking, setPicking] = useState(false);
   const rested = useRested(shown);
   const hasTab = useContext(OutsidePicturesContext);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -166,10 +171,31 @@ export function TextEdit({
       field.current?.focus();
     }
   }, []);
+
+  const insertButton = useRef<HTMLButtonElement>(null);
+  // where the cursor goes once the dialog is closed; null: nothing was put in
+  const cursor = useRef<number | null>(null);
+  const insert = (picture: string) => {
+    const end = value.length;
+    const { from, to } = large.selection.current ?? { from: end, to: end };
+    const change = pictureInsertion(value, from, to, picture);
+    onChange(value.slice(0, change.from) + change.insert + value.slice(change.to));
+    cursor.current = change.cursor;
+  };
+  const returnFocus = () => {
+    if (cursor.current === null) {
+      insertButton.current?.focus();
+      return;
+    }
+    // first the cursor: a browser scrolls to it as the focus comes
+    field.current?.setSelectionRange(cursor.current, cursor.current);
+    field.current?.focus();
+    cursor.current = null;
+  };
   return (
     <section aria-label={label} className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
           {view === "preview" ? (
             <h3 className="font-semibold text-sm">{label}</h3>
           ) : (
@@ -183,7 +209,24 @@ export function TextEdit({
             kind="text"
             onChange={onChange}
             preview={(text) => <Preview text={text} dialogues={dialogues} />}
+            pickPicture={
+              target
+                ? (one: PicturePicking) => <InsertPicture target={target} {...one} />
+                : undefined
+            }
           />
+          {target && view !== "preview" ? (
+            <Button
+              ref={insertButton}
+              type="button"
+              variant="outline"
+              aria-haspopup="dialog"
+              className="h-10 border-control-border px-2.5 md:h-[26px] md:text-xs"
+              onClick={() => setPicking(true)}
+            >
+              Insert picture…
+            </Button>
+          ) : null}
         </div>
         {action}
       </div>
@@ -216,6 +259,14 @@ export function TextEdit({
         )}
       </div>
       {hasTab && view !== "preview" ? <OutsidePictures text={rested} /> : null}
+      {target && picking ? (
+        <InsertPicture
+          target={target}
+          onInsert={insert}
+          onClose={() => setPicking(false)}
+          returnFocus={returnFocus}
+        />
+      ) : null}
     </section>
   );
 }

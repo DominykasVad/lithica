@@ -3,7 +3,9 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { asApiError, unwrap } from "@/api/errors";
+import { infoQuery } from "@/app/info";
 import {
+  DEFAULT_NSFW_TAG,
   HiddenText,
   NSFW_CARD_NAME,
   NSFW_LOREBOOK_NAME,
@@ -60,6 +62,7 @@ import {
   type TextField,
   withAssetsOf,
 } from "./editing";
+import { type PictureTarget, PictureTargetProvider } from "./InsertPicture";
 import { LinkedBook } from "./LinkedBook";
 import { readBook, readBookVersion, readRaw, readRawVersion } from "./rawDocument";
 import { asList, type Json } from "./rawJson";
@@ -170,6 +173,21 @@ function NoteFields({
       </div>
     </div>
   );
+}
+
+/** The site's NSFW tag if the draft's tags have it, under any of its names. */
+function nsfwTagsOf(
+  draft: string,
+  nsfwTag: string,
+  known: Base["post"]["tags"] = [],
+): string[] {
+  const isTag = (name: string) => name.toLowerCase() === nsfwTag.toLowerCase();
+  const names = [
+    nsfwTag,
+    ...(known.find((tag) => tag.names?.some(isTag))?.names ?? []),
+  ];
+  const has = new Set(draft.toLowerCase().split(/\s+/));
+  return names.some((name) => has.has(name.toLowerCase())) ? [nsfwTag] : [];
 }
 
 interface ChangedCard {
@@ -414,6 +432,20 @@ function Editor({
     [styled, rested, imageMap],
   );
 
+  const info = useQuery(infoQuery).data;
+  const { safety, tags } = draft.post;
+  const pictureTarget = useMemo(
+    (): PictureTarget => ({
+      card: id,
+      batch: {
+        safety,
+        tags: nsfwTagsOf(tags, info?.nsfwTag || DEFAULT_NSFW_TAG, base.post.tags),
+      },
+      onPicture: links.addPicture,
+    }),
+    [id, safety, tags, info?.nsfwTag, base.post.tags, links.addPicture],
+  );
+
   const text = (
     field: TextField,
     label: string,
@@ -643,32 +675,37 @@ function Editor({
                 <fieldset disabled={busy} className="min-w-0">
                   <legend className="sr-only">The card</legend>
                   <OutsidePicturesProvider value>
-                    <EditorTabs
-                      id={id}
-                      search={search}
-                      what="card"
-                      tabs={tabs}
-                      current={current}
-                      aside={plain ? null : <TextViewSwitch {...textView} />}
-                    >
-                      {raw && isV1Card(raw) && newCard ? (
-                        <p role="status" className="pt-2 text-muted-foreground text-xs">
-                          This card is saved as V3.
-                        </p>
-                      ) : null}
-                      {outside.hosts.length > 0 &&
-                      !plain &&
-                      current?.id !== "lorebooks" &&
-                      textView.view !== "write" ? (
-                        <div className="border-border border-b py-2.5">
-                          <ImagesBar
-                            linked={outside}
-                            allowed={images}
-                            onAllow={() => setImages(true)}
-                          />
-                        </div>
-                      ) : null}
-                    </EditorTabs>
+                    <PictureTargetProvider value={pictureTarget}>
+                      <EditorTabs
+                        id={id}
+                        search={search}
+                        what="card"
+                        tabs={tabs}
+                        current={current}
+                        aside={plain ? null : <TextViewSwitch {...textView} />}
+                      >
+                        {raw && isV1Card(raw) && newCard ? (
+                          <p
+                            role="status"
+                            className="pt-2 text-muted-foreground text-xs"
+                          >
+                            This card is saved as V3.
+                          </p>
+                        ) : null}
+                        {outside.hosts.length > 0 &&
+                        !plain &&
+                        current?.id !== "lorebooks" &&
+                        textView.view !== "write" ? (
+                          <div className="border-border border-b py-2.5">
+                            <ImagesBar
+                              linked={outside}
+                              allowed={images}
+                              onAllow={() => setImages(true)}
+                            />
+                          </div>
+                        ) : null}
+                      </EditorTabs>
+                    </PictureTargetProvider>
                   </OutsidePicturesProvider>
                 </fieldset>
               </TextViewProvider>
