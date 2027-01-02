@@ -558,4 +558,160 @@ describe("archived card image map", () => {
       "embedded://assets/other/images/1.png": "/data/posts/20.png",
     });
   });
+
+  it("resolves non-ASCII, spaced, uppercase-prefix and literal-% CHARX addresses in Readable and Styled", async () => {
+    const embeddedCard = {
+      ...CARD,
+      creatorNotes: [
+        "![cyrillic](embeded://assets/other/image/Лампа.png)",
+        "![space](<embeded://assets/other/image/a b.png>)",
+        "![upper](EMBEDED://assets/other/image/3.png)",
+        "![ascii](embeded://assets/other/image/3.png)",
+        "![percent](embeded://assets/other/image/50%.png)",
+        "![malformed](embeded://assets/other/image/bad%ZZ.png)",
+        "![missing](embeded://assets/other/image/none.png)",
+      ].join("\n\n"),
+      alternateGreetings: [],
+      lorebook: null,
+      images: [
+        {
+          uri: "embeded://assets/other/image/Лампа.png",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 30,
+            thumbnailUrl: "/data/generated-thumbnails/30.jpg",
+            contentUrl: "/data/posts/30.png",
+            mimeType: "image/png",
+          },
+        },
+        {
+          uri: "embeded://assets/other/image/a b.png",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 31,
+            thumbnailUrl: "/data/generated-thumbnails/31.jpg",
+            contentUrl: "/data/posts/31.png",
+            mimeType: "image/png",
+          },
+        },
+        {
+          uri: "embeded://assets/other/image/3.png",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 32,
+            thumbnailUrl: "/data/generated-thumbnails/32.jpg",
+            contentUrl: "/data/posts/32.png",
+            mimeType: "image/png",
+          },
+        },
+        {
+          uri: "embeded://assets/other/image/50%.png",
+          assetType: "x_lithica_text",
+          relation: "embedded-in",
+          label: null,
+          post: {
+            id: 33,
+            thumbnailUrl: "/data/generated-thumbnails/33.jpg",
+            contentUrl: "/data/posts/33.png",
+            mimeType: "image/png",
+          },
+        },
+      ],
+      links: [],
+      references: [],
+      untrackedLinks: 0,
+    };
+    const routes = {
+      "GET /info": { body: INFO },
+      "GET /post/5": {
+        body: {
+          ...POST,
+          card: {
+            name: "Mira",
+            creator: null,
+            spec: "v3",
+            format: "charx",
+            greetingCount: 1,
+            lorebookEntryCount: 0,
+          },
+        },
+      },
+      "GET /post/5/around": { body: { prev: null, next: null } },
+      "GET /tag-categories": { body: CATEGORIES },
+      "GET /modules/cards/post/5": { body: embeddedCard },
+    } as never;
+
+    // Readable mode: all 5 mapped images render; malformed and missing stay text.
+    localStorage.setItem("sardonyx.cardText", "readable");
+    fakeSite(routes);
+    const view = renderApp("/posts/5");
+    expect(await screen.findByRole("img", { name: "cyrillic" })).toHaveAttribute(
+      "src",
+      "/data/posts/30.png",
+    );
+    expect(screen.getByRole("img", { name: "space" })).toHaveAttribute(
+      "src",
+      "/data/posts/31.png",
+    );
+    expect(screen.getByRole("img", { name: "upper" })).toHaveAttribute(
+      "src",
+      "/data/posts/32.png",
+    );
+    expect(screen.getByRole("img", { name: "ascii" })).toHaveAttribute(
+      "src",
+      "/data/posts/32.png",
+    );
+    expect(screen.getByRole("img", { name: "percent" })).toHaveAttribute(
+      "src",
+      "/data/posts/33.png",
+    );
+    expect(screen.queryByRole("img", { name: "malformed" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "missing" })).toBeNull();
+    expect(screen.getByText("[image: malformed]")).toBeInTheDocument();
+    expect(screen.getByText("[image: missing]")).toBeInTheDocument();
+    view.unmount();
+
+    // Styled mode: the frame receives the encoded and uppercase keys, nothing unmapped.
+    localStorage.setItem("sardonyx.cardText", "styled");
+    fakeSite(routes);
+    renderApp("/posts/5");
+    await screen.findByRole("tabpanel");
+    await waitFor(() => expect(frames().length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: /Load images/ })).toBeNull();
+    const sent = frames().map((frame) => {
+      const postMessage = vi.fn();
+      Object.defineProperty(frame, "contentWindow", {
+        value: { postMessage },
+        configurable: true,
+      });
+      fireEvent.load(frame);
+      return postMessage.mock.calls.at(-1)?.[0] as {
+        images: Record<string, string>;
+      };
+    });
+    const frameImages = sent[0]?.images ?? {};
+    expect(
+      frameImages["embeded://assets/other/image/%D0%9B%D0%B0%D0%BC%D0%BF%D0%B0.png"],
+    ).toBe("/data/posts/30.png");
+    expect(frameImages["embeded://assets/other/image/a%20b.png"]).toBe(
+      "/data/posts/31.png",
+    );
+    expect(frameImages["EMBEDED://assets/other/image/3.png"]).toBe(
+      "/data/posts/32.png",
+    );
+    expect(frameImages["embeded://assets/other/image/3.png"]).toBe(
+      "/data/posts/32.png",
+    );
+    expect(frameImages["embeded://assets/other/image/50%25.png"]).toBe(
+      "/data/posts/33.png",
+    );
+    expect(frameImages["embeded://assets/other/image/bad%ZZ.png"]).toBeUndefined();
+    expect(frameImages["embeded://assets/other/image/none.png"]).toBeUndefined();
+  });
 });

@@ -7,7 +7,7 @@
 import Markdown from "react-markdown";
 import { isHtmlName } from "./htmlNames";
 import { decodeEntities } from "./htmlText";
-import { macros } from "./rehype";
+import { lookupCardImage, macros } from "./rehype";
 
 /** The frame's page: without images (the default), and with them. */
 const BASE = import.meta.env.BASE_URL;
@@ -318,17 +318,42 @@ function toLocalPostUrl(contentUrl: string, origin: string): string | null {
 /**
  * Build the `images` map sent to the styled frame: only entries whose
  * `contentUrl` is a relative `/data/posts/...` path or a same-origin URL with
- * that path (rewritten to the relative path). All other entries are omitted.
+ * that path (rewritten to the relative path). When `html` is provided, also
+ * maps any embedded (`embeded://` / `embedded://`, any case or percent-encoded)
+ * picture addresses present in `html` that resolve in `images`. All other
+ * entries are omitted.
  */
 export function frameImageMap(
   images: ReadonlyMap<string, string>,
   origin: string = window.location.origin,
+  html?: string,
 ): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, contentUrl] of images) {
     const local = toLocalPostUrl(contentUrl, origin);
     if (local !== null) {
       result[key] = local;
+    }
+  }
+  if (html && images.size > 0) {
+    for (const { url, font } of linkedUrls([html])) {
+      if (font) {
+        continue;
+      }
+      const raw = url.trim();
+      const decoded = decodeEntities(raw).trim();
+      for (const candidate of decoded === raw ? [raw] : [raw, decoded]) {
+        if (!candidate || candidate in result) {
+          continue;
+        }
+        const resolved = lookupCardImage(candidate, images);
+        if (resolved !== undefined) {
+          const local = toLocalPostUrl(resolved, origin);
+          if (local !== null) {
+            result[candidate] = local;
+          }
+        }
+      }
     }
   }
   return result;

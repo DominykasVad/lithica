@@ -591,4 +591,47 @@ describe("what goes into the frame", () => {
       expect(needsFrame(text), text).toBe(true);
     }
   });
+
+  it("rewrites non-ASCII, spaced, uppercase-prefix and literal-% CHARX addresses in Styled without loading unmapped ones", () => {
+    const map = new Map<string, string>([
+      ["embeded://assets/other/image/Лампа.png", "/data/posts/10.png"],
+      ["embedded://assets/other/image/Лампа.png", "/data/posts/10.png"],
+      ["embeded://assets/other/image/a b.png", "/data/posts/11.png"],
+      ["embedded://assets/other/image/a b.png", "/data/posts/11.png"],
+      ["embeded://assets/other/image/3.png", "/data/posts/12.png"],
+      ["embedded://assets/other/image/3.png", "/data/posts/12.png"],
+      ["embeded://assets/other/image/50%.png", "/data/posts/13.png"],
+      ["embedded://assets/other/image/50%.png", "/data/posts/13.png"],
+      ["https://cdn.example/a b.png", "/data/posts/14.png"],
+    ]);
+    const text = [
+      "![cyrillic](embeded://assets/other/image/Лампа.png)",
+      "![space](<embeded://assets/other/image/a b.png>)",
+      "![upper](EMBEDED://assets/other/image/3.png)",
+      "![ascii](embeded://assets/other/image/3.png)",
+      "![percent-md](embeded://assets/other/image/50%.png)",
+      '<img src="EMBEDED://assets/other/image/50%.png" alt="percent-html">',
+      "![malformed](embeded://assets/other/image/bad%ZZ.png)",
+      "![unmapped](embeded://assets/other/image/missing.png)",
+      "![web-encoded](https://cdn.example/a%20b.png)",
+    ].join("\n\n");
+
+    const html = styledHtml(text);
+    const images = frameImageMap(map, "https://site.test", html);
+    const { document, send } = frame();
+    send({ type: "sardonyx-card-text", html, images });
+
+    const srcOf = (alt: string) =>
+      document.querySelector(`img[alt="${alt}"]`)?.getAttribute("src");
+    expect(srcOf("cyrillic")).toBe("/data/posts/10.png");
+    expect(srcOf("space")).toBe("/data/posts/11.png");
+    expect(srcOf("upper")).toBe("/data/posts/12.png");
+    expect(srcOf("ascii")).toBe("/data/posts/12.png");
+    expect(srcOf("percent-md")).toBe("/data/posts/13.png");
+    expect(srcOf("percent-html")).toBe("/data/posts/13.png");
+    // Malformed % does not throw, and unmapped / non-embedded encoded URLs stay unrewritten.
+    expect(srcOf("malformed")).not.toMatch(/^\/data\/posts\//);
+    expect(srcOf("unmapped")).not.toMatch(/^\/data\/posts\//);
+    expect(srcOf("web-encoded")).toBe("https://cdn.example/a%20b.png");
+  });
 });
