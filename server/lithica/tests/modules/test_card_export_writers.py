@@ -18,20 +18,16 @@ def _pixels(data: bytes) -> tuple[tuple[int, int], bytes]:
 
 
 def test_png_write_v3_v2_and_both_read_back() -> None:
-    carrier = cards.png_card(cards.v2_card(name="Old"), shade=20)
+    carrier = cards.png_with(
+        cards.text_chunk(b"chara", b"old"),
+        cards.text_chunk(b"chara-ext-asset_:stale.png", b"AAAA"),
+        shade=20,
+    )
     v3 = cards.v3_card(name="Exported V3")
     v2 = cards.v2_card(name="Exported V2")
-    asset_one = cards.picture(50)
-    asset_two = cards.picture(90)
 
     out = io.BytesIO()
-    png.write(
-        io.BytesIO(carrier),
-        out,
-        v3=v3,
-        v2=v2,
-        assets=[("0.png", asset_one), ("1.png", asset_two)],
-    )
+    png.write(io.BytesIO(carrier), out, v3=v3, v2=v2)
     out.seek(0)
 
     embedded = png.read(out)
@@ -39,7 +35,8 @@ def test_png_write_v3_v2_and_both_read_back() -> None:
         png.V3_KEYWORD,
         png.V2_KEYWORD,
     ]
-    assert [asset.path for asset in embedded.assets] == ["0.png", "1.png"]
+    assert embedded.assets == []
+    assert b"chara-ext-asset_:" not in out.getvalue()
     assert png.read_card(out) == v3
 
     # Verify the V2 chunk directly as well.
@@ -48,9 +45,7 @@ def test_png_write_v3_v2_and_both_read_back() -> None:
     assert v2_text is not None
     assert card_format.decode(v2_text) == v2
 
-    # Assets are byte-identical and pixels equal the carrier's.
-    assert png.read_asset(out, "0.png", 1024 * 1024) == asset_one
-    assert png.read_asset(out, "1.png", 1024 * 1024) == asset_two
+    # Pixels equal the carrier's, and stripped chunks match the original.
     assert _pixels(out.getvalue()) == _pixels(carrier)
     stripped_orig = png.stripped(io.BytesIO(carrier))
     assert stripped_orig is not None
@@ -84,29 +79,6 @@ def test_png_write_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(png.Oversized, match="chunk limit") as exc:
         png.write(io.BytesIO(carrier), io.BytesIO(), v3=v3, v2=v2)
     assert "Export with share links" not in str(exc.value)
-    assert exc.value.images_limit is True
-
-    monkeypatch.undo()
-    with pytest.raises(png.Oversized, match="embedded images") as exc:
-        png.write(
-            io.BytesIO(carrier),
-            io.BytesIO(),
-            v3=v3,
-            assets=[("0.png", b"a"), ("1.png", b"b")],
-            max_assets=1,
-        )
-    assert "Export with share links" not in str(exc.value)
-    assert exc.value.images_limit is True
-    with pytest.raises(png.Oversized, match="PNG asset limit") as exc:
-        png.write(
-            io.BytesIO(carrier),
-            io.BytesIO(),
-            v3=v3,
-            assets=[("0.png", b"0123456789")],
-            max_asset_size=5,
-        )
-    assert "Export with share links" not in str(exc.value)
-    assert exc.value.images_limit is True
 
 
 def test_charx_write_reads_back_with_assets() -> None:

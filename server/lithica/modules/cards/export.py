@@ -30,7 +30,6 @@ from lithica.func import (
 from lithica.func.content import Content
 from lithica.modules.cards import (
     archived_links,
-    assets,
     charx,
     export_data,
     image_links,
@@ -231,6 +230,7 @@ def _plan_assets(
     card_id: int,
     fields: dict[str, Any],
     fmt: ExportFormat,
+    image_mode: ImageMode,
     avatar: model.Post | None,
     archived_rows: dict[str, Any],
     visible_media: dict[int, model.Post],
@@ -271,6 +271,9 @@ def _plan_assets(
             elif export_data.is_embedded_marker(uri) and idx in by_data_pos:
                 resolved = by_data_pos[idx]
             elif isinstance(uri, str) and uri.strip().lower().startswith("https://"):
+                if fmt == "png" and image_mode == "embedded":
+                    planned.append(_KeepAsset(deepcopy(entry)))
+                    continue
                 clean_uri = uri.strip()
                 row = archived_rows.get(clean_uri)
                 if row is not None and row.status == "archived" and row.post_id:
@@ -386,7 +389,7 @@ def _limit_advice(
         return message
     if can_links:
         return f"{message} Export with share links instead."
-    if fmt in ("png", "json"):
+    if fmt == "json":
         return f"{message} Export as CHARX instead."
     return message
 
@@ -463,7 +466,7 @@ def export_card(
     planned_assets: list[_PlannedAsset] = []
     if wants_v3:
         planned_assets, asset_skipped = _plan_assets(
-            post.post_id, fields, fmt, avatar, archived_rows, visible_media
+            post.post_id, fields, fmt, image_mode, avatar, archived_rows, visible_media
         )
         skipped += asset_skipped
 
@@ -522,11 +525,24 @@ def export_card(
 
             data_uri_cache: dict[int, str] = {}
             built_assets: list[dict[str, Any]] = []
-            png_assets: list[tuple[str, Content]] = []
             charx_entries: list[tuple[str, Content]] = []
             charx_icon_path: str | None = None
             embedded_uris: dict[int, str] = {}
             next_asset_index = 0
+            original_urls: dict[int, list[str]] = {}
+            if image_mode == "embedded" and fmt in ("png", "json"):
+                original_targets: list[int] = [
+                    id_ for id_ in ref_ids if id_ in visible_media
+                ]
+                if fmt == "png":
+                    original_targets.extend(
+                        item.post.post_id
+                        for item in planned_assets
+                        if isinstance(item, _PostAsset)
+                    )
+                original_urls = archived_links.original_urls(
+                    post.post_id, dict.fromkeys(original_targets)
+                )
 
             if wants_v3:
                 for item in planned_assets:
@@ -548,13 +564,11 @@ def export_card(
                         elif fmt == "json":
                             uri = _data_uri(item.post, data_uri_cache)
                         elif fmt == "png":
-                            uri = embedded_uris.get(item.post.post_id)
-                            if uri is None:
-                                path = f"{next_asset_index}.{ext}"
-                                next_asset_index += 1
-                                uri = f"__asset:{path}"
-                                embedded_uris[item.post.post_id] = uri
-                                png_assets.append((path, _stored_content(item.post)))
+                            urls = original_urls.get(item.post.post_id)
+                            if not urls:
+                                skipped += 1
+                                continue
+                            uri = min(urls)
                         else:
                             uri = embedded_uris.get(item.post.post_id)
                             if uri is None:
@@ -581,13 +595,6 @@ def export_card(
                         )
 
             charx_text_uris: dict[int, str] = {}
-            original_text_urls = (
-                archived_links.original_urls(
-                    post.post_id, [id_ for id_ in ref_ids if id_ in visible_media]
-                )
-                if image_mode == "embedded" and fmt in ("png", "json")
-                else {}
-            )
 
             def _resolve_text_link(link: image_links.Link) -> str | None:
                 nonlocal skipped, next_asset_index
@@ -598,7 +605,7 @@ def export_card(
                     if target is None:
                         skipped += 1
                         return None
-                    urls = original_text_urls.get(target.post_id)
+                    urls = original_urls.get(target.post_id)
                     if not urls:
                         skipped += 1
                         return None
@@ -695,22 +702,9 @@ def export_card(
                             cast(BinaryIO, spool),
                             v3=v3_card if wants_v3 else None,
                             v2=v2_card if wants_v2 else None,
-                            assets=png_assets,
-                            max_assets=assets.MAX_IMAGES,
-                            max_asset_size=assets.MAX_IMAGE_SIZE,
                         )
                 except png.Oversized as ex:
-                    message = (
-                        _limit_advice(
-                            str(ex),
-                            fmt=fmt,
-                            image_mode=image_mode,
-                            can_links=_can_links(),
-                        )
-                        if ex.images_limit
-                        else str(ex)
-                    )
-                    raise errors.ValidationError(message) from ex
+                    raise errors.ValidationError(str(ex)) from ex
                 except ValueError as ex:
                     raise errors.ValidationError(
                         "The card's avatar could not be used as a PNG."

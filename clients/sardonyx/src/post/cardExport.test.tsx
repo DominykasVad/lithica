@@ -76,8 +76,10 @@ describe("card download area and export dialog", () => {
     expect(within(dialog).getByRole("radio", { name: "V3 + V2" })).toBeChecked();
     expect(within(dialog).getByRole("radio", { name: "V3" })).toBeInTheDocument();
     expect(within(dialog).getByRole("radio", { name: "V2" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: "Original links" })).toBeChecked();
+    expect(within(dialog).queryByRole("radio", { name: "Embedded" })).toBeNull();
     expect(dialog).toHaveTextContent(
-      "Pictures in the texts keep their original web address. Pictures that are only in Lithica aren't included.",
+      "The file holds the main picture only. Other pictures keep their original web address; those without one aren't included.",
     );
 
     // Pick V2 on PNG, then switch to JSON -> resets to V3, no V3 + V2 option
@@ -87,6 +89,8 @@ describe("card download area and export dialog", () => {
     expect(within(dialog).getByRole("radio", { name: "V3" })).toBeChecked();
     expect(within(dialog).queryByRole("radio", { name: "V3 + V2" })).toBeNull();
     expect(within(dialog).getByRole("radio", { name: "V2" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: "Embedded" })).toBeChecked();
+    expect(within(dialog).queryByRole("radio", { name: "Original links" })).toBeNull();
     expect(dialog).toHaveTextContent(
       "Pictures in the texts keep their original web address. Pictures that are only in Lithica aren't included.",
     );
@@ -95,13 +99,15 @@ describe("card download area and export dialog", () => {
     await user.click(within(dialog).getByRole("radio", { name: "CHARX" }));
     expect(within(dialog).queryByRole("radio", { name: "V3" })).toBeNull();
     expect(dialog).toHaveTextContent("V3");
+    expect(within(dialog).getByRole("radio", { name: "Embedded" })).toBeChecked();
     expect(dialog).toHaveTextContent(
       "Pictures in the texts are files inside the CHARX. Lumiverse shows them, SillyTavern doesn't.",
     );
 
-    // Switch back to PNG -> resets to V3 + V2
+    // Switch back to PNG -> resets to V3 + V2 and Original links
     await user.click(within(dialog).getByRole("radio", { name: "PNG" }));
     expect(within(dialog).getByRole("radio", { name: "V3 + V2" })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: "Original links" })).toBeChecked();
   });
 
   it("disables PNG without an avatar and defaults to CHARX", async () => {

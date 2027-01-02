@@ -212,13 +212,15 @@ function ExportForm({
                 disabled={exportCard.isPending}
               />
               <Label htmlFor={`${id}-images-embedded`} className="font-normal">
-                Embedded
+                {format === "png" ? "Original links" : "Embedded"}
               </Label>
             </div>
             <p className="pl-6 text-muted-foreground text-xs">
-              {format === "charx"
-                ? "Pictures in the texts are files inside the CHARX. Lumiverse shows them, SillyTavern doesn't."
-                : "Pictures in the texts keep their original web address. Pictures that are only in Lithica aren't included."}
+              {format === "png"
+                ? "The file holds the main picture only. Other pictures keep their original web address; those without one aren't included."
+                : format === "charx"
+                  ? "Pictures in the texts are files inside the CHARX. Lumiverse shows them, SillyTavern doesn't."
+                  : "Pictures in the texts keep their original web address. Pictures that are only in Lithica aren't included."}
             </p>
           </div>
           {canShareLinks ? (
