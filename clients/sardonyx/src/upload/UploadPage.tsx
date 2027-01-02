@@ -5,6 +5,7 @@ import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { infoQuery, useHasCards } from "@/app/info";
+import { DEFAULT_NSFW_TAG } from "@/app/nsfw";
 import { uploadRank, useCanUpload, usePrivileges } from "@/app/privileges";
 import { useAuth } from "@/auth/AuthProvider";
 import { ARCHIVE_IMAGES_PRIVILEGES } from "@/card/imageLinks";
@@ -21,11 +22,10 @@ import { cardSaysNsfw } from "./cardTags";
 import { formatBytes, refusal } from "./files";
 import { type Batch, type Outcome, send } from "./send";
 import { type Choice, makeChoice } from "./tagChoice";
+import { UploadProgress } from "./UploadProgress";
 
 /** Files sent at the same time. */
 export const PARALLEL = 2;
-/** The tag a NSFW post carries when the site does not say (`nsfwTag` of GET /info). */
-export const DEFAULT_NSFW_TAG = "nsfw";
 
 const SAFETIES = ["safe", "sketchy", "unsafe"] as const;
 const SAFETY_LABELS = { safe: "Safe", sketchy: "Sketchy", unsafe: "Unsafe" } as const;
@@ -81,33 +81,6 @@ export function tagsFor(batchTags: string, nsfw: boolean, nsfwTag: string): stri
 }
 
 let nextId = 1;
-
-function Progress({ item }: { item: Item }) {
-  const label =
-    item.step === "waiting"
-      ? "Waiting"
-      : item.step === "creating"
-        ? "Making the post…"
-        : `Sending, ${Math.round(item.sent * 100)}%`;
-  return (
-    <div className="flex min-w-40 flex-1 flex-col gap-1">
-      <div
-        role="progressbar"
-        aria-label={`${item.file.name}: ${label}`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(item.sent * 100)}
-        className="h-2 overflow-hidden rounded-full bg-muted"
-      >
-        <div
-          className="h-full rounded-full bg-primary transition-[width]"
-          style={{ width: `${item.step === "creating" ? 100 : item.sent * 100}%` }}
-        />
-      </div>
-      <span className="text-muted-foreground text-xs">{label}</span>
-    </div>
-  );
-}
 
 function Result({
   outcome,
@@ -667,7 +640,11 @@ function Uploader() {
                       ) : item.step === "ready" ? (
                         <span className="text-muted-foreground text-sm">Ready</span>
                       ) : (
-                        <Progress item={item} />
+                        <UploadProgress
+                          name={item.file.name}
+                          step={item.step}
+                          sent={item.sent}
+                        />
                       )}
                     </div>
                   </>
