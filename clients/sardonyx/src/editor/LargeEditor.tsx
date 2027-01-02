@@ -56,6 +56,15 @@ export function useLargeEditor(value: string) {
 
 type Large = ReturnType<typeof useLargeEditor>["large"];
 
+/** What a dialog that chooses a picture for a text is given. */
+export interface PicturePicking {
+  /** takes the picture as the text shall name it */
+  onInsert(picture: string): void;
+  onClose(): void;
+  /** called once it is closed */
+  returnFocus(): void;
+}
+
 interface LargeEditorProps extends Large {
   /** what the text is called */
   name: string;
@@ -65,6 +74,8 @@ interface LargeEditorProps extends Large {
   problem?: string | null;
   /** draws the preview; without it there is none */
   preview?(text: string): ReactNode;
+  /** draws the dialog that chooses a picture; without it none can be put in */
+  pickPicture?(picking: PicturePicking): ReactNode;
 }
 
 const LENGTH = new Intl.NumberFormat("en");
@@ -212,6 +223,7 @@ function EditorDialog({
   onChange,
   problem = null,
   preview,
+  pickPicture,
   returnFocus,
 }: LargeEditorProps & { returnFocus(): void }) {
   const id = useId();
@@ -230,6 +242,7 @@ function EditorDialog({
   });
   const [strip, setStrip] = useState(false);
   const [previewed, setPreviewed] = useState(false);
+  const [picking, setPicking] = useState(false);
   const wide = useWide();
   const rested = useRested(text);
   const restedProblem = useRested(problem);
@@ -325,6 +338,15 @@ function EditorDialog({
                 }}
               >
                 Insert macro
+              </Tool>
+            ) : null}
+            {pickPicture && !covered ? (
+              <Tool
+                off={!editor}
+                aria-haspopup="dialog"
+                onClick={() => setPicking(true)}
+              >
+                Insert picture…
               </Tool>
             ) : null}
             <Tool
@@ -437,6 +459,13 @@ function EditorDialog({
           <p role="status" className="text-destructive text-xs empty:hidden">
             {restedProblem}
           </p>
+          {picking
+            ? pickPicture?.({
+                onInsert: (picture) => editor?.insertPicture(picture),
+                onClose: () => setPicking(false),
+                returnFocus: () => editor?.focus(),
+              })
+            : null}
         </>
       )}
     </DialogContent>

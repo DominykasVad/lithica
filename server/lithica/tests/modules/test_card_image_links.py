@@ -50,6 +50,28 @@ def test_image_contexts_keep_source_spelling_when_replaced() -> None:
     assert image_links.collect(data) == ([], [*ids.values(), 19, 29], 0)
 
 
+# As Sardonyx writes them: clients/sardonyx/src/text/insertPicture.test.tsx.
+@pytest.mark.parametrize(
+    "written",
+    [
+        "![](lithica:post/7)",
+        "![A lamp, lit](lithica:post/7)",
+        r"![a \[b\] c](lithica:post/7)",
+        r"![\]( \[](lithica:post/7)",
+        r"![back\\slash\\](lithica:post/7)",
+        r"![one \` tick](lithica:post/7)",
+        '![&lt;img src="x](lithica:post/7)',
+        "![&lt;!-- a](lithica:post/7)",
+        "![&amp;lt; & &amp;amp;](lithica:post/7)",
+        r"![!\[x\](y)](lithica:post/7)",
+    ],
+)
+def test_reads_pictures_with_odd_descriptions(written: str) -> None:
+    # what could pair with the description stands after it
+    text = f'{written}\n\nAfter ` it > "it" --> it. ![b](lithica:post/8)'
+    assert image_links.collect_texts([text]) == ([], [7, 8], 0)
+
+
 def test_lists_translations_assets_and_limits() -> None:
     target = "https://images.test/"
     long_url = target + "x" * 2048
