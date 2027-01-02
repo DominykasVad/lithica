@@ -80,9 +80,15 @@ it("hasLorebookToken matches a non-negated lorebook-name token", () => {
   expect(hasCardToken("lorebook-name:gull")).toBe(false);
 });
 
+it("`card:` finds pictures, not cards", () => {
+  expect(hasCardToken("card:12 listed:any")).toBe(false);
+  expect(hasLorebookToken("card:12 listed:any")).toBe(false);
+});
+
 describe("hasCardToken (rule 3)", () => {
   it("matches any non-negated card-* filter token including -min and -max forms", () => {
     for (const query of [
+      "card-name:*ashwyn*",
       "card-creator:ashwyn",
       "sea card-spec:v2",
       "card-format:png,charx",

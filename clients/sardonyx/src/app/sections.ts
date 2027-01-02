@@ -129,7 +129,9 @@ export function kindRedirect(
   return { section, query: replaceToken(query, only, null).trim() };
 }
 
+// not `card`: what it finds are a card's pictures, which are in the Library
 const CARD_TOKEN_KEYS = new Set([
+  "card-name",
   "card-creator",
   "card-spec",
   "card-format",

@@ -164,7 +164,7 @@ export function Library({
   const activeFilters = showCardFilters
     ? countFilters(draft)
     : showLibraryFilters
-      ? countLibraryFilters(draft)
+      ? countLibraryFilters(draft, hasCards)
       : 0;
   const others =
     available.length > 1 ? available.filter((one) => one.to !== section.to) : [];
@@ -196,7 +196,7 @@ export function Library({
           {showCardFilters ? (
             <CardFilterPanel query={draft} onChange={search} />
           ) : showLibraryFilters ? (
-            <LibraryFilterPanel query={draft} onChange={search} />
+            <LibraryFilterPanel query={draft} hasCards={hasCards} onChange={search} />
           ) : null}
           <TagMenu
             section={section}
