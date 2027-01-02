@@ -239,3 +239,55 @@ def test_limits(
     response = client.get(_path(post_id))
     assert response.status_code == 400
     assert "1 file limit" in response.json()["description"]
+
+
+@pytest.mark.parametrize("prefix", ["embeded://", "embedded://"])
+def test_charx_emotion_asset_in_expressions_zip(
+    client: ApiClient, user: model.User, prefix: str
+) -> None:
+    import json
+
+    from lithica.func import posts
+    from lithica.modules.cards import file_images
+
+    avatar = cards.picture(61)
+    emotion = cards.picture(62)
+    raw = cards.charx_card(
+        name="CharxMood",
+        assets=[
+            {
+                "type": "icon",
+                "uri": "embeded://assets/icon/images/main.png",
+                "name": "main",
+                "ext": "png",
+            },
+            {
+                "type": "emotion",
+                "uri": f"{prefix}assets/emotion/images/smile.png",
+                "name": "smile",
+                "ext": "png",
+            },
+        ],
+    )
+    archive = cards.archive(
+        {
+            charx.CARD_NAME: json.dumps(raw).encode("utf-8"),
+            "assets/icon/images/main.png": avatar,
+            "assets/emotion/images/smile.png": emotion,
+        }
+    )
+    post_id = ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={"safety": "safe"},
+            files={"content": archive},
+        )
+    )["id"]
+    file_images.read_all(posts.get_post_by_id(post_id), user)
+    db.session.commit()
+
+    response = client.get(_path(post_id), user=user)
+    assert response.status_code == 200
+    assert response.headers["x-lithica-export-skipped"] == "0"
+    assert _opened(response.content) == [("smile.png", emotion)]

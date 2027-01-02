@@ -818,8 +818,18 @@ def export_expressions(post: model.Post) -> ExportResult:
     document = _card_document(post)
     fields = card_format.fields_of(document.data["spec"], document.data["card"])
     _urls, _ids, archived_rows, visible_media = _linked_media(post, document)
+    by_uri, by_data_pos, by_embedded = _visible_card_images(post.post_id)
     planned, _skipped = _plan_assets(
-        post.post_id, fields, "charx", "embedded", None, archived_rows, visible_media
+        post.post_id,
+        fields,
+        "charx",
+        "embedded",
+        None,
+        archived_rows,
+        visible_media,
+        by_uri,
+        by_data_pos,
+        by_embedded,
     )
     pictures: list[_PostAsset] = []
     skipped = 0
