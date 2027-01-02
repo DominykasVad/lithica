@@ -19,7 +19,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { download } from "./download";
-import type { Card, Post } from "./queries";
+import { type Card, type Post, typedRelationsQuery } from "./queries";
 
 type ExportBody = NonNullable<
   operations["export_card"]["requestBody"]
@@ -287,6 +287,53 @@ function ExportForm({
   );
 }
 
+/**
+ * The card's expressions as a ZIP, for the programs that import them so. The
+ * site leaves out videos, so they are not counted here either.
+ */
+function ExpressionsDownload({ postId }: { postId: number }) {
+  const headingId = useId();
+  const relations = useQuery(typedRelationsQuery(postId));
+  const count = (relations.data?.results ?? []).filter(
+    (one) =>
+      one.type === "expression-of" && one.post?.mimeType?.startsWith("image/") === true,
+  ).length;
+  const save = useMutation({
+    mutationFn: () =>
+      download(
+        `${API_BASE_URL}/modules/cards/post/${postId}/expressions`,
+        `${postId} expressions.zip`,
+      ),
+  });
+
+  if (count === 0) {
+    return null;
+  }
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col items-start gap-2 border-border border-t pt-4"
+    >
+      <h3 id={headingId} className="font-semibold text-sm">
+        Expressions <span className="font-normal text-muted-foreground">{count}</span>
+      </h3>
+      <p className="text-muted-foreground text-xs">
+        For SillyTavern's sprite pack upload and Lumiverse.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={save.isPending}
+        onClick={() => save.mutate()}
+      >
+        <Download />
+        {save.isPending ? "Downloading…" : `Download as ZIP (${count})`}
+      </Button>
+      {save.isError ? <ApiErrorMessage error={save.error} /> : null}
+    </section>
+  );
+}
+
 export function CardExportDialog({
   post,
   card,
@@ -300,9 +347,12 @@ export function CardExportDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         {open ? (
-          <ExportForm post={post} card={card} onClose={() => onOpenChange(false)} />
+          <>
+            <ExportForm post={post} card={card} onClose={() => onOpenChange(false)} />
+            <ExpressionsDownload postId={post.id ?? 0} />
+          </>
         ) : null}
       </DialogContent>
     </Dialog>
