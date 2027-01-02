@@ -119,12 +119,19 @@ async function firstRowPostIds(page: Page): Promise<number[]> {
 }
 
 async function stepNext(page: Page, times: number): Promise<number> {
+  // the page before stays until the next one is drawn: a list has a "Next page"
+  // too, a post its own "Next" and "Back to …"
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible();
   for (let i = 0; i < times; i++) {
     const before = page.url();
     const next = page.getByRole("link", { name: "Next" });
     await expect(next).toBeVisible();
     await next.click();
     await expect(page).not.toHaveURL(before);
+    await expect(page.getByRole("link", { name: "Previous" })).toHaveAttribute(
+      "href",
+      new RegExp(`${new URL(before).pathname}(\\?|$)`),
+    );
   }
   const match = page.url().match(/\/posts\/(\d+)/);
   expect(match).not.toBeNull();
@@ -627,6 +634,8 @@ test.describe("Lorebook editor", () => {
     await logIn(page);
     await page.goto(`/posts/${id}?filter=pier`);
     await page.getByRole("link", { name: "Edit", exact: true }).click();
+    // the lorebook's page stays until the editor is loaded, and has a "Pier" too
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
     await page.getByRole("button", { name: /^Pier/ }).click();
     await page.getByLabel("Position", { exact: true }).selectOption("At depth");
     await page.getByLabel("Depth", { exact: true }).fill("2");
