@@ -870,6 +870,26 @@ exports create none). The PNG's own picture never gets a share link. While
 `share_links_nsfw` is off, exporting with links is refused if the card or any
 linked image is NSFW.
 
+#### Expressions as a ZIP
+
+`GET modules/cards/post/<id>/expressions` (`download_card_expressions`), with
+`posts:view`, answers with the card's expressions as an `application/zip`
+attachment named `<character's name> expressions.zip`, with the headers of an
+export. SillyTavern's "Upload sprite pack (ZIP)" and Lumiverse read it.
+
+- It has the pictures a CHARX export has as `emotion` in `assets`, in that
+  order: the ones the caller can see, as they are stored. Videos, and web
+  addresses that are not downloaded, are left out and counted in
+  `X-Lithica-Export-Skipped`. Hidden pictures are left out and not counted.
+- There are no folders. A file's name is the expression in lower case, safe as
+  a file name, with the picture's extension: `joy.png`. A dash or a dot in the
+  expression becomes `_`, because SillyTavern reads the name only up to there.
+  An expression without a letter or a digit is `expression`.
+- More pictures with the same name are numbered: `joy.png`, `joy-1.png`,
+  `joy-2.png`.
+- More than 1000 pictures, or more than 512 MiB of them, are refused. A card
+  without any is a 404, `NoExpressionsError`.
+
 ### Deleting a card's original file
 
 A converted card's uploaded file can be deleted while keeping the post, its
