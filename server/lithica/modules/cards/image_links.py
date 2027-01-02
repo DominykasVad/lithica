@@ -17,11 +17,15 @@ MAX_LINKS = 500
 MAX_URL_LENGTH = 2048
 
 _REFERENCE = re.compile(r"lithica:post/([0-9]+)\Z")
+_EMBEDDED = re.compile(r"embedd?ed://(.+)\Z", re.IGNORECASE)
 _MARKDOWN_ESCAPE = re.compile(r"""\\([!-/:-@\[-`{-~])""")
 _MARKDOWN_TOKEN = re.compile(r"\\[!-~]|!\[|[\[\]]|\n")
 _LABEL = r"(?:\\[^\n]|[^\[\]\\\n]){1,999}"
 _DEFINITION = re.compile(rf"(?m)^ {{0,3}}\[({_LABEL})\]:[ \t]*")
 _IMAGE_DESTINATION = re.compile(r"\]\([ \t\r\n]*<?(?:https?|lithica|&)", re.IGNORECASE)
+_IMAGE_DESTINATION_EMBEDDED = re.compile(
+    r"\]\([ \t\r\n]*<?(?:https?|lithica|embedd?ed|&)", re.IGNORECASE
+)
 _BARE_DESTINATION = re.compile(r"""(?:\\[()]|[^\s<>"()\\]++|\\(?![()]))++""")
 _LABEL_SUFFIX = re.compile(rf"\[({_LABEL})?\]")
 _TITLE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\))"""
@@ -48,6 +52,12 @@ _CODE_RUN = re.compile(r"\\[\\`]|`+")
 _FENCE = re.compile(r"(?m)^ {0,3}(`{3,}|~{3,})([^\n]*)\n?")
 
 
+def embedded_path(url: str) -> str | None:
+    """Path inside a CHARX archive for an embeded:// or embedded:// address."""
+    found = _EMBEDDED.fullmatch(url)
+    return found[1] if found is not None else None
+
+
 @dataclass(frozen=True)
 class Link:
     start: int
@@ -61,12 +71,18 @@ class Link:
             return None
         return int(found[1])
 
+    @property
+    def embedded(self) -> str | None:
+        return embedded_path(self.url)
 
-def _url(value: str) -> str | None:
+
+def _url(value: str, *, embedded: bool = False) -> str | None:
     value = value.strip()
     if len(value) > MAX_URL_LENGTH:
         return None
     if _REFERENCE.fullmatch(value):
+        return value
+    if embedded and _EMBEDDED.fullmatch(value):
         return value
     try:
         parts = urlsplit(value)
@@ -78,12 +94,18 @@ def _url(value: str) -> str | None:
 
 
 def _link(
-    text: str, start: int, end: int, *, markdown: bool = False, entities: bool = True
+    text: str,
+    start: int,
+    end: int,
+    *,
+    markdown: bool = False,
+    entities: bool = True,
+    embedded: bool = False,
 ) -> Link | None:
     # Preserve whitespace even inside quoted attributes or CSS arguments.
     raw = text[start:end]
     value = _MARKDOWN_ESCAPE.sub(r"\1", raw) if markdown else raw
-    value = _url(html.unescape(value) if entities else value)
+    value = _url(html.unescape(value) if entities else value, embedded=embedded)
     if value is None:
         return None
     return Link(start + len(raw) - len(raw.lstrip()), start + len(raw.rstrip()), value)
@@ -103,7 +125,7 @@ def _css_rule_end(text: str, position: int) -> int:
     return len(text)
 
 
-def _css(text: str, offset: int) -> Iterator[Link]:
+def _css(text: str, offset: int, *, embedded: bool = False) -> Iterator[Link]:
     position = 0
     while (match := _CSS_TOKEN.search(text, position)) is not None:
         position = match.end()
@@ -111,19 +133,23 @@ def _css(text: str, offset: int) -> Iterator[Link]:
             # A stylesheet or a font: nothing in the rule is a picture.
             position = _css_rule_end(text, position)
         elif match.lastindex is not None:
-            link = _link(text, *match.span(match.lastindex), entities=False)
+            link = _link(
+                text, *match.span(match.lastindex), entities=False, embedded=embedded
+            )
             if link is not None:
                 yield Link(offset + link.start, offset + link.end, link.url)
 
 
-def _srcset(text: str, offset: int) -> Iterator[Link]:
+def _srcset(text: str, offset: int, *, embedded: bool = False) -> Iterator[Link]:
     position = 0
     while (match := _CANDIDATE.search(text, position)) is not None:
         start, end = match.span()
         position = end
         while end > start and text[end - 1] == ",":
             end -= 1
-        if (link := _link(text, start, end, entities=False)) is not None:
+        if (
+            link := _link(text, start, end, entities=False, embedded=embedded)
+        ) is not None:
             yield Link(offset + link.start, offset + link.end, link.url)
         if end != position:
             continue
@@ -181,8 +207,9 @@ def _attribute_links(
 
 
 class _Markup(HTMLParser):
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, *, embedded: bool = False) -> None:
         super().__init__(convert_charrefs=False)
+        self.embedded = embedded
         self.line_offsets = array("I", [0])
         self.line_offsets.extend(match.end() for match in re.finditer("\n", text))
         self.links: list[Link] = []
@@ -221,14 +248,22 @@ class _Markup(HTMLParser):
             start, end = attr.span(group)
             if key == "style":
                 self.links.extend(
-                    _attribute_links(raw[start:end], offset + start, _css)
+                    _attribute_links(
+                        raw[start:end],
+                        offset + start,
+                        lambda value, pos: _css(value, pos, embedded=self.embedded),
+                    )
                 )
             elif key == "srcset" and tag in ("img", "source"):
                 self.links.extend(
-                    _attribute_links(raw[start:end], offset + start, _srcset)
+                    _attribute_links(
+                        raw[start:end],
+                        offset + start,
+                        lambda value, pos: _srcset(value, pos, embedded=self.embedded),
+                    )
                 )
             elif key == "src" and tag == "img":
-                if (link := _link(raw, start, end)) is not None:
+                if (link := _link(raw, start, end, embedded=self.embedded)) is not None:
                     self.links.append(
                         Link(offset + link.start, offset + link.end, link.url)
                     )
@@ -241,14 +276,16 @@ class _Markup(HTMLParser):
         if self.in_style:
             offset = self.source_offset()
             self.markup.append((offset, offset + len(data)))
-            self.links.extend(_css(data, offset))
+            self.links.extend(_css(data, offset, embedded=self.embedded))
 
     def handle_comment(self, data: str) -> None:
         offset = self.source_offset()
         self.markup.append((offset, offset + len(data) + len("<!---->")))
 
 
-def _destination(text: str, start: int) -> tuple[int, int, int] | None:
+def _destination(
+    text: str, start: int, *, embedded: bool = False
+) -> tuple[int, int, int] | None:
     """The URL span and the position of the following title or delimiter."""
     while start < len(text) and text[start] in " \t\r\n":
         start += 1
@@ -261,7 +298,7 @@ def _destination(text: str, start: int) -> tuple[int, int, int] | None:
         if end < len(text) and text[end] == ">":
             return start + 1, end, end + 1
         return None
-    if text[start] not in "hHlL&\\":
+    if text[start] not in ("hHlLeE&\\" if embedded else "hHlL&\\"):
         return None
     end = start
     depth = 0
@@ -329,10 +366,11 @@ def _code(text: str) -> Iterator[tuple[int, int]]:
     yield from _inline_code(text, previous, len(text))
 
 
-def in_text(text: str) -> Iterator[Link]:
+def in_text(text: str, *, embedded: bool = False) -> Iterator[Link]:
     """Yield each source span once, in order. Reference images use their definition."""
+    image_destination = _IMAGE_DESTINATION_EMBEDDED if embedded else _IMAGE_DESTINATION
     has_markdown = "![" in text and (
-        _IMAGE_DESTINATION.search(text) is not None
+        image_destination.search(text) is not None
         or _DEFINITION.search(text) is not None
     )
     if not has_markdown and "<" not in text:
@@ -344,7 +382,9 @@ def in_text(text: str) -> Iterator[Link]:
     for start, end in code:
         html_pieces.extend((text[previous:start], text[start:end].replace("<", " ")))
         previous = end
-    markup = _Markup("".join([*html_pieces, text[previous:]]) if code else text)
+    markup = _Markup(
+        "".join([*html_pieces, text[previous:]]) if code else text, embedded=embedded
+    )
     if not has_markdown:
         yield from sorted(markup.links, key=lambda link: link.start)
         return
@@ -359,12 +399,16 @@ def in_text(text: str) -> Iterator[Link]:
 
     definitions: dict[str, Link | None] = {}
     for match in _DEFINITION.finditer(text):
-        if inside(match.start()) or (span := _destination(text, match.end())) is None:
+        if (
+            inside(match.start())
+            or (span := _destination(text, match.end(), embedded=embedded)) is None
+        ):
             continue
         start, end, after = span
         if _DEFINITION_END.match(text, after):
             definitions.setdefault(
-                _label(match[1]), _link(text, start, end, markdown=True)
+                _label(match[1]),
+                _link(text, start, end, markdown=True, embedded=embedded),
             )
 
     blocked_index = 0
@@ -383,12 +427,16 @@ def in_text(text: str) -> Iterator[Link]:
             start, image = divmod(stack.pop(), 2)
             end = token.end()
             link = None
-            if text.startswith("(", end) and (span := _destination(text, end + 1)):
+            if text.startswith("(", end) and (
+                span := _destination(text, end + 1, embedded=embedded)
+            ):
                 first, last, after = span
                 if closing := _LINK_END.match(text, after):
                     consumed = closing.end()
                     if image:
-                        link = _link(text, first, last, markdown=True)
+                        link = _link(
+                            text, first, last, markdown=True, embedded=embedded
+                        )
             if image and link is None and end >= consumed and position - start <= 999:
                 suffix = _LABEL_SUFFIX.match(text, end)
                 label = suffix[1] if suffix and suffix[1] else text[start:position]
@@ -448,14 +496,14 @@ def _fields(data: registry.Payload) -> Iterator[tuple[object, str | int, str, bo
                     yield mapping, "uri", uri, True
 
 
-def _find(text: str, asset: bool) -> Iterator[Link]:
+def _find(text: str, asset: bool, *, embedded: bool = False) -> Iterator[Link]:
     if asset:
         if (link := _link(text, 0, len(text), entities=False)) and (
             link.url.lower().startswith("https://") or link.reference is not None
         ):
             yield link
     else:
-        yield from in_text(text)
+        yield from in_text(text, embedded=embedded)
 
 
 def is_external(url: str) -> bool:
@@ -495,12 +543,16 @@ def collect_texts(texts: Iterable[str]) -> tuple[list[str], list[int], int]:
 
 
 def _rewrite(
-    text: str, asset: bool, resolver: Callable[[Link], str | None]
+    text: str,
+    asset: bool,
+    resolver: Callable[[Link], str | None],
+    *,
+    embedded: bool = False,
 ) -> tuple[str, int]:
     parts: list[str] = []
     previous = 0
     count = 0
-    for link in _find(text, asset):
+    for link in _find(text, asset, embedded=embedded):
         if link.start < previous:
             continue
         replacement = resolver(link)
@@ -516,13 +568,14 @@ def rewrite(
     resolver: Callable[[Link], str | None],
     *,
     include_assets: bool = True,
+    embedded: bool = False,
 ) -> int:
     """Replace matched image links in card text (and optionally assets) in place."""
     total = 0
     for parent, key, text, asset in _fields(data):
         if asset and not include_assets:
             continue
-        value, count = _rewrite(text, asset, resolver)
+        value, count = _rewrite(text, asset, resolver, embedded=embedded)
         if count:
             total += count
             if isinstance(parent, dict):
