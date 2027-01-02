@@ -16,6 +16,7 @@ import {
   FRAME_URL,
   frameImageMap,
   heightFrom,
+  type LinkedHosts,
   styledHtml,
 } from "./styled";
 
@@ -130,16 +131,16 @@ export function StyledFrame({ text, className }: { text: string; className?: str
 }
 
 /**
- * The one way a card's pictures load: the viewer asks, for this card, after
- * being told where from.
+ * The one way a card's pictures and fonts load: the viewer asks, for this
+ * card, after being told where from.
  */
 export function ImagesBar({
-  hosts,
+  linked: { hosts, pictures, fonts },
   allowed,
   onAllow,
   what = "card",
 }: {
-  hosts: readonly string[];
+  linked: LinkedHosts;
   allowed: boolean;
   onAllow(): void;
   what?: "card" | "lorebook";
@@ -147,17 +148,23 @@ export function ImagesBar({
   if (hosts.length === 0) {
     return null;
   }
+  const uses = !fonts
+    ? "shows pictures"
+    : pictures
+      ? "shows pictures and fonts"
+      : "uses fonts";
+  const things = !fonts ? "images" : pictures ? "images and fonts" : "fonts";
+  const from = `${things} from ${hosts.join(", ")}`;
   return (
     <div className={cn("flex flex-wrap items-center gap-2 text-sm")}>
       {allowed ? (
         <p className="text-muted-foreground">
-          Images from {hosts.join(", ")} are shown for this {what}.
+          {from.charAt(0).toUpperCase() + from.slice(1)} are shown for this {what}.
         </p>
       ) : (
         <>
           <p className="text-muted-foreground">
-            This {what} shows pictures from other sites. They are not loaded until you
-            ask.
+            This {what} {uses} from other sites. They are not loaded until you ask.
           </p>
           <Button
             variant="outline"
@@ -165,7 +172,7 @@ export function ImagesBar({
             onClick={onAllow}
             className="h-auto whitespace-normal py-1.5 text-left"
           >
-            Load images from {hosts.join(", ")}
+            Load {from}
           </Button>
         </>
       )}

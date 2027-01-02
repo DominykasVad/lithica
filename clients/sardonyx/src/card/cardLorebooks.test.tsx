@@ -417,6 +417,27 @@ describe("a book's entries", () => {
     expect(screen.queryByRole("textbox", { name: /^Keys/ })).toBeNull();
   });
 
+  it("offer the fonts their text uses", async () => {
+    localStorage.setItem("sardonyx.cardText", "styled");
+    const content =
+      "<style>@font-face{font-family:F;src:url(https://font.example/f.woff2)}</style><b>Sea</b>";
+    site({ entries: [{ ...TIDES[0], content }] });
+    const { user } = await openTab();
+    await user.click(await screen.findByRole("button", { name: /^Gullrock/ }));
+    const ask = await screen.findByRole("button", {
+      name: "Load fonts from font.example",
+    });
+    expect(
+      screen.getByText(
+        "This lorebook uses fonts from other sites. They are not loaded until you ask.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(ask);
+    expect(
+      screen.getByText("Fonts from font.example are shown for this lorebook."),
+    ).toBeInTheDocument();
+  });
+
   it("are filtered without the URL, added, switched and removed with a way back", async () => {
     const { of } = site();
     const { user, router } = await openTab();

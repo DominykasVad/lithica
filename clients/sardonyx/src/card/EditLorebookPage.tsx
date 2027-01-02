@@ -17,6 +17,7 @@ import { PostFields } from "@/post/PostFields";
 import { type EditSearch, type PostSearch, placeInBook } from "@/post/search";
 import { TextModeProvider, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
+import { joinHosts } from "@/text/styled";
 import { bookDifferences } from "./bookDifferences";
 import {
   bookDraftsOf,
@@ -247,8 +248,8 @@ function Editor({
 
   const styled = mode === "styled";
   const rested = useRested(entries);
-  const hosts = useMemo(
-    () => (styled && rested ? [...new Set(rested.flatMap(hostsOf))].sort() : []),
+  const linked = useMemo(
+    () => joinHosts(styled && rested ? rested.map(hostsOf) : []),
     [styled, rested],
   );
 
@@ -468,12 +469,12 @@ function Editor({
                       be edited one by one. They are kept as they are, under Other data.
                     </p>
                   ) : null}
-                  {hosts.length > 0 &&
+                  {linked.hosts.length > 0 &&
                   current?.id === "entries" &&
                   textView.view !== "write" ? (
                     <div className="border-border border-b py-2.5">
                       <ImagesBar
-                        hosts={hosts}
+                        linked={linked}
                         allowed={images}
                         onAllow={() => setImages(true)}
                         what="lorebook"

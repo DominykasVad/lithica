@@ -16,6 +16,7 @@ import { lorebookQuery } from "@/post/queries";
 import type { PostSearch } from "@/post/search";
 import { CardImageMapProvider, useTextMode } from "@/text/CardText";
 import { CardImages, ImagesBar } from "@/text/StyledFrame";
+import { joinHosts } from "@/text/styled";
 import {
   type BookDrafts,
   keptBookDraft,
@@ -96,13 +97,13 @@ function BookEntries({
     onSettings(entries?.findIndex((entry) => entry.key === key));
   }, []);
 
-  // the pictures of this book load when they are allowed for it, not for the card
+  // the pictures and fonts of this book load when they are allowed for it, not for the card
   const [images, setImages] = useState(false);
   const styled = useTextMode()[0] === "styled";
   const view = useShownView();
   const rested = useRested(entries);
-  const hosts = useMemo(
-    () => (styled && rested ? [...new Set(rested.flatMap(hostsOf))].sort() : []),
+  const linked = useMemo(
+    () => joinHosts(styled && rested ? rested.map(hostsOf) : []),
     [styled, rested],
   );
 
@@ -141,9 +142,9 @@ function BookEntries({
         <CardImageMapProvider images={NO_IMAGES}>
           <CardImages allowed={images}>
             <OutsidePicturesProvider value={false}>
-              {hosts.length > 0 && view !== "write" ? (
+              {linked.hosts.length > 0 && view !== "write" ? (
                 <ImagesBar
-                  hosts={hosts}
+                  linked={linked}
                   allowed={images}
                   onAllow={() => setImages(true)}
                   what="lorebook"

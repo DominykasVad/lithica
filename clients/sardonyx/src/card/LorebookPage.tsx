@@ -313,7 +313,7 @@ export function LorebookParts({
     [all, filter, kind],
   );
   const totals = useMemo(() => countsOf(lorebook?.entries ?? []), [lorebook]);
-  const hosts = useMemo(
+  const linked = useMemo(
     () => imageHosts((lorebook?.entries ?? []).map((entry) => entry.content ?? "")),
     [lorebook],
   );
@@ -455,7 +455,7 @@ export function LorebookParts({
       </a>
       <EntryFilter {...entryFilter} counts={counts} />
       {mode === "styled" ? (
-        <ImagesBar hosts={hosts} allowed={images} onAllow={() => setImages(true)} />
+        <ImagesBar linked={linked} allowed={images} onAllow={() => setImages(true)} />
       ) : null}
       <p className="text-muted-foreground" aria-live="polite">
         Showing {formatNumber(shown.length)} of {formatNumber(totals.entries)} entries

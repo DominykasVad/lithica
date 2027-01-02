@@ -409,8 +409,8 @@ function Editor({
     [card, links.pictures],
   );
   const rested = useRested(draft.card);
-  const hosts = useMemo(
-    () => (styled ? imageHosts(previewed(rested), imageMap) : []),
+  const outside = useMemo(
+    () => imageHosts(styled ? previewed(rested) : [], imageMap),
     [styled, rested, imageMap],
   );
 
@@ -656,13 +656,13 @@ function Editor({
                           This card is saved as V3.
                         </p>
                       ) : null}
-                      {hosts.length > 0 &&
+                      {outside.hosts.length > 0 &&
                       !plain &&
                       current?.id !== "lorebooks" &&
                       textView.view !== "write" ? (
                         <div className="border-border border-b py-2.5">
                           <ImagesBar
-                            hosts={hosts}
+                            linked={outside}
                             allowed={images}
                             onAllow={() => setImages(true)}
                           />

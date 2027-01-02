@@ -27,12 +27,18 @@ _LABEL_SUFFIX = re.compile(rf"\[({_LABEL})?\]")
 _TITLE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\))"""
 _LINK_END = re.compile(rf"(?:[ \t\r\n]+{_TITLE})?[ \t\r\n]*\)")
 _DEFINITION_END = re.compile(rf"(?:[ \t]+{_TITLE})?[ \t]*\r?$", re.MULTILINE)
-_CSS_TOKEN = re.compile(
-    r"""(?<![\w-])url\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"'()]*))\s*\)"""
-    r"""|/\*[^*]*(?:\*(?!/)[^*]*)*(?:\*/|\Z)"""
-    r"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""",
-    re.IGNORECASE,
+# Strings end with their line and a malformed unquoted url() at its ")", as
+# browsers read them. Possessive repeats keep hostile text linear.
+_CSS_LEXEME = (
+    r"""(?<![\w-])url\(\s*+(?:"([^"\n]*+)"|'([^'\n]*+)'|([^\s"'()]*+))\s*+\)"""
+    r"""|(?<![\w-])url\(\s*+(?!["'])(?:[^)\\]++|\\[\s\S])*+\)?"""
+    r"""|/\*[^*]*+(?:\*(?!/)[^*]*+)*+(?:\*/)?"""
+    r"""|"(?:[^"\\\n\r\f]++|\\[\s\S])*+"?"""
+    r"""|'(?:[^'\\\n\r\f]++|\\[\s\S])*+'?"""
+    r"""|\\[^\w\s]"""
 )
+_CSS_TOKEN = re.compile(rf"{_CSS_LEXEME}|@(?:import|font-face)(?![\w-])", re.IGNORECASE)
+_CSS_RULE_TOKEN = re.compile(rf"{_CSS_LEXEME}|[{{}};]", re.IGNORECASE)
 _ENTITY = re.compile(r"&(?:#[xX][0-9a-fA-F]+;?|#[0-9]+;?|[A-Za-z][A-Za-z0-9]{0,31};?)")
 _ATTRIBUTE = re.compile(r"""([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?""")
 _TAG_NAME = re.compile(r"<[^\s/>]+")
@@ -83,13 +89,31 @@ def _link(
     return Link(start + len(raw) - len(raw.lstrip()), start + len(raw.rstrip()), value)
 
 
+def _css_rule_end(text: str, position: int) -> int:
+    """Where an at-rule ends: at its ";", after its block, or with the text."""
+    depth = 0
+    for match in _CSS_RULE_TOKEN.finditer(text, position):
+        token = match[0]
+        if token == "{":
+            depth += 1
+        elif token == "}":
+            depth -= 1
+        if (token == "}" and depth <= 0) or (token == ";" and depth == 0):
+            return match.end()
+    return len(text)
+
+
 def _css(text: str, offset: int) -> Iterator[Link]:
-    for match in _CSS_TOKEN.finditer(text):
-        if match.lastindex is None:
-            continue
-        link = _link(text, *match.span(match.lastindex), entities=False)
-        if link is not None:
-            yield Link(offset + link.start, offset + link.end, link.url)
+    position = 0
+    while (match := _CSS_TOKEN.search(text, position)) is not None:
+        position = match.end()
+        if text[match.start()] == "@":
+            # A stylesheet or a font: nothing in the rule is a picture.
+            position = _css_rule_end(text, position)
+        elif match.lastindex is not None:
+            link = _link(text, *match.span(match.lastindex), entities=False)
+            if link is not None:
+                yield Link(offset + link.start, offset + link.end, link.url)
 
 
 def _srcset(text: str, offset: int) -> Iterator[Link]:

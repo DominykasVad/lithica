@@ -537,7 +537,7 @@ export function CardViewer({
   // here too: a download goes on while another tab is shown
   const linksRun = useImageLinksRun();
   const imageMap = useMemo(() => buildCardImageMap(card, isVersion), [card, isVersion]);
-  const hosts = useMemo(() => imageHosts(cardTexts(card), imageMap), [card, imageMap]);
+  const linked = useMemo(() => imageHosts(cardTexts(card), imageMap), [card, imageMap]);
   const fetchedRelations = useQuery({
     ...typedRelationsQuery(card.postId ?? 0),
     enabled: !isVersion && passedRelations === undefined && card.postId != null,
@@ -572,10 +572,10 @@ export function CardViewer({
                 </TabsTrigger>
               ))}
             </TabsList>
-            {mode === "styled" && hosts.length > 0 ? (
+            {mode === "styled" && linked.hosts.length > 0 ? (
               <div className="border-border border-b py-2.5">
                 <ImagesBar
-                  hosts={hosts}
+                  linked={linked}
                   allowed={images}
                   onAllow={() => setImages(true)}
                 />

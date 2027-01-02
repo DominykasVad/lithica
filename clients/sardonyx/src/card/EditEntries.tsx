@@ -26,7 +26,7 @@ import { ShortEntryForm } from "./ShortEntryForm";
 
 const textOf = remembered((entry: EntryDraft) => searchText(listedEntry(entry)));
 
-/** The hosts of the pictures in an entry's content. */
+/** The hosts of the pictures and fonts in an entry's content. */
 export const hostsOf = remembered((entry: EntryDraft) =>
   imageHosts([entryFields(entry).content]),
 );
