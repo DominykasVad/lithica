@@ -20,11 +20,10 @@ import binascii
 import json
 import struct
 import zlib
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, BinaryIO, cast
 
-from lithica.func.content import Content, ContentLike
 from lithica.modules.cards import card as card_format
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -85,10 +84,6 @@ class Embedded:
 
 class Oversized(Exception):
     """A card chunk holds more text than is read of one."""
-
-    def __init__(self, message: str = "", *, images_limit: bool = False) -> None:
-        super().__init__(message)
-        self.images_limit = images_limit
 
 
 def _inflate(data: bytes, limit: int) -> bytes | None:
@@ -358,10 +353,6 @@ def _encode_card(card: Mapping[str, Any]) -> bytes:
     return base64.b64encode(raw)
 
 
-def _content_size(content: ContentLike) -> int:
-    return content.size if isinstance(content, Content) else len(content)
-
-
 def _copy_exact(src: BinaryIO, dest: BinaryIO, count: int) -> None:
     remaining = count
     while remaining > 0:
@@ -378,37 +369,15 @@ def write(
     *,
     v3: Mapping[str, Any] | None = None,
     v2: Mapping[str, Any] | None = None,
-    assets: Sequence[tuple[str, ContentLike]] = (),
-    max_assets: int = MAX_ASSETS,
-    max_asset_size: int | None = None,
 ) -> None:
-    """Stream carrier chunks to dest and insert card and asset tEXt chunks."""
+    """Stream carrier chunks to dest and insert card tEXt chunks."""
     v3_text = _encode_card(v3) if v3 is not None else b""
     v2_text = _encode_card(v2) if v2 is not None else b""
     if len(v3_text) + len(v2_text) > card_format.MAX_CARD_SIZE:
         limit_mib = card_format.MAX_CARD_SIZE // (1024 * 1024)
         raise Oversized(
-            f"The exported PNG card data exceeds the {limit_mib} MiB chunk limit.",
-            images_limit=True,
+            f"The exported PNG card data exceeds the {limit_mib} MiB chunk limit."
         )
-    if len(assets) > max_assets:
-        raise Oversized(
-            f"The exported PNG has more than {max_assets} embedded images.",
-            images_limit=True,
-        )
-    prepared: list[tuple[bytes, ContentLike]] = []
-    for path, content in assets:
-        keyword = ASSET_PREFIX + path.encode("latin-1")
-        if len(keyword) > MAX_KEYWORD_SIZE:
-            raise Oversized("An embedded PNG asset name is too long.")
-        size = _content_size(content)
-        if max_asset_size is not None and size > max_asset_size:
-            limit_mib = max_asset_size // (1024 * 1024)
-            raise Oversized(
-                f"An embedded image exceeds the {limit_mib} MiB PNG asset limit.",
-                images_limit=True,
-            )
-        prepared.append((keyword, content))
 
     size = carrier.seek(0, 2)
     carrier.seek(0)
@@ -438,13 +407,6 @@ def write(
                 _write_text_chunk(dest, V3_KEYWORD, v3_text)
             if v2 is not None:
                 _write_text_chunk(dest, V2_KEYWORD, v2_text)
-            for keyword, content in prepared:
-                if isinstance(content, Content):
-                    with content.open() as src:
-                        raw = src.read()
-                else:
-                    raw = content
-                _write_text_chunk(dest, keyword, base64.b64encode(raw))
             carrier.seek(position)
             _copy_exact(carrier, dest, 12)
             return

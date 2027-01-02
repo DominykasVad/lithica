@@ -23,7 +23,7 @@ from lithica.func import (
     util,
 )
 from lithica.func import tags as tag_funcs
-from lithica.modules.cards import archived_links, assets, charx, png
+from lithica.modules.cards import archived_links, charx, png
 from lithica.modules.cards import card as card_format
 from lithica.modules.cards.model import ArchivedLink, CardImage
 from lithica.tests.api.http import ok
@@ -207,11 +207,15 @@ def test_round_trip_png_and_charx(client: ApiClient, user: model.User) -> None:
     )["post"]["id"]
     before = ok(client.get(f"/modules/cards/post/{card_id}", user=user))
 
-    png_bytes = client.post(
+    png_resp = client.post(
         f"/modules/cards/post/{card_id}/export",
         user=user,
         body={"format": "png", "spec": "v3+v2", "images": "embedded"},
-    ).content
+    )
+    assert png_resp.status_code == 200
+    assert png_resp.headers["x-lithica-export-skipped"] == "1"
+    png_bytes = png_resp.content
+    assert png.read(io.BytesIO(png_bytes)).assets == []
     charx_bytes = client.post(
         f"/modules/cards/post/{card_id}/export",
         user=user,
@@ -241,7 +245,8 @@ def test_round_trip_png_and_charx(client: ApiClient, user: model.User) -> None:
     assert after_png["name"] == before["name"]
     assert after_png["firstMessage"] == before["firstMessage"]
     assert after_png["lorebook"] == before["lorebook"]
-    assert len(after_png["images"]) == 2
+    # PNG exports the main picture only; the expression had no original URL.
+    assert len(after_png["images"]) == 1
 
     # Delete PNG card, upload CHARX export.
     re_png_post = ok(client.get(f"/post/{re_png['id']}", user=user))
@@ -677,8 +682,10 @@ def test_png_and_json_embedded_text_links_and_assets_unchanged(
         body={"format": fmt, "spec": spec, "images": "embedded"},
     )
     assert resp.status_code == 200
-    # 2 skipped: library_only_id (no known address) + hidden_id (not visible).
-    assert resp.headers["x-lithica-export-skipped"] == "2"
+    # 2 text refs skipped (library_only_id + hidden_id); PNG v3/v3+v2 also skips
+    # the expression (emotion_id) which has no original address.
+    expected_skipped = "3" if fmt == "png" and spec in ("v3", "v3+v2") else "2"
+    assert resp.headers["x-lithica-export-skipped"] == expected_skipped
 
     exported_cards = _exported_cards(resp.content, fmt)
     assert len(exported_cards) == (2 if spec == "v3+v2" else 1)
@@ -693,19 +700,320 @@ def test_png_and_json_embedded_text_links_and_assets_unchanged(
         assert f"![hidden-ref](lithica:post/{hidden_id})" in out_text
         assert "https://secret.test/hidden-only.png" not in json.dumps(exported_card)
 
-    # Assets list unchanged: PNG writes asset chunks, JSON v3 writes data URIs.
-    if fmt == "png" and spec in ("v3", "v3+v2"):
-        v3_card = exported_cards[0]
-        out_assets = v3_card["data"]["assets"]
-        assert out_assets[0]["uri"] == "ccdefault:"
-        assert out_assets[1]["uri"] == "__asset:0.png"
-        assert (
-            png.read_asset(io.BytesIO(resp.content), "0.png", 1024**2) == emotion_bytes
-        )
+    # PNG holds only the main picture (no asset chunks); JSON v3 keeps data URIs.
+    if fmt == "png":
+        assert png.read(io.BytesIO(resp.content)).assets == []
+        assert b"chara-ext-asset_:" not in resp.content
+        if spec in ("v3", "v3+v2"):
+            v3_card = exported_cards[0]
+            assert v3_card["data"]["assets"] == [
+                {"type": "icon", "uri": "ccdefault:", "name": "main", "ext": "png"}
+            ]
     elif fmt == "json" and spec == "v3":
         out_assets = exported_cards[0]["data"]["assets"]
         assert out_assets[0]["uri"].startswith("data:image/png;base64,")
         assert out_assets[1]["uri"].startswith("data:image/png;base64,")
+
+
+@pytest.mark.parametrize("spec", ["v3+v2", "v3", "v2"])
+def test_png_embedded_assets_links_and_no_extra_chunks(
+    client: ApiClient, user: model.User, spec: str
+) -> None:
+    avatar_bytes = cards.picture(140)
+    downloaded_bytes = cards.picture(141)
+    hidden_url_bytes = cards.picture(142)
+    ref_url_bytes = cards.picture(143)
+    ref_no_url_bytes = cards.picture(144)
+    hidden_ref_bytes = cards.picture(145)
+    from_file_bytes = cards.picture(146)
+    alt_url_bytes = cards.picture(147)
+    alt_no_url_bytes = cards.picture(148)
+    hidden_alt_bytes = cards.picture(149)
+    expr_url_bytes = cards.picture(150)
+    expr_no_url_bytes = cards.picture(151)
+    hidden_expr_bytes = cards.picture(152)
+
+    avatar_id = _upload_media(client, user, avatar_bytes)
+    downloaded_id = _upload_media(client, user, downloaded_bytes)
+    hidden_url_id = _upload_media(
+        client, user, hidden_url_bytes, tags=["nsfw"], safety="unsafe"
+    )
+    ref_url_id = _upload_media(client, user, ref_url_bytes)
+    ref_no_url_id = _upload_media(client, user, ref_no_url_bytes)
+    hidden_ref_id = _upload_media(
+        client, user, hidden_ref_bytes, tags=["nsfw"], safety="unsafe"
+    )
+    from_file_id = _upload_media(client, user, from_file_bytes)
+    alt_url_id = _upload_media(client, user, alt_url_bytes)
+    alt_no_url_id = _upload_media(client, user, alt_no_url_bytes)
+    hidden_alt_id = _upload_media(
+        client, user, hidden_alt_bytes, tags=["nsfw"], safety="unsafe"
+    )
+    expr_url_id = _upload_media(client, user, expr_url_bytes)
+    expr_no_url_id = _upload_media(client, user, expr_no_url_bytes)
+    hidden_expr_id = _upload_media(
+        client, user, hidden_expr_bytes, tags=["nsfw"], safety="unsafe"
+    )
+
+    # Plant a stale chara-ext-asset_: chunk on the avatar's stored PNG file.
+    from lithica.func import files as storage
+
+    avatar_post = posts.get_post_by_id(avatar_id)
+    storage.save(
+        posts.get_post_content_path(avatar_post),
+        cards.png_with(
+            cards.text_chunk(b"chara-ext-asset_:leftover.png", b"AAAA"),
+            shade=140,
+        ),
+    )
+
+    card_payload = cards.v3_card(
+        name="PngLinksOnly",
+        assets=[
+            {"type": "icon", "uri": "ccdefault:", "name": "main", "ext": "png"},
+            {
+                "type": "background",
+                "uri": "https://img.test/unarchived.png",
+                "name": "outside-new",
+                "ext": "png",
+            },
+            {
+                "type": "background",
+                "uri": "https://img.test/downloaded.png",
+                "name": "outside-downloaded",
+                "ext": "png",
+            },
+            {
+                "type": "background",
+                "uri": "https://img.test/hidden-url.png",
+                "name": "outside-hidden",
+                "ext": "png",
+            },
+            {
+                "type": "x-ref",
+                "uri": f"lithica:post/{ref_url_id}",
+                "name": "ref-with-url",
+                "ext": "png",
+            },
+            {
+                "type": "x-ref",
+                "uri": f"lithica:post/{ref_no_url_id}",
+                "name": "ref-no-url",
+                "ext": "png",
+            },
+            {
+                "type": "x-ref",
+                "uri": f"lithica:post/{hidden_ref_id}",
+                "name": "ref-hidden",
+                "ext": "png",
+            },
+            {
+                "type": "x-file",
+                "uri": "__asset:from-file.png",
+                "name": "from-file",
+                "ext": "png",
+            },
+            {
+                "type": "x-missing",
+                "uri": "embeded://missing.png",
+                "name": "missing",
+                "ext": "png",
+            },
+        ],
+    )
+    card_payload["data"].pop("character_book", None)
+    card_id = ok(
+        create(
+            client,
+            user,
+            card_payload,
+            images=[
+                {"role": "avatar", "postId": avatar_id},
+                {"role": "alternate-avatar", "postId": alt_url_id},
+                {"role": "alternate-avatar", "postId": alt_no_url_id},
+                {"role": "alternate-avatar", "postId": hidden_alt_id},
+                {"role": "expression", "postId": expr_url_id, "label": "happy"},
+                {"role": "expression", "postId": expr_no_url_id, "label": "sad"},
+                {"role": "expression", "postId": hidden_expr_id, "label": "secret"},
+            ],
+        )
+    )["post"]["id"]
+
+    db.session.add(
+        CardImage(
+            card_post_id=card_id,
+            uri="__asset:from-file.png",
+            post_id=from_file_id,
+            type="embedded-in",
+            asset_type="x-file",
+            label="from-file",
+            position=7,
+        )
+    )
+    for url, target in (
+        ("https://img.test/downloaded.png", downloaded_id),
+        ("https://img.test/hidden-url.png", hidden_url_id),
+        ("https://img.test/z-ref.png", ref_url_id),
+        ("https://img.test/a-ref.png", ref_url_id),
+        ("https://secret.test/hidden-ref.png", hidden_ref_id),
+        ("https://img.test/z-alt.png", alt_url_id),
+        ("https://img.test/a-alt.png", alt_url_id),
+        ("https://secret.test/hidden-alt.png", hidden_alt_id),
+        ("https://img.test/z-expr.png", expr_url_id),
+        ("https://img.test/a-expr.png", expr_url_id),
+        ("https://secret.test/hidden-expr.png", hidden_expr_id),
+    ):
+        db.session.add(
+            ArchivedLink(
+                card_post_id=card_id,
+                url=url,
+                url_hash=archived_links.url_hash(url),
+                status="archived",
+                reason=None,
+                post_id=target,
+                attempts=1,
+                last_attempt_time=util.utcnow(),
+            )
+        )
+    db.session.commit()
+
+    # Anonymous viewer cannot see the hidden posts.
+    resp = client.post(
+        f"/modules/cards/post/{card_id}/export",
+        body={"format": "png", "spec": spec, "images": "embedded"},
+    )
+    assert resp.status_code == 200
+    assert png.read(io.BytesIO(resp.content)).assets == []
+    assert b"chara-ext-asset_:" not in resp.content
+
+    exported_cards = _exported_cards(resp.content, "png")
+    assert len(exported_cards) == (2 if spec == "v3+v2" else 1)
+    for exported_card in exported_cards:
+        dumped = json.dumps(exported_card)
+        assert "https://secret.test/" not in dumped
+
+    if spec in ("v3+v2", "v3"):
+        # Skipped: ref_no_url, hidden_ref, from_file, missing, alt_no_url, expr_no_url.
+        assert resp.headers["x-lithica-export-skipped"] == "6"
+        v3_card = exported_cards[0]
+        assert v3_card["data"]["assets"] == [
+            {"type": "icon", "uri": "ccdefault:", "name": "main", "ext": "png"},
+            {
+                "type": "background",
+                "uri": "https://img.test/unarchived.png",
+                "name": "outside-new",
+                "ext": "png",
+            },
+            {
+                "type": "background",
+                "uri": "https://img.test/downloaded.png",
+                "name": "outside-downloaded",
+                "ext": "png",
+            },
+            {
+                "type": "background",
+                "uri": "https://img.test/hidden-url.png",
+                "name": "outside-hidden",
+                "ext": "png",
+            },
+            {
+                "type": "x-ref",
+                "uri": "https://img.test/a-ref.png",
+                "name": "ref-with-url",
+                "ext": "png",
+            },
+            {
+                "type": "icon",
+                "uri": "https://img.test/a-alt.png",
+                "name": "alt-1",
+                "ext": "png",
+            },
+            {
+                "type": "emotion",
+                "uri": "https://img.test/a-expr.png",
+                "name": "happy",
+                "ext": "png",
+            },
+        ]
+        if spec == "v3+v2":
+            assert "assets" not in exported_cards[1]["data"]
+    else:
+        assert resp.headers["x-lithica-export-skipped"] == "0"
+        assert "assets" not in exported_cards[0]["data"]
+
+
+def test_png_uploaded_with_asset_chunks_read_and_exported_without_them(
+    client: ApiClient, user: model.User
+) -> None:
+    smile = cards.picture(161)
+    v3 = cards.v3_card(
+        name="WithAssetChunk",
+        assets=[
+            {"type": "icon", "uri": "ccdefault:", "name": "main", "ext": "png"},
+            {
+                "type": "emotion",
+                "uri": "__asset:smile.png",
+                "name": "smile",
+                "ext": "png",
+            },
+        ],
+    )
+    uploaded_png = cards.png_with(
+        cards.text_chunk(b"ccv3", base64.b64encode(json.dumps(v3).encode("utf-8"))),
+        cards.text_chunk(b"chara-ext-asset_:smile.png", base64.b64encode(smile)),
+        shade=160,
+    )
+    created = ok(
+        client.post(
+            "/posts",
+            user=user,
+            body={"safety": "safe"},
+            files={"content": uploaded_png},
+        )
+    )
+    post_id = created["id"]
+    from lithica.modules.cards import file_images
+
+    file_images.read_all(posts.get_post_by_id(post_id), user)
+    db.session.commit()
+
+    # Uploaded asset chunk is read as before.
+    card_view = ok(client.get(f"/modules/cards/post/{post_id}", user=user))
+    assert [img["uri"] for img in card_view["images"]] == [
+        "ccdefault:",
+        "__asset:smile.png",
+    ]
+
+    # PNG export drops the asset chunk and skips the file-only picture.
+    resp_png = client.post(
+        f"/modules/cards/post/{post_id}/export",
+        user=user,
+        body={"format": "png", "spec": "v3+v2", "images": "embedded"},
+    )
+    assert resp_png.status_code == 200
+    assert resp_png.headers["x-lithica-export-skipped"] == "1"
+    assert png.read(io.BytesIO(resp_png.content)).assets == []
+    assert b"chara-ext-asset_:" not in resp_png.content
+    v3_out = _exported_cards(resp_png.content, "png")[0]
+    assert v3_out["data"]["assets"] == [
+        {"type": "icon", "uri": "ccdefault:", "name": "main", "ext": "png"}
+    ]
+
+    # CHARX still embeds both pictures.
+    resp_charx = client.post(
+        f"/modules/cards/post/{post_id}/export",
+        user=user,
+        body={"format": "charx", "images": "embedded"},
+    )
+    assert resp_charx.status_code == 200
+    assert resp_charx.headers["x-lithica-export-skipped"] == "0"
+    with charx.opened(io.BytesIO(resp_charx.content)) as opened:
+        out_assets: list[dict[str, Any]] = opened.card["data"]["assets"]  # type: ignore[index]
+        assert [(a["type"], a["name"]) for a in out_assets] == [
+            ("icon", "main"),
+            ("emotion", "smile"),
+        ]
+        assert charx.asset_bytes(opened, out_assets[1]["uri"], 1024**2) == smile
 
 
 def _padded_png(shade: int, extra_bytes: int) -> bytes:
@@ -1023,18 +1331,6 @@ def test_export_limits_per_format(
     )
     assert r_json.status_code == 400
     assert "JSON" in r_json.json()["description"]
-    monkeypatch.undo()
-
-    # PNG asset size limit.
-    extra_id = _upload_media(client, user, cards.picture(52))
-    post_metadata.create_typed_relation(extra_id, card_id, "avatar-of", None, user)
-    db.session.commit()
-    monkeypatch.setattr(assets, "MAX_IMAGE_SIZE", 10)
-    r_asset = client.post(
-        f"/modules/cards/post/{card_id}/export", user=user, body={"format": "png"}
-    )
-    assert r_asset.status_code == 400
-    assert "PNG asset limit" in r_asset.json()["description"]
 
 
 def test_export_limit_advice_conditions(
@@ -1121,18 +1417,24 @@ def test_export_limit_advice_conditions(
     monkeypatch.setitem(config.config, "share_links_nsfw", False)
     monkeypatch.setitem(config.config, "max_base64_upload_size", 64 * 1024 * 1024)
 
-    # PNG limits: share links when allowed, CHARX when not.
+    # PNG chunk limit: NEVER advises share links or CHARX.
     monkeypatch.setattr(card_format, "MAX_CARD_SIZE", 500)
     r_png_ok = client.post(
         f"/modules/cards/post/{safe_card_id}/export", user=user, body={"format": "png"}
     )
     assert r_png_ok.status_code == 400
-    assert r_png_ok.json()["description"].endswith("Export with share links instead.")
+    assert (
+        r_png_ok.json()["description"]
+        == "The exported PNG card data exceeds the 0 MiB chunk limit."
+    )
     r_png_nsfw = client.post(
         f"/modules/cards/post/{nsfw_card_id}/export", user=user, body={"format": "png"}
     )
     assert r_png_nsfw.status_code == 400
-    assert r_png_nsfw.json()["description"].endswith("Export as CHARX instead.")
+    assert (
+        r_png_nsfw.json()["description"]
+        == "The exported PNG card data exceeds the 0 MiB chunk limit."
+    )
     monkeypatch.undo()
 
     # Re-apply privilege and domain after monkeypatch.undo().
