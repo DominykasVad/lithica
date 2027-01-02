@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useRested } from "@/lib/rested";
+import { useSeenPart } from "@/lib/seenPart";
 import { cn } from "@/lib/utils";
 import { useWide } from "@/lib/wide";
 import type { EditorStatus, Finding, TextEditor, TextKind } from "./codeMirror";
@@ -101,33 +102,6 @@ function Tool({
       {...props}
     />
   );
-}
-
-/**
- * On a phone the keyboard covers the page without making it smaller: the
- * dialog takes the part that is seen, so that its toolbar and the line being
- * typed stay in it.
- */
-function useSeenPart(dialog: HTMLElement | null) {
-  useEffect(() => {
-    const seen = window.visualViewport;
-    if (!seen || !dialog) {
-      return;
-    }
-    const follow = () => {
-      // zoomed in, a part of the dialog is what one wants to see
-      const zoomed = Math.abs(seen.scale - 1) > 0.01;
-      dialog.style.setProperty("--seen-top", zoomed ? "0px" : `${seen.offsetTop}px`);
-      dialog.style.setProperty("--seen-height", zoomed ? "100dvh" : `${seen.height}px`);
-    };
-    follow();
-    seen.addEventListener("resize", follow);
-    seen.addEventListener("scroll", follow);
-    return () => {
-      seen.removeEventListener("resize", follow);
-      seen.removeEventListener("scroll", follow);
-    };
-  }, [dialog]);
 }
 
 const NOTHING: EditorStatus = { canUndo: false, canRedo: false, finding: null };
